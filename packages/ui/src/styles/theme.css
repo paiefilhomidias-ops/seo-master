@@ -1,0 +1,169 @@
+/*
+ * SEO Master — Design System
+ * Fonte única de verdade para cores, tipografia, raios, sombras e movimento.
+ * Importe DEPOIS de `@import "tailwindcss";` no app.
+ *
+ * Regras:
+ *  - A paleta padrão do Tailwind é desligada: só existem as cores da marca.
+ *  - Vermelho (#D71920) é cor de ação/destaque, nunca base de gradiente.
+ *  - Gradientes são neutros (grafite) e pontuais.
+ *  - Os mesmos valores existem em `src/tokens/tokens.ts` (validado por teste).
+ */
+
+@theme {
+  /* ---------- Cores ---------- */
+  --color-*: initial;
+
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  /* Neutros (base preta → cinza-escuro da marca) */
+  --color-ink-950: #101010; /* Preto da marca — fundo da aplicação */
+  --color-ink-900: #161616; /* Sidebar, painéis laterais */
+  --color-ink-850: #1c1c1c; /* Cards */
+  --color-ink-800: #252525; /* Cinza-escuro da marca — superfícies elevadas, campos */
+  --color-ink-700: #2e2e2e; /* Hover de superfícies */
+  --color-ink-600: #3a3a3a; /* Pressionado / trilhos */
+
+  /* Texto */
+  --color-fg: #ffffff;
+  --color-fg-muted: #b5b5b5;
+  --color-fg-subtle: #8f8f8f;
+  --color-fg-disabled: #5e5e5e;
+
+  /* Linhas */
+  --color-line: #ffffff14; /* ~8% branco */
+  --color-line-strong: #ffffff24; /* ~14% branco */
+  --color-line-focus: #ffffff33; /* ~20% branco — campo em foco */
+
+  /* Vermelho da marca */
+  --color-brand: #d71920;
+  --color-brand-hover: #e0262d;
+  --color-brand-active: #b8141a;
+  --color-brand-soft: #d7192024; /* fundo tênue para seleção/destaque */
+  --color-brand-line: #d7192066;
+
+  /* Estados */
+  --color-success: #2fa36b;
+  --color-success-soft: #2fa36b24;
+  --color-warning: #d9a23a;
+  --color-warning-soft: #d9a23a24;
+  --color-danger: #d71920;
+  --color-danger-soft: #d7192024;
+
+  --color-white: #ffffff;
+  --color-black: #101010;
+
+  /* ---------- Tipografia ---------- */
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Playfair Display", ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, monospace;
+
+  --text-xs: 0.75rem;   --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem; --text-sm--line-height: 1.25rem;
+  --text-base: 0.9375rem; --text-base--line-height: 1.5rem;
+  --text-lg: 1.0625rem; --text-lg--line-height: 1.625rem;
+  --text-xl: 1.25rem;   --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;   --text-2xl--line-height: 2rem;
+  --text-3xl: 2rem;     --text-3xl--line-height: 2.5rem;
+  --text-4xl: 2.75rem;  --text-4xl--line-height: 3.25rem;
+  --text-5xl: 3.5rem;   --text-5xl--line-height: 4rem;
+
+  --tracking-tight: -0.015em;
+  --tracking-wide: 0.06em;
+
+  /* ---------- Espaçamento (base 4px) ---------- */
+  --spacing: 0.25rem;
+
+  /* ---------- Raios ---------- */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-2xl: 28px;
+
+  /* ---------- Sombras ---------- */
+  --shadow-sm: 0 1px 2px #00000066;
+  --shadow-md: 0 4px 16px -4px #00000099, 0 0 0 1px #ffffff0a;
+  --shadow-lg: 0 16px 48px -12px #000000cc, 0 0 0 1px #ffffff0f;
+  --shadow-focus: 0 0 0 2px #101010, 0 0 0 4px #d71920;
+
+  /* ---------- Movimento ---------- */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.3, 0, 0, 1.1);
+
+  --animate-fade-in: sm-fade-in 200ms var(--ease-standard) both;
+  --animate-rise-in: sm-rise-in 320ms var(--ease-standard) both;
+  --animate-scale-in: sm-scale-in 160ms var(--ease-standard) both;
+  --animate-dot: sm-dot 1.2s ease-in-out infinite;
+  --animate-shimmer: sm-shimmer 1.6s linear infinite;
+  --animate-underline: sm-underline 700ms 200ms var(--ease-emphasized) both;
+  --animate-level: sm-level 900ms ease-in-out infinite;
+  --animate-spin: spin 0.8s linear infinite;
+
+  @keyframes sm-fade-in { from { opacity: 0 } to { opacity: 1 } }
+  @keyframes sm-rise-in { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+  @keyframes sm-scale-in { from { opacity: 0; transform: scale(0.97) } to { opacity: 1; transform: none } }
+  @keyframes sm-dot { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0) } 40% { opacity: 1; transform: translateY(-2px) } }
+  @keyframes sm-shimmer { from { background-position: -200% 0 } to { background-position: 200% 0 } }
+  @keyframes sm-underline { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+  @keyframes sm-level { 0%, 100% { transform: scaleY(0.35) } 50% { transform: scaleY(1) } }
+  @keyframes spin { to { transform: rotate(360deg) } }
+}
+
+/* Gradientes neutros, de uso pontual */
+@utility bg-graphite {
+  background-image: linear-gradient(180deg, #252525 0%, #161616 100%);
+}
+@utility bg-glow {
+  background-image: radial-gradient(60% 50% at 50% 0%, #ffffff0d 0%, transparent 70%);
+}
+@utility hairline-top {
+  background-image: linear-gradient(90deg, transparent, #ffffff26, transparent);
+}
+@utility focus-ring {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+  html,
+  body {
+    background-color: var(--color-ink-950);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: var(--color-brand-soft);
+    color: var(--color-fg);
+  }
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-focus);
+  }
+  /* Ícones minimalistas: traço fino e uniforme em toda a plataforma */
+  svg.lucide {
+    stroke-width: 1.75;
+    flex-shrink: 0;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-ink-600) transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

@@ -1,0 +1,39 @@
+import type { ComponentType } from "react";
+import {
+  BarChart3, Bot, Calendar, Clapperboard, FolderKanban, Lightbulb, MessageSquare, Network, Radar, Send, Settings, Users, Workflow,
+} from "@seo-master/ui/icons";
+
+/**
+ * Registro de navegação dos módulos. Cada bloco do projeto ativa seu módulo
+ * aqui; a sidebar, as rotas e os placeholders são gerados a partir desta lista.
+ */
+export type PlatformModule = {
+  slug: string;
+  label: string;
+  description: string;
+  icon: ComponentType<{ size?: number }>;
+  section: "Criar" | "Agentes" | "Crescer" | "Negócio";
+  /** false = módulo ainda não construído (mostra tela "em breve"). */
+  ready: boolean;
+};
+
+export const modules: PlatformModule[] = [
+  { slug: "ideias", label: "Ideias", description: "Capture e amadureça ideias até virarem projetos.", icon: Lightbulb, section: "Criar", ready: false },
+  { slug: "projetos", label: "Projetos", description: "Projetos, tarefas e entregas por canal.", icon: FolderKanban, section: "Criar", ready: false },
+  { slug: "shorts", label: "Shorts Studio", description: "Roteiro, cenas e narração de YouTube Shorts com IA.", icon: Clapperboard, section: "Criar", ready: false },
+  { slug: "agentes", label: "Agentes", description: "Crie, contrate e configure agentes especializados.", icon: Bot, section: "Agentes", ready: false },
+  { slug: "equipes", label: "Equipes", description: "Monte equipes de agentes coordenadas pelo Sigma Agent.", icon: Users, section: "Agentes", ready: false },
+  { slug: "canvas", label: "Agent Canvas", description: "Acompanhe visualmente o trabalho dos agentes.", icon: Workflow, section: "Agentes", ready: false },
+  { slug: "metricas", label: "Métricas", description: "Desempenho dos seus canais em um só lugar.", icon: BarChart3, section: "Crescer", ready: false },
+  { slug: "spyseo", label: "SpySEO", description: "Análise de concorrentes com dados públicos.", icon: Radar, section: "Crescer", ready: false },
+  { slug: "canais", label: "Canais", description: "Conecte e administre seus canais.", icon: Network, section: "Crescer", ready: false },
+  { slug: "agenda", label: "Agenda", description: "Calendário de produção e publicação.", icon: Calendar, section: "Negócio", ready: false },
+  { slug: "telegram", label: "Telegram", description: "Comande a plataforma e receba alertas pelo Telegram.", icon: Send, section: "Negócio", ready: false },
+  { slug: "admin", label: "Administração", description: "Plano, créditos, equipe e configurações do negócio.", icon: Settings, section: "Negócio", ready: false },
+];
+
+export const chatModule = { slug: "", label: "Chat", icon: MessageSquare };
+
+export const sections = ["Criar", "Agentes", "Crescer", "Negócio"] as const;
+
+export const findModule = (slug: string) => modules.find((m) => m.slug === slug);
