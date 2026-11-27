@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, Square } from "lucide-react";
 import { cn } from "../lib/cn";
 import { IconButton } from "../components/Button";
@@ -23,6 +23,8 @@ export type ChatComposerProps = {
   autoFocus?: boolean;
   /** Altura máxima do texto em px antes de rolar. */
   maxHeight?: number;
+  /** Salva o rascunho localmente com esta chave (ex.: por conversa) e o restaura ao voltar. */
+  draftKey?: string;
   className?: string;
 };
 
@@ -37,6 +39,7 @@ export function ChatComposer({
   rightControls,
   autoFocus,
   maxHeight = 240,
+  draftKey,
   className,
 }: ChatComposerProps) {
   const [text, setText] = useState("");
@@ -45,6 +48,21 @@ export function ChatComposer({
   const inputId = useId();
   const attachCfg = typeof attachments === "object" ? attachments : {};
   const maxFiles = attachCfg.maxFiles ?? 10;
+
+  // Rascunho por conversa: restaura ao montar/trocar e salva a cada alteração.
+  useEffect(() => {
+    if (!draftKey) return;
+    try {
+      setText(localStorage.getItem(`sm.draft.${draftKey}`) ?? "");
+    } catch {}
+  }, [draftKey]);
+  useEffect(() => {
+    if (!draftKey) return;
+    try {
+      if (text) localStorage.setItem(`sm.draft.${draftKey}`, text);
+      else localStorage.removeItem(`sm.draft.${draftKey}`);
+    } catch {}
+  }, [draftKey, text]);
 
   useLayoutEffect(() => {
     const el = ref.current;

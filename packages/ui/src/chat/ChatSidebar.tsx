@@ -117,7 +117,7 @@ export function ChatHistory({ groups, activeId, onSelect, renderActions, emptyLa
             {g.items.map((item) => {
               const active = item.id === activeId;
               return (
-                <li key={item.id} className="group/item relative">
+                <li key={item.id} className="group/item relative has-[[aria-expanded=true]]:z-20">
                   <button
                     type="button"
                     aria-current={active || undefined}
@@ -139,7 +139,7 @@ export function ChatHistory({ groups, activeId, onSelect, renderActions, emptyLa
                     </span>
                   </button>
                   {renderActions && (
-                    <div className="absolute right-1 top-1/2 -translate-y-1/2 opacity-100 transition-opacity md:opacity-0 md:group-hover/item:opacity-100 md:group-focus-within/item:opacity-100">
+                    <div className="absolute right-1 top-1/2 -translate-y-1/2 opacity-100 transition-opacity md:opacity-0 md:group-hover/item:opacity-100 md:group-focus-within/item:opacity-100 md:has-[[aria-expanded=true]]:opacity-100">
                       {renderActions(item)}
                     </div>
                   )}

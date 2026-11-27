@@ -1,0 +1,5 @@
+{
+  "extends": "@seo-master/config/tsconfig.base.json",
+  "compilerOptions": { "types": ["node", "vitest/globals"], "module": "ESNext", "target": "ES2022" },
+  "include": ["src", "test", "*.ts"]
+}

@@ -9,4 +9,5 @@ export * from "./components/Feedback";
 export * from "./components/Primitives";
 export * from "./components/Select";
 export * from "./components/AppShell";
+export * from "./components/Overlay";
 export * from "./chat";

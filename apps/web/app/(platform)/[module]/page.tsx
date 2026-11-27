@@ -3,7 +3,7 @@ import { Badge, Card, EmptyState } from "@seo-master/ui";
 import { findModule, modules } from "@/lib/modules";
 
 export const dynamicParams = false;
-export const generateStaticParams = () => modules.map((m) => ({ module: m.slug }));
+export const generateStaticParams = () => modules.filter((m) => !m.ready).map((m) => ({ module: m.slug }));
 
 export async function generateMetadata({ params }: { params: Promise<{ module: string }> }) {
   const { module } = await params;
@@ -13,7 +13,7 @@ export async function generateMetadata({ params }: { params: Promise<{ module: s
 export default async function ModulePage({ params }: { params: Promise<{ module: string }> }) {
   const { module } = await params;
   const mod = findModule(module);
-  if (!mod) notFound();
+  if (!mod || mod.ready) notFound();
   const Icon = mod.icon;
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-8 sm:py-12">

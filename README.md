@@ -4,6 +4,11 @@ Plataforma de IA para o ecossistema do YouTube. Monorepo pnpm + Turborepo.
 
 ```
 apps/web        Next.js — central de comando (chat, módulos, design system)
+apps/api        Fastify — API, autenticação, arquivos e módulos
+modules/ideas   Idea Studio (entrevista → briefing → Sigma Agent)
+packages/db     Esquema Postgres (Drizzle), migrações e RLS
+packages/ai     Camada de provedores de IA (Anthropic)
+packages/contracts  Schemas Zod compartilhados
 packages/ui     Design System (tokens, componentes, chat)
 packages/config Configurações compartilhadas (TypeScript)
 docs/           Arquitetura e Design System
@@ -12,9 +17,13 @@ docs/           Arquitetura e Design System
 ## Desenvolvimento
 ```bash
 pnpm install
-pnpm dev          # app web em http://localhost:3000
+cp apps/api/.env.example apps/api/.env   # preencha ANTHROPIC_API_KEY
+pnpm dev          # web em http://localhost:3000 e API em http://localhost:4000
 pnpm test         # testes
 pnpm typecheck
 ```
 
-Documentação: [docs/ARQUITETURA.md](docs/ARQUITETURA.md) · [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md)
+Sem `DATABASE_URL`, a API usa Postgres embarcado (PGlite) em `apps/api/.data/`. Em desenvolvimento há dois usuários
+de demonstração (troca no rodapé da barra lateral) para verificar o isolamento de dados.
+
+Documentação: [docs/ARQUITETURA.md](docs/ARQUITETURA.md) · [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) · [docs/modules/IDEA-STUDIO.md](docs/modules/IDEA-STUDIO.md)

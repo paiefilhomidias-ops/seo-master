@@ -18,7 +18,7 @@ export type PlatformModule = {
 };
 
 export const modules: PlatformModule[] = [
-  { slug: "ideias", label: "Ideias", description: "Capture e amadureça ideias até virarem projetos.", icon: Lightbulb, section: "Criar", ready: false },
+  { slug: "ideias", label: "Idea Studio", description: "Transforme ideias em briefings e projetos.", icon: Lightbulb, section: "Criar", ready: true },
   { slug: "projetos", label: "Projetos", description: "Projetos, tarefas e entregas por canal.", icon: FolderKanban, section: "Criar", ready: false },
   { slug: "shorts", label: "Shorts Studio", description: "Roteiro, cenas e narração de YouTube Shorts com IA.", icon: Clapperboard, section: "Criar", ready: false },
   { slug: "agentes", label: "Agentes", description: "Crie, contrate e configure agentes especializados.", icon: Bot, section: "Agentes", ready: false },

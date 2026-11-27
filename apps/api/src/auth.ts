@@ -1,0 +1,56 @@
+import { eq } from "drizzle-orm";
+import type { FastifyRequest } from "fastify";
+import { asSystem, users, workspaceMembers, workspaces, type Database } from "@seo-master/db";
+import type { Actor } from "@seo-master/module-ideas";
+
+/**
+ * Autenticação de DESENVOLVIMENTO: dois usuários fictícios, cada um com seu
+ * workspace, selecionados por cookie — permite testar o isolamento de dados.
+ * Em produção, AUTH_MODE=supabase validará o JWT do Supabase Auth (bloco de
+ * autenticação); a aplicação recusa iniciar em produção com o modo dev.
+ */
+export const DEV_USERS = {
+  "demo-a": { id: "00000000-0000-4000-8000-00000000000a", name: "Usuário Demo A", email: "demo-a@seomaster.local", workspace: "Império Demo A" },
+  "demo-b": { id: "00000000-0000-4000-8000-00000000000b", name: "Usuário Demo B", email: "demo-b@seomaster.local", workspace: "Império Demo B" },
+} as const;
+export type DevUserKey = keyof typeof DEV_USERS;
+export const DEV_COOKIE = "sm_dev_user";
+
+export class UnauthorizedError extends Error {}
+
+export async function seedDevUsers(db: Database) {
+  await asSystem(db, async (tx) => {
+    for (const u of Object.values(DEV_USERS)) {
+      const existing = await tx.select().from(users).where(eq(users.id, u.id));
+      if (existing.length) continue;
+      await tx.insert(users).values({ id: u.id, email: u.email, name: u.name });
+      const [ws] = await tx.insert(workspaces).values({ name: u.workspace, createdBy: u.id }).returning();
+      await tx.insert(workspaceMembers).values({ workspaceId: ws!.id, userId: u.id, role: "owner" });
+    }
+  });
+}
+
+export type Session = Actor & { name: string; email: string; workspaceName: string };
+
+export function createDevAuth(db: Database) {
+  const cache = new Map<string, Session>();
+  return async function resolveSession(req: FastifyRequest): Promise<Session> {
+    const key = (req.cookies?.[DEV_COOKIE] ?? "demo-a") as DevUserKey;
+    const user = DEV_USERS[key];
+    if (!user) throw new UnauthorizedError();
+    const hit = cache.get(user.id);
+    if (hit) return hit;
+    const [row] = await asSystem(db, (tx) =>
+      tx
+        .select({ workspaceId: workspaceMembers.workspaceId, workspaceName: workspaces.name })
+        .from(workspaceMembers)
+        .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+        .where(eq(workspaceMembers.userId, user.id))
+        .limit(1),
+    );
+    if (!row) throw new UnauthorizedError();
+    const session = { userId: user.id, workspaceId: row.workspaceId, workspaceName: row.workspaceName, name: user.name, email: user.email };
+    cache.set(user.id, session);
+    return session;
+  };
+}

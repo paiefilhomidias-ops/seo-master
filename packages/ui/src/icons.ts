@@ -8,4 +8,5 @@ export {
   Clapperboard, Copy, Eye, FileText, Film, FolderKanban, Home, Lightbulb, LayoutDashboard, Mic,
   MessageSquare, Network, Plus, Search, Send, Settings, Shield, Sparkles, Target, TrendingUp,
   Users, Workflow, X, MonitorPlay, Briefcase, Radar, Wand2, Layers, Palette, AudioLines,
+  PanelRight, Trash2, Circle, Minus, Paperclip, RotateCw,
 } from "lucide-react";

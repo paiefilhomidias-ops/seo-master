@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@seo-master/ui/theme.css";
 
-/* Os componentes do Design System vivem em packages/ui: o Tailwind precisa escaneá-los. */
+/* Componentes do Design System e telas dos módulos: o Tailwind precisa escaneá-los. */
 @source "../../../packages/ui/src";
+@source "../../../modules";

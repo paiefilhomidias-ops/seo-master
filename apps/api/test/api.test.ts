@@ -1,0 +1,89 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { FakeProvider } from "@seo-master/ai";
+import { buildApp } from "../src/app";
+import { loadConfig } from "../src/config";
+
+const noUpdates = {
+  idea: null, goal: null, audience: null, niche: null, format: null, duration: null, visualStyle: null,
+  narrativeStyle: null, newReferences: [], newConstraints: [], newPreferences: [], newNotes: [], skippedTopics: [],
+};
+
+async function setup(ai = new FakeProvider()) {
+  const dir = mkdtempSync(join(tmpdir(), "sm-api-"));
+  return buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai, db: { kind: "pglite" } });
+}
+
+function multipart(name: string, type: string, content: Buffer) {
+  const boundary = "----smtest";
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${type}\r\n\r\n`),
+    content,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  return { payload: body, headers: { "content-type": `multipart/form-data; boundary=${boundary}` } };
+}
+
+describe("API", () => {
+  it("sessão, upload, entrevista e isolamento por usuário", async () => {
+    const app = await setup(
+      new FakeProvider().on("ideas.interview_turn", () => ({ reply: "Qual o público?", title: "Canal de receitas", updates: noUpdates, readyForBriefing: false })),
+    );
+    const asA = { cookie: "sm_dev_user=demo-a" };
+    const asB = { cookie: "sm_dev_user=demo-b" };
+
+    const session = await app.inject({ method: "GET", url: "/api/session", headers: asA });
+    expect(session.json().user.name).toBe("Usuário Demo A");
+
+    const up = multipart("notas.md", "text/markdown", Buffer.from("# Notas\nReceitas veganas rápidas"));
+    const file = await app.inject({ method: "POST", url: "/api/files", ...up, headers: { ...up.headers, ...asA } });
+    expect(file.statusCode).toBe(201);
+
+    const created = await app.inject({
+      method: "POST", url: "/api/ideas", headers: asA, payload: { text: "Canal de receitas", attachmentIds: [file.json().id] },
+    });
+    expect(created.statusCode).toBe(200);
+    const idea = created.json();
+    expect(idea.messages[0].attachments[0].name).toBe("notas.md");
+
+    expect((await app.inject({ method: "GET", url: `/api/ideas/${idea.id}`, headers: asB })).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: "/api/ideas", headers: asB })).json()).toEqual([]);
+
+    // B não consegue usar o arquivo de A
+    const other = await app.inject({ method: "POST", url: "/api/ideas", headers: asB, payload: {} });
+    const steal = await app.inject({
+      method: "POST", url: `/api/ideas/${other.json().id}/messages`, headers: asB, payload: { text: "oi", attachmentIds: [file.json().id] },
+    });
+    expect(steal.statusCode).toBe(400);
+    await app.close();
+  });
+
+  it("rejeita arquivo cujo conteúdo não bate com o tipo", async () => {
+    const app = await setup();
+    const fake = multipart("x.pdf", "application/pdf", Buffer.from("not a pdf"));
+    const res = await app.inject({ method: "POST", url: "/api/files", ...fake });
+    expect(res.statusCode).toBe(415);
+    await app.close();
+  });
+
+  it("retorna 503 claro quando a IA não está configurada, mantendo a mensagem salva", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sm-api-"));
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { db: { kind: "pglite" } });
+    const s = await app.inject({ method: "GET", url: "/api/session" });
+    expect(s.json().aiConfigured).toBe(false);
+    const res = await app.inject({ method: "POST", url: "/api/ideas", payload: { text: "Ideia" } });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().error.code).toBe("ai_unavailable");
+    const list = await app.inject({ method: "GET", url: "/api/ideas" });
+    const detail = await app.inject({ method: "GET", url: `/api/ideas/${list.json()[0].id}` });
+    expect(detail.json().messages[0].content).toBe("Ideia");
+    await app.close();
+  });
+
+  it("valida entrada", async () => {
+    const app = await setup();
+    expect((await app.inject({ method: "GET", url: "/api/ideas/nao-e-uuid" })).statusCode).toBe(400);
+    await app.close();
+  });
+});

@@ -1,0 +1,48 @@
+import type { z } from "zod";
+
+/** Conteúdo multimodal independente de provedor. */
+export type AIContentPart =
+  | { type: "text"; text: string }
+  | { type: "image"; mediaType: "image/png" | "image/jpeg" | "image/gif" | "image/webp"; base64: string }
+  | { type: "pdf"; base64: string; title?: string }
+  | { type: "document"; title: string; text: string };
+
+export type AIMessage = { role: "user" | "assistant"; content: string | AIContentPart[] };
+
+export type Effort = "low" | "medium" | "high";
+
+export type StructuredRequest<T> = {
+  /** Para métricas de uso e créditos (ex.: "ideas.interview_turn"). */
+  purpose: string;
+  system: string;
+  messages: AIMessage[];
+  schema: z.ZodType<T>;
+  effort?: Effort;
+  maxTokens?: number;
+};
+
+export type AIUsage = { provider: string; model: string; inputTokens: number; outputTokens: number };
+
+export type StructuredResult<T> = { data: T; usage: AIUsage };
+
+/**
+ * Contrato de todo provedor de IA. Módulos dependem só desta interface;
+ * trocar/acrescentar provedores (Anthropic, OpenAI, Google…) = novo adaptador.
+ */
+export interface AIProvider {
+  readonly id: string;
+  /** Indica se o provedor tem credenciais e pode atender requisições. */
+  readonly available: boolean;
+  generateStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>>;
+}
+
+export class AIError extends Error {
+  constructor(
+    message: string,
+    readonly code: "unavailable" | "refused" | "invalid_output" | "rate_limited" | "provider_error",
+    readonly retryable = false,
+  ) {
+    super(message);
+    this.name = "AIError";
+  }
+}

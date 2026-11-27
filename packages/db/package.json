@@ -1,0 +1,17 @@
+{
+  "name": "@seo-master/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "db:generate": "drizzle-kit generate",
+    "test": "vitest run"
+  },
+  "dependencies": { "@electric-sql/pglite": "0.6.1", "drizzle-orm": "0.45.4", "pg": "8.23.1" },
+  "devDependencies": {
+    "@seo-master/config": "workspace:*", "@types/node": "22.20.7", "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11", "typescript": "5.9.3", "vitest": "5.1.2"
+  }
+}

@@ -4,8 +4,22 @@ import { History, X } from "lucide-react";
 import { cn } from "../lib/cn";
 import { IconButton } from "../components/Button";
 
-type LayoutState = { historyOpen: boolean; setHistoryOpen: (v: boolean) => void; hasHistory: boolean };
-const ChatLayoutContext = createContext<LayoutState>({ historyOpen: false, setHistoryOpen: () => {}, hasHistory: false });
+type LayoutState = {
+  historyOpen: boolean;
+  setHistoryOpen: (v: boolean) => void;
+  hasHistory: boolean;
+  asideOpen: boolean;
+  setAsideOpen: (v: boolean) => void;
+  hasAside: boolean;
+};
+const ChatLayoutContext = createContext<LayoutState>({
+  historyOpen: false,
+  setHistoryOpen: () => {},
+  hasHistory: false,
+  asideOpen: false,
+  setAsideOpen: () => {},
+  hasAside: false,
+});
 export const useChatLayout = () => useContext(ChatLayoutContext);
 
 export type AIChatLayoutProps = {
@@ -24,6 +38,13 @@ export type AIChatLayoutProps = {
   scrollKey?: unknown;
   /** Texto pequeno abaixo do composer (avisos, créditos). */
   footnote?: ReactNode;
+  /**
+   * Painel lateral direito do módulo (ex.: briefing, contexto do agente).
+   * Coluna fixa em telas largas; gaveta nas menores (abrir com useChatLayout().setAsideOpen).
+   */
+  aside?: ReactNode;
+  /** Conteúdo acima do composer (avisos, ações rápidas). */
+  composerTop?: ReactNode;
   className?: string;
 };
 
@@ -41,11 +62,25 @@ export function AIChatLayout({
   emptyState,
   scrollKey,
   footnote,
+  aside,
+  composerTop,
   className,
 }: AIChatLayoutProps) {
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [asideOpen, setAsideOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+
+  // Ao cruzar os breakpoints, fecha as gavetas: cada painel existe em um só lugar por vez.
+  useEffect(() => {
+    const queries = [window.matchMedia("(min-width: 1024px)"), window.matchMedia("(min-width: 1280px)")];
+    const close = () => {
+      setHistoryOpen(false);
+      setAsideOpen(false);
+    };
+    queries.forEach((q) => q.addEventListener("change", close));
+    return () => queries.forEach((q) => q.removeEventListener("change", close));
+  }, []);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -53,11 +88,13 @@ export function AIChatLayout({
   }, [scrollKey]);
 
   return (
-    <ChatLayoutContext.Provider value={{ historyOpen, setHistoryOpen, hasHistory: !!history }}>
-      <div className={cn("flex h-full min-h-0", className)}>
+    <ChatLayoutContext.Provider
+      value={{ historyOpen, setHistoryOpen, hasHistory: !!history, asideOpen, setAsideOpen, hasAside: !!aside }}
+    >
+      <div className={cn("flex h-full min-h-0 overflow-hidden", className)}>
         {history && (
           <>
-            <div className="hidden w-72 shrink-0 border-r border-line lg:flex">{history}</div>
+            {!historyOpen && <div className="hidden w-72 shrink-0 border-r border-line lg:flex">{history}</div>}
             {historyOpen && (
               <div className="fixed inset-0 z-40 lg:hidden">
                 <div className="absolute inset-0 bg-black/70 animate-fade-in" onClick={() => setHistoryOpen(false)} aria-hidden />
@@ -78,7 +115,10 @@ export function AIChatLayout({
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-10">
               <div className="mx-auto my-auto w-full max-w-3xl">
                 {emptyState}
-                <div className="mt-8">{composer}</div>
+                <div className="mt-8">
+                  {composerTop && <div className="mb-2">{composerTop}</div>}
+                  {composer}
+                </div>
                 {footnote && <div className="mt-3 text-center text-xs text-fg-subtle">{footnote}</div>}
               </div>
             </div>
@@ -98,6 +138,7 @@ export function AIChatLayout({
               </div>
               <div className="shrink-0 bg-gradient-to-t from-ink-950 from-60% to-transparent px-4 pb-4 pt-2 sm:px-6">
                 <div className="mx-auto w-full max-w-3xl">
+                  {composerTop && <div className="mb-2">{composerTop}</div>}
                   {composer}
                   {footnote && <div className="mt-2 text-center text-xs text-fg-subtle">{footnote}</div>}
                 </div>
@@ -105,6 +146,25 @@ export function AIChatLayout({
             </>
           )}
         </section>
+
+        {aside && (
+          <>
+            {!asideOpen && (
+              <aside className="hidden min-h-0 w-[420px] shrink-0 flex-col overflow-hidden border-l border-line bg-ink-900 xl:flex">{aside}</aside>
+            )}
+            {asideOpen && (
+              <div className="fixed inset-0 z-40 xl:hidden">
+                <div className="absolute inset-0 bg-black/70 animate-fade-in" onClick={() => setAsideOpen(false)} aria-hidden />
+                <aside className="absolute inset-y-0 right-0 flex min-h-0 w-[440px] max-w-[94vw] flex-col overflow-hidden border-l border-line bg-ink-900 shadow-lg animate-fade-in">
+                  <div className="absolute right-2 top-2 z-10">
+                    <IconButton label="Fechar painel" icon={<X size={18} />} onClick={() => setAsideOpen(false)} />
+                  </div>
+                  {aside}
+                </aside>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </ChatLayoutContext.Provider>
   );
