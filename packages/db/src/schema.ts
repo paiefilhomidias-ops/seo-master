@@ -157,12 +157,20 @@ export const projects = pgTable(
     workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
     channelId: uuid("channel_id").references(() => channels.id, { onDelete: "set null" }),
     name: text("name").notNull(),
-    status: text("status", { enum: ["awaiting_sigma", "planning", "in_progress", "done", "cancelled"] })
+    status: text("status", {
+      enum: [
+        "awaiting_sigma", "draft", "planning", "awaiting_plan_approval", "running", "paused", "needs_attention",
+        "consolidating", "awaiting_delivery_approval", "delivered", "cancelled",
+      ],
+    })
       .notNull()
       .default("awaiting_sigma"),
+    /** Configurações do Sigma (seleção de agentes, autonomia, orçamento) — validadas por ProjectSettings. */
+    settings: jsonb("settings"),
     sourceIdeaId: uuid("source_idea_id").references(() => ideas.id, { onDelete: "set null" }),
     createdBy: uuid("created_by").notNull().references(() => users.id),
     createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("projects_ws_idx").on(t.workspaceId)],
 );
@@ -218,4 +226,163 @@ export const usageEvents = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("usage_events_ws_idx").on(t.workspaceId, t.createdAt)],
+);
+
+/* ---------------- Sigma Agent ---------------- */
+
+const projectRef = () => uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" });
+const wsRef = () => uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" });
+
+/** Conversa do usuário com o Sigma (uma por projeto). */
+export const sigmaMessages = pgTable(
+  "sigma_messages",
+  {
+    id: id(),
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+    projectId: projectRef(),
+    workspaceId: wsRef(),
+    role: text("role", { enum: ["user", "assistant", "system"] }).notNull(),
+    kind: text("kind", { enum: ["chat", "plan", "delivery", "event"] }).notNull().default("chat"),
+    content: text("content").notNull(),
+    attachmentIds: uuid("attachment_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    ref: integer("ref"),
+    metadata: jsonb("metadata").notNull().default(sql`'{}'::jsonb`),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("sigma_messages_project_seq_idx").on(t.projectId, t.seq)],
+);
+
+/** Planos de execução versionados. */
+export const executionPlans = pgTable(
+  "execution_plans",
+  {
+    id: id(),
+    projectId: projectRef(),
+    workspaceId: wsRef(),
+    version: integer("version").notNull(),
+    status: text("status", { enum: ["draft", "approved", "superseded"] }).notNull().default("draft"),
+    source: text("source", { enum: ["ai", "ai_revision", "user_edit"] }).notNull(),
+    data: jsonb("data").notNull(),
+    estimate: jsonb("estimate").notNull(),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("execution_plans_project_version_uq").on(t.projectId, t.version)],
+);
+
+/** Tarefas materializadas a partir do plano aprovado. */
+export const projectTasks = pgTable(
+  "project_tasks",
+  {
+    id: id(),
+    projectId: projectRef(),
+    workspaceId: wsRef(),
+    planVersion: integer("plan_version").notNull(),
+    key: text("key").notNull(),
+    stageKey: text("stage_key").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    agentSlug: text("agent_slug").notNull(),
+    dependsOn: text("depends_on").array().notNull().default(sql`'{}'::text[]`),
+    priority: text("priority", { enum: ["high", "medium", "low"] }).notNull(),
+    expectedOutput: text("expected_output").notNull(),
+    qualityCriteria: jsonb("quality_criteria").notNull(),
+    position: integer("position").notNull(),
+    status: text("status", {
+      enum: ["pending", "awaiting_approval", "queued", "running", "reviewing", "needs_user", "done", "failed", "blocked", "cancelled"],
+    })
+      .notNull()
+      .default("pending"),
+    /** Execuções do agente (inclui revisões e novas tentativas). */
+    attempts: integer("attempts").notNull().default(0),
+    /** Revisões pedidas pelo Sigma nesta tarefa. */
+    revisions: integer("revisions").notNull().default(0),
+    /** Falhas técnicas (IA indisponível, formato inválido) — limitam novas tentativas automáticas. */
+    failures: integer("failures").notNull().default(0),
+    /** Feedback pendente para a próxima execução. */
+    pendingFeedback: text("pending_feedback"),
+    lastError: text("last_error"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("project_tasks_plan_key_uq").on(t.projectId, t.planVersion, t.key),
+    index("project_tasks_project_status_idx").on(t.projectId, t.status),
+  ],
+);
+
+/** Resultado de cada execução de um agente + a avaliação do Sigma. */
+export const taskResults = pgTable(
+  "task_results",
+  {
+    id: id(),
+    taskId: uuid("task_id").notNull().references(() => projectTasks.id, { onDelete: "cascade" }),
+    projectId: projectRef(),
+    workspaceId: wsRef(),
+    attempt: integer("attempt").notNull(),
+    agentSlug: text("agent_slug").notNull(),
+    status: text("status", { enum: ["submitted", "accepted", "rejected", "accepted_by_user"] }).notNull().default("submitted"),
+    output: jsonb("output").notNull(),
+    review: jsonb("review"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("task_results_task_idx").on(t.taskId)],
+);
+
+/** Entregas consolidadas pelo Sigma. */
+export const projectDeliveries = pgTable(
+  "project_deliveries",
+  {
+    id: id(),
+    projectId: projectRef(),
+    workspaceId: wsRef(),
+    planVersion: integer("plan_version").notNull(),
+    status: text("status", { enum: ["awaiting_approval", "accepted", "superseded"] }).notNull(),
+    data: jsonb("data").notNull(),
+    createdAt: createdAt(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  },
+  (t) => [index("project_deliveries_project_idx").on(t.projectId)],
+);
+
+/**
+ * Memória. scope=project (projectId), scope=agent (projectId + agentSlug: memória
+ * individual do agente no projeto), scope=shared (projectId nulo: conhecimento do workspace).
+ */
+export const memoryEntries = pgTable(
+  "memory_entries",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    scope: text("scope", { enum: ["project", "agent", "shared"] }).notNull(),
+    kind: text("kind").notNull(),
+    agentSlug: text("agent_slug"),
+    content: text("content").notNull(),
+    source: text("source").notNull(),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("memory_entries_ws_project_idx").on(t.workspaceId, t.projectId)],
+);
+
+/** Registro de atividades, decisões e falhas (auditoria e Agent Canvas). */
+export const projectActivity = pgTable(
+  "project_activity",
+  {
+    id: id(),
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+    projectId: projectRef(),
+    workspaceId: wsRef(),
+    type: text("type").notNull(),
+    actor: text("actor").notNull(),
+    summary: text("summary").notNull(),
+    taskKey: text("task_key"),
+    data: jsonb("data").notNull().default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (t) => [index("project_activity_project_seq_idx").on(t.projectId, t.seq)],
 );

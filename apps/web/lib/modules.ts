@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import {
-  BarChart3, Bot, Calendar, Clapperboard, FolderKanban, Lightbulb, MessageSquare, Network, Radar, Send, Settings, Users, Workflow,
+  BarChart3, Bot, Calendar, Sigma, Clapperboard, FolderKanban, Lightbulb, MessageSquare, Network, Radar, Send, Settings, Users, Workflow,
 } from "@seo-master/ui/icons";
 
 /**
@@ -21,6 +21,7 @@ export const modules: PlatformModule[] = [
   { slug: "ideias", label: "Idea Studio", description: "Transforme ideias em briefings e projetos.", icon: Lightbulb, section: "Criar", ready: true },
   { slug: "projetos", label: "Projetos", description: "Projetos, tarefas e entregas por canal.", icon: FolderKanban, section: "Criar", ready: false },
   { slug: "shorts", label: "Shorts Studio", description: "Roteiro, cenas e narração de YouTube Shorts com IA.", icon: Clapperboard, section: "Criar", ready: false },
+  { slug: "sigma", label: "Sigma Agent", description: "Coordene a equipe de agentes do plano à entrega.", icon: Sigma, section: "Agentes", ready: true },
   { slug: "agentes", label: "Agentes", description: "Crie, contrate e configure agentes especializados.", icon: Bot, section: "Agentes", ready: false },
   { slug: "equipes", label: "Equipes", description: "Monte equipes de agentes coordenadas pelo Sigma Agent.", icon: Users, section: "Agentes", ready: false },
   { slug: "canvas", label: "Agent Canvas", description: "Acompanhe visualmente o trabalho dos agentes.", icon: Workflow, section: "Agentes", ready: false },

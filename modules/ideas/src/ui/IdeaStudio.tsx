@@ -71,13 +71,15 @@ export type IdeaStudioProps = {
   ideaId?: string;
   /** Navegação controlada pelo app (ex.: router.push). */
   onOpen: (ideaId: string | null) => void;
+  /** Abre o projeto criado no Sigma Agent. */
+  onOpenProject?: (projectId: string) => void;
 };
 
 /**
  * Idea Studio: entrevista conversacional -> briefing -> Sigma Agent.
  * Usa a estrutura universal de chat (AIChatLayout) do Design System.
  */
-export function IdeaStudio({ ideaId, onOpen }: IdeaStudioProps) {
+export function IdeaStudio({ ideaId, onOpen, onOpenProject }: IdeaStudioProps) {
   const qc = useQueryClient();
   const session = useSession();
   const ideas = useIdeas();
@@ -291,7 +293,18 @@ export function IdeaStudio({ ideaId, onOpen }: IdeaStudioProps) {
           <ChatHeader
             title={idea?.title ?? (ideaId ? "" : "Idea Studio")}
             subtitle={idea ? STATUS_LABELS[idea.status] : "Transforme ideias em projetos"}
-            actions={idea && <AsideToggle label={idea.briefing ? "Briefing" : "Progresso"} />}
+            actions={
+              idea && (
+                <>
+                  {idea.projectId && onOpenProject && (
+                    <Button variant="secondary" size="sm" rightIcon={<ArrowRight size={14} />} onClick={() => onOpenProject(idea.projectId!)}>
+                      Abrir no Sigma
+                    </Button>
+                  )}
+                  <AsideToggle label={idea.briefing ? "Briefing" : "Progresso"} />
+                </>
+              )
+            }
           />
         }
         emptyState={

@@ -87,3 +87,22 @@ describe("API", () => {
     await app.close();
   });
 });
+
+describe("API do Sigma", () => {
+  it("lista agentes, cria projeto e isola por usuário", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sm-api-"));
+    const ai = new FakeProvider().on("sigma.chat", () => ({ reply: "Qual é o objetivo?", actions: [], memory: [], projectName: "Canal de culinária" }));
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai, db: { kind: "pglite" }, background: false });
+    const agents = await app.inject({ method: "GET", url: "/api/sigma/agents" });
+    expect(agents.json().length).toBeGreaterThanOrEqual(6);
+    const created = await app.inject({ method: "POST", url: "/api/sigma/projects", headers: { cookie: "sm_dev_user=demo-a" }, payload: { text: "Quero um canal de culinária" } });
+    expect(created.statusCode).toBe(200);
+    expect(created.json().name).toBe("Canal de culinária");
+    expect(created.json().messages.map((m: { role: string }) => m.role)).toEqual(["user", "assistant"]);
+    const other = await app.inject({ method: "GET", url: `/api/sigma/projects/${created.json().id}`, headers: { cookie: "sm_dev_user=demo-b" } });
+    expect(other.statusCode).toBe(404);
+    const bad = await app.inject({ method: "POST", url: `/api/sigma/projects/${created.json().id}/plan/approve`, headers: { cookie: "sm_dev_user=demo-a" } });
+    expect(bad.statusCode).toBe(409);
+    await app.close();
+  });
+});

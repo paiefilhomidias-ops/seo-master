@@ -1,6 +1,6 @@
 import type { AIProvider, StructuredRequest, StructuredResult } from "./types";
 
-type Responder = (req: StructuredRequest<unknown>) => unknown;
+type Responder = (req: StructuredRequest<unknown>) => unknown | Promise<unknown>;
 
 /**
  * Provedor determinístico para TESTES AUTOMATIZADOS. Responde a partir de
@@ -12,6 +12,9 @@ export class FakeProvider implements AIProvider {
   readonly available = true;
   readonly calls: StructuredRequest<unknown>[] = [];
   private readonly responders = new Map<string, Responder[]>();
+
+  /** `usage`: tokens informados por chamada (para testar orçamento e custos). */
+  constructor(private readonly usagePerCall = { inputTokens: 0, outputTokens: 0 }) {}
 
   on(purpose: string, responder: Responder) {
     const list = this.responders.get(purpose) ?? [];
@@ -25,7 +28,7 @@ export class FakeProvider implements AIProvider {
     const list = this.responders.get(req.purpose);
     const responder = list && (list.length > 1 ? list.shift()! : list[0]);
     if (!responder) throw new Error(`FakeProvider: nenhuma resposta registrada para "${req.purpose}"`);
-    const data = req.schema.parse(responder(req as StructuredRequest<unknown>));
-    return { data, usage: { provider: "fake", model: "fake", inputTokens: 0, outputTokens: 0 } };
+    const data = req.schema.parse(await responder(req as StructuredRequest<unknown>));
+    return { data, usage: { provider: "fake", model: "fake", ...this.usagePerCall } };
   }
 }

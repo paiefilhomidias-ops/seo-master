@@ -1,0 +1,356 @@
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import {
+  AgentTaskOutput,
+  Briefing,
+  DEFAULT_SETTINGS,
+  Delivery,
+  ExecutionPlan,
+  PlanEstimate,
+  ProjectSettings,
+  SigmaHandoffV1,
+  TaskReview,
+  type ActivityDTO,
+  type AttachmentDTO,
+  type DeliveryDTO,
+  type MemoryEntryDTO,
+  type PlanVersionDTO,
+  type SigmaMessageDTO,
+  type SigmaProjectDetailDTO,
+  type TaskDTO,
+} from "@seo-master/contracts";
+import { AIError, type AIProvider, type AIUsage, type StructuredRequest } from "@seo-master/ai";
+import type { AgentRegistry } from "@seo-master/agents";
+import {
+  executionPlans,
+  files,
+  memoryEntries,
+  projectActivity,
+  projectContexts,
+  projectDeliveries,
+  projectTasks,
+  projects,
+  sigmaMessages,
+  taskResults,
+  usageEvents,
+  withUser,
+  type Database,
+  type Tx,
+} from "@seo-master/db";
+import { costUsd } from "./planner";
+
+export type Actor = { userId: string; workspaceId: string };
+
+export class SigmaError extends Error {
+  constructor(
+    readonly code: "not_found" | "conflict" | "validation_error" | "ai_unavailable" | "ai_refused",
+    message: string,
+    readonly details?: unknown,
+  ) {
+    super(message);
+  }
+}
+
+export type ProjectRow = typeof projects.$inferSelect;
+export type TaskRow = typeof projectTasks.$inferSelect;
+export type ResultRow = typeof taskResults.$inferSelect;
+export type PlanRow = typeof executionPlans.$inferSelect;
+
+export type SigmaDeps = { db: Database; ai: AIProvider; registry: AgentRegistry };
+
+const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
+const isoNN = (d: Date | string) => new Date(d).toISOString();
+
+/** Acesso a dados e utilidades compartilhadas por serviço e motor de execução. */
+export class SigmaCore {
+  constructor(readonly deps: SigmaDeps) {}
+
+  tx<T>(actor: Actor, fn: (tx: Tx) => Promise<T>) {
+    return withUser(this.deps.db, actor.userId, fn);
+  }
+
+  async loadProject(tx: Tx, actor: Actor, projectId: string): Promise<ProjectRow> {
+    const [p] = await tx.select().from(projects).where(and(eq(projects.id, projectId), eq(projects.workspaceId, actor.workspaceId)));
+    if (!p) throw new SigmaError("not_found", "Projeto não encontrado.");
+    return p;
+  }
+
+  settingsOf(p: ProjectRow): ProjectSettings {
+    return ProjectSettings.parse({ ...DEFAULT_SETTINGS, ...((p.settings as object | null) ?? {}) });
+  }
+
+  async setStatus(tx: Tx, projectId: string, status: ProjectRow["status"]) {
+    await tx.update(projects).set({ status, updatedAt: new Date() }).where(eq(projects.id, projectId));
+  }
+
+  async latestPlan(tx: Tx, projectId: string): Promise<PlanRow | undefined> {
+    const [p] = await tx.select().from(executionPlans).where(eq(executionPlans.projectId, projectId)).orderBy(desc(executionPlans.version)).limit(1);
+    return p;
+  }
+
+  async approvedPlan(tx: Tx, projectId: string): Promise<PlanRow | undefined> {
+    const [p] = await tx
+      .select()
+      .from(executionPlans)
+      .where(and(eq(executionPlans.projectId, projectId), eq(executionPlans.status, "approved")))
+      .orderBy(desc(executionPlans.version))
+      .limit(1);
+    return p;
+  }
+
+  async tasksOf(tx: Tx, projectId: string, planVersion: number) {
+    return tx
+      .select()
+      .from(projectTasks)
+      .where(and(eq(projectTasks.projectId, projectId), eq(projectTasks.planVersion, planVersion)))
+      .orderBy(asc(projectTasks.position));
+  }
+
+  async resultsOf(tx: Tx, taskIds: string[]) {
+    if (!taskIds.length) return [];
+    return tx.select().from(taskResults).where(inArray(taskResults.taskId, taskIds)).orderBy(asc(taskResults.createdAt));
+  }
+
+  /** Resultado aceito mais recente de uma tarefa (pelo Sigma ou pelo usuário). */
+  acceptedOf(results: ResultRow[], taskId: string) {
+    return [...results].reverse().find((r) => r.taskId === taskId && (r.status === "accepted" || r.status === "accepted_by_user"));
+  }
+
+  async activeDelivery(tx: Tx, projectId: string, planVersion: number) {
+    const [d] = await tx
+      .select()
+      .from(projectDeliveries)
+      .where(and(eq(projectDeliveries.projectId, projectId), eq(projectDeliveries.planVersion, planVersion), or(eq(projectDeliveries.status, "awaiting_approval"), eq(projectDeliveries.status, "accepted"))))
+      .orderBy(desc(projectDeliveries.createdAt))
+      .limit(1);
+    return d;
+  }
+
+  async handoff(tx: Tx, projectId: string): Promise<SigmaHandoffV1 | null> {
+    const [c] = await tx.select().from(projectContexts).where(eq(projectContexts.projectId, projectId)).orderBy(desc(projectContexts.createdAt)).limit(1);
+    return c ? SigmaHandoffV1.parse(c.payload) : null;
+  }
+
+  async addActivity(tx: Tx, actor: Actor, projectId: string, a: { type: string; actor: string; summary: string; taskKey?: string | null; data?: unknown }) {
+    await tx.insert(projectActivity).values({
+      projectId,
+      workspaceId: actor.workspaceId,
+      type: a.type,
+      actor: a.actor,
+      summary: a.summary,
+      taskKey: a.taskKey ?? null,
+      data: a.data ?? {},
+    });
+  }
+
+  async addMessage(
+    tx: Tx,
+    actor: Actor,
+    projectId: string,
+    m: { role: "user" | "assistant" | "system"; kind?: "chat" | "plan" | "delivery" | "event"; content: string; attachmentIds?: string[]; ref?: number | null; byUser?: boolean },
+  ) {
+    await tx.insert(sigmaMessages).values({
+      projectId,
+      workspaceId: actor.workspaceId,
+      role: m.role,
+      kind: m.kind ?? "chat",
+      content: m.content,
+      attachmentIds: m.attachmentIds ?? [],
+      ref: m.ref ?? null,
+      createdBy: m.byUser ? actor.userId : null,
+    });
+    await tx.update(projects).set({ updatedAt: new Date() }).where(eq(projects.id, projectId));
+  }
+
+  async addMemory(
+    tx: Tx,
+    actor: Actor,
+    m: { projectId: string | null; scope: "project" | "agent" | "shared"; kind: string; content: string; source: string; agentSlug?: string },
+  ) {
+    await tx.insert(memoryEntries).values({
+      workspaceId: actor.workspaceId,
+      projectId: m.projectId,
+      scope: m.scope,
+      kind: m.kind,
+      agentSlug: m.agentSlug ?? null,
+      content: m.content,
+      source: m.source,
+      createdBy: actor.userId,
+    });
+  }
+
+  /** Memória visível no projeto: do projeto, individual dos agentes e compartilhada do workspace. */
+  async memoryOf(tx: Tx, actor: Actor, projectId: string) {
+    return tx
+      .select()
+      .from(memoryEntries)
+      .where(and(eq(memoryEntries.workspaceId, actor.workspaceId), or(eq(memoryEntries.projectId, projectId), and(isNull(memoryEntries.projectId), eq(memoryEntries.scope, "shared")))))
+      .orderBy(asc(memoryEntries.createdAt));
+  }
+
+  async recordUsage(tx: Tx, actor: Actor, usage: AIUsage, purpose: string, projectId: string) {
+    await tx.insert(usageEvents).values({
+      workspaceId: actor.workspaceId,
+      userId: actor.userId,
+      provider: usage.provider,
+      model: usage.model,
+      purpose,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      refType: "project",
+      refId: projectId,
+    });
+  }
+
+  async costOf(tx: Tx, projectId: string, budget: number) {
+    const [row] = await tx
+      .select({
+        input: sql<number>`coalesce(sum(${usageEvents.inputTokens}), 0)::int`,
+        output: sql<number>`coalesce(sum(${usageEvents.outputTokens}), 0)::int`,
+        calls: sql<number>`count(*)::int`,
+      })
+      .from(usageEvents)
+      .where(and(eq(usageEvents.refType, "project"), eq(usageEvents.refId, projectId)));
+    const input = row?.input ?? 0;
+    const output = row?.output ?? 0;
+    return { inputTokens: input, outputTokens: output, estimatedUsd: costUsd(input, output), budgetTokens: budget, aiCalls: row?.calls ?? 0 };
+  }
+
+  /** Chamada à IA com erros traduzidos para o domínio. */
+  async callAI<T>(req: StructuredRequest<T>) {
+    if (!this.deps.ai.available) throw new SigmaError("ai_unavailable", "A IA ainda não está configurada neste ambiente (chave da API ausente).");
+    try {
+      return await this.deps.ai.generateStructured(req);
+    } catch (e) {
+      if (e instanceof AIError && e.code === "refused") throw new SigmaError("ai_refused", e.message);
+      if (e instanceof AIError) throw new SigmaError("ai_unavailable", e.message);
+      throw e;
+    }
+  }
+
+  /** Arquivos do projeto (anexos do briefing e da conversa com o Sigma). */
+  async projectFiles(tx: Tx, projectId: string): Promise<(typeof files.$inferSelect)[]> {
+    const handoff = await this.handoff(tx, projectId);
+    const msgs = await tx.select({ ids: sigmaMessages.attachmentIds }).from(sigmaMessages).where(eq(sigmaMessages.projectId, projectId));
+    const ids = [...new Set([...(handoff?.attachments.map((a) => a.id) ?? []), ...msgs.flatMap((m) => m.ids)])];
+    if (!ids.length) return [];
+    return tx.select().from(files).where(and(inArray(files.id, ids), isNull(files.deletedAt)));
+  }
+
+  /* ---------------- Montagem do DTO de detalhe ---------------- */
+
+  planDTO(p: PlanRow): PlanVersionDTO {
+    return {
+      id: p.id,
+      version: p.version,
+      status: p.status,
+      source: p.source,
+      data: ExecutionPlan.parse(p.data),
+      estimate: PlanEstimate.parse(p.estimate),
+      createdAt: isoNN(p.createdAt),
+      approvedAt: iso(p.approvedAt),
+    };
+  }
+
+  taskDTO(t: TaskRow, results: ResultRow[]): TaskDTO {
+    return {
+      id: t.id,
+      key: t.key,
+      stageKey: t.stageKey,
+      title: t.title,
+      description: t.description,
+      agentSlug: t.agentSlug,
+      dependsOn: t.dependsOn,
+      priority: t.priority,
+      expectedOutput: t.expectedOutput,
+      qualityCriteria: t.qualityCriteria as string[],
+      status: t.status,
+      attempts: t.attempts,
+      lastError: t.lastError,
+      results: results
+        .filter((r) => r.taskId === t.id)
+        .map((r) => ({
+          id: r.id,
+          attempt: r.attempt,
+          agentSlug: r.agentSlug,
+          status: r.status,
+          output: AgentTaskOutput.parse(r.output),
+          review: r.review ? TaskReview.parse(r.review) : null,
+          createdAt: isoNN(r.createdAt),
+        })),
+      startedAt: iso(t.startedAt),
+      finishedAt: iso(t.finishedAt),
+    };
+  }
+
+  async detail(tx: Tx, actor: Actor, projectId: string): Promise<SigmaProjectDetailDTO> {
+    const p = await this.loadProject(tx, actor, projectId);
+    const settings = this.settingsOf(p);
+    const plan = await this.latestPlan(tx, projectId);
+    const approved = await this.approvedPlan(tx, projectId);
+    const tasks = approved ? await this.tasksOf(tx, projectId, approved.version) : [];
+    const results = await this.resultsOf(tx, tasks.map((t) => t.id));
+    const msgs = await tx.select().from(sigmaMessages).where(eq(sigmaMessages.projectId, projectId)).orderBy(asc(sigmaMessages.seq));
+    const fileIds = [...new Set(msgs.flatMap((m) => m.attachmentIds))];
+    const fileRows = fileIds.length ? await tx.select().from(files).where(inArray(files.id, fileIds)) : [];
+    const fileMap = new Map<string, AttachmentDTO>(fileRows.map((f) => [f.id, { id: f.id, name: f.name, mimeType: f.mimeType, size: f.size }]));
+    const [delivery] = await tx.select().from(projectDeliveries).where(eq(projectDeliveries.projectId, projectId)).orderBy(desc(projectDeliveries.createdAt)).limit(1);
+    const memory = await this.memoryOf(tx, actor, projectId);
+    const activity = await tx.select().from(projectActivity).where(eq(projectActivity.projectId, projectId)).orderBy(desc(projectActivity.seq)).limit(200);
+    const handoff = await this.handoff(tx, projectId);
+    const cost = await this.costOf(tx, projectId, settings.tokenBudget);
+
+    const pending: SigmaProjectDetailDTO["pending"] = [];
+    if (plan?.status === "draft" && p.status === "awaiting_plan_approval") pending.push({ type: "plan", label: `Aprovar o plano v${plan.version}`, taskKey: null });
+    for (const t of tasks) {
+      if (t.status === "awaiting_approval") pending.push({ type: "task", label: `Autorizar a tarefa ${t.key} — ${t.title}`, taskKey: t.key });
+      if (t.status === "needs_user") pending.push({ type: "attention", label: `Decidir sobre a tarefa ${t.key} — ${t.title}`, taskKey: t.key });
+      if (t.status === "failed") pending.push({ type: "attention", label: `A tarefa ${t.key} falhou`, taskKey: t.key });
+    }
+    if (delivery?.status === "awaiting_approval") pending.push({ type: "delivery", label: "Aprovar a entrega final", taskKey: null });
+
+    const deliveryDTO: DeliveryDTO | null = delivery
+      ? { id: delivery.id, planVersion: delivery.planVersion, status: delivery.status, data: Delivery.parse(delivery.data), createdAt: isoNN(delivery.createdAt) }
+      : null;
+
+    return {
+      id: p.id,
+      name: p.name,
+      status: p.status,
+      progress: { done: tasks.filter((t) => t.status === "done").length, total: tasks.filter((t) => t.status !== "cancelled").length },
+      updatedAt: isoNN(p.updatedAt),
+      sourceIdeaId: p.sourceIdeaId,
+      settings,
+      briefing: handoff ? Briefing.parse(handoff.briefing) : null,
+      messages: msgs.map(
+        (m): SigmaMessageDTO => ({
+          id: m.id,
+          role: m.role,
+          kind: m.kind,
+          content: m.content,
+          attachments: m.attachmentIds.map((id) => fileMap.get(id)).filter((a): a is AttachmentDTO => Boolean(a)),
+          ref: m.ref,
+          createdAt: isoNN(m.createdAt),
+        }),
+      ),
+      plan: plan ? this.planDTO(plan) : null,
+      tasks: tasks.map((t) => this.taskDTO(t, results)),
+      delivery: deliveryDTO,
+      memory: memory.map(
+        (m): MemoryEntryDTO => ({
+          id: m.id,
+          scope: m.scope,
+          kind: m.kind as MemoryEntryDTO["kind"],
+          agentSlug: m.agentSlug,
+          content: m.content,
+          source: m.source,
+          createdAt: isoNN(m.createdAt),
+        }),
+      ),
+      activity: activity.map(
+        (a): ActivityDTO => ({ id: a.id, type: a.type, actor: a.actor, summary: a.summary, taskKey: a.taskKey, createdAt: isoNN(a.createdAt) }),
+      ),
+      cost,
+      pending,
+    };
+  }
+}

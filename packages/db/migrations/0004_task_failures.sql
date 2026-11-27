@@ -1,0 +1,1 @@
+ALTER TABLE "project_tasks" ADD COLUMN "failures" integer DEFAULT 0 NOT NULL;

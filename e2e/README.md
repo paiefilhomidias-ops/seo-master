@@ -1,0 +1,12 @@
+# Testes E2E de interface
+
+Usam a API com o **provedor de IA de teste** (respostas roteirizadas marcadas com "[teste]"),
+portanto verificam interface, banco e fluxo — não a qualidade das respostas do Claude.
+
+```bash
+pnpm --filter @seo-master/web build
+pnpm --filter @seo-master/api exec tsx test/e2e-server.ts &      # API de teste na porta 4000
+pnpm --filter @seo-master/web exec next start -p 3100 &
+node e2e/idea-studio.cjs /tmp/e2e-out      # reinicie a API de teste entre as suítes
+node e2e/sigma.cjs /tmp/e2e-out
+```

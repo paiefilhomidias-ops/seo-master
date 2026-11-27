@@ -15,6 +15,27 @@
       "when": 1795820491446,
       "tag": "0001_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795822375057,
+      "tag": "0002_sigma",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795822375698,
+      "tag": "0003_sigma_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795822493489,
+      "tag": "0004_task_failures",
+      "breakpoints": true
     }
   ]
 }

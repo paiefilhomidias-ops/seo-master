@@ -1,30 +1,9 @@
 "use client";
+import { apiRequest } from "@seo-master/ui";
 import type { AttachmentDTO, Briefing, IdeaDetailDTO, IdeaSummaryDTO, SessionDTO } from "@seo-master/contracts";
 
-export class ApiRequestError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
-    super(message);
-  }
-}
-
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(`/api${path}`, {
-      ...init,
-      credentials: "same-origin",
-      headers: init.body && !(init.body instanceof FormData) ? { "content-type": "application/json", ...init.headers } : init.headers,
-    });
-  } catch {
-    throw new ApiRequestError(0, "network_error", "Sem conexão com o servidor. Verifique sua internet e tente novamente.");
-  }
-  if (res.status === 204) return undefined as T;
-  const body = await res.json().catch(() => null);
-  if (!res.ok) {
-    throw new ApiRequestError(res.status, body?.error?.code ?? "internal_error", body?.error?.message ?? "Algo deu errado.");
-  }
-  return body as T;
-}
+export { ApiRequestError } from "@seo-master/ui";
+const request = apiRequest;
 
 const json = (data: unknown) => JSON.stringify(data);
 

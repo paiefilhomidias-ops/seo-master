@@ -5,6 +5,9 @@ import { join } from "node:path";
 import { AnthropicProvider, type AIProvider } from "@seo-master/ai";
 import { createDb, type DbConfig, type DbHandle } from "@seo-master/db";
 import { IdeaService, registerIdeaRoutes } from "@seo-master/module-ideas";
+import { SigmaService, registerSigmaRoutes, registerSigmaSubscribers } from "@seo-master/module-sigma";
+import { AgentRegistry, BUILTIN_AGENTS } from "@seo-master/agents";
+import { OutboxDispatcher } from "@seo-master/events";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
 import type { Config } from "./config";
@@ -15,9 +18,13 @@ declare module "fastify" {
   interface FastifyRequest {
     session?: Session;
   }
+  interface FastifyInstance {
+    sigma: SigmaService;
+    events: OutboxDispatcher;
+  }
 }
 
-export type AppOverrides = { ai?: AIProvider; storage?: FileStorage; db?: DbConfig };
+export type AppOverrides = { ai?: AIProvider; storage?: FileStorage; db?: DbConfig; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean };
 
 export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const app = Fastify({
@@ -28,7 +35,6 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const dbConfig: DbConfig =
     overrides.db ?? (config.DATABASE_URL ? { kind: "postgres", url: config.DATABASE_URL } : { kind: "pglite", dataDir: join(config.DATA_DIR, "pg") });
   const handle: DbHandle = await createDb(dbConfig);
-  app.addHook("onClose", () => handle.close());
 
   const ai = overrides.ai ?? new AnthropicProvider({ apiKey: config.ANTHROPIC_API_KEY, model: config.SEO_MASTER_AI_MODEL });
   const storage = overrides.storage ?? new LocalDiskStorage(join(config.DATA_DIR, "uploads"));
@@ -36,6 +42,27 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   if (config.AUTH_MODE !== "dev") throw new Error("AUTH_MODE=supabase será implementado no bloco de autenticação.");
   await seedDevUsers(handle.db);
   const resolveSession = createDevAuth(handle.db);
+
+  // Agentes registrados na plataforma. Novos módulos acrescentam os seus aqui.
+  const registry = new AgentRegistry(BUILTIN_AGENTS);
+  const sigma = new SigmaService({ db: handle.db, ai, registry }, app.log);
+  const events = new OutboxDispatcher(handle.db, app.log);
+  registerSigmaSubscribers(events, sigma);
+  app.decorate("sigma", sigma);
+  app.decorate("events", events);
+  if (overrides.background !== false) {
+    app.addHook("onReady", async () => {
+      events.start();
+      const resumed = await sigma.runner.resumeAll();
+      if (resumed) app.log.info({ resumed }, "projetos do Sigma retomados");
+    });
+  }
+  // Encerramento ordenado: para eventos, espera o motor e só então fecha o banco.
+  app.addHook("onClose", async () => {
+    await events.stop();
+    await sigma.runner.idle();
+    await handle.close();
+  });
 
   await app.register(cookie);
   await app.register(multipart, { limits: { fileSize: config.MAX_UPLOAD_MB * 1024 * 1024, files: 1 } });
@@ -58,6 +85,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       });
       registerFileRoutes(api, { db: handle.db, storage, getSession });
       registerIdeaRoutes(api, { service: new IdeaService({ db: handle.db, ai, files: storage }), getActor: getSession });
+      registerSigmaRoutes(api, { service: sigma, getActor: getSession });
     },
     { prefix: "/api" },
   );
