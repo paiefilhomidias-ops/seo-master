@@ -14,12 +14,13 @@ export function AgentIcon({ name, size = 40, active = true }: { name: string; si
 export type LinkComp = ComponentType<{ href: string; className?: string; children: ReactNode; "aria-current"?: "page" }>;
 
 /** Navegação da área de agentes + saldo de créditos. */
-export function AgentsNav({ current, Link }: { current: "marketplace" | "mine" | "studio"; Link: LinkComp }) {
+export function AgentsNav({ current, Link }: { current: "marketplace" | "mine" | "studio" | "core"; Link: LinkComp }) {
   const overview = useOverview();
   const items = [
     { id: "marketplace", label: "Marketplace", href: "/agentes/marketplace" },
     { id: "mine", label: "Meus Agentes", href: "/agentes/meus" },
     { id: "studio", label: "AI Agent Studio", href: "/agentes/studio" },
+    { id: "core", label: "Agent Core", href: "/agentes/core" },
   ] as const;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line">

@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 28/11/2026 (Bloco 10 concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 28/11/2026 (Bloco 27 concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -16,9 +16,10 @@
 | 8 | Agent Canvas | ✅ Concluído |
 | 9 | AI Teams (equipes de agentes) | ✅ Concluído |
 | 10 | Shorts Architect | ✅ Concluído (com integrações externas pendentes) |
-| 27 | Agent Core (infraestrutura central de agentes) | ⏭️ Próximo recomendado |
+| 27 | Agent Core (infraestrutura central de agentes) | ✅ Concluído (só o Claude integrado como provedor) |
+| 20 | Projects & AI Workspace | ⏭️ Próximo recomendado |
 
-**Testes:** 80 testes automatizados + 7 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts), todos passando após o Bloco 10.
+**Testes:** 88 testes automatizados + 8 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core), todos passando após o Bloco 27.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
@@ -114,7 +115,24 @@ Detalhes em `docs/modules/SHORTS-ARCHITECT.md`.
 - Banco: `shorts_projects`, `shorts_versions`, `shorts_media`, `shorts_jobs`, `shorts_research`, `caption_styles`, `shorts_events` (RLS) — migrações `0014`, `0015`.
 
 **Arquivos criados (Bloco 10):** `modules/shorts/**` (media, captions, render, jobs, ai, service, routes; ui/: ShortsLibrary, ShortStudio, Preview, ScriptPanel, EditPanels, CaptionsPanel, PublishPanels, api; test/media.test.ts, shorts.test.ts), `packages/contracts/src/shorts.ts`, `packages/db/migrations/0014_shorts.sql`, `0015_shorts_rls.sql`, `apps/web/components/ShortsRoutes.tsx`, `apps/web/app/(platform)/shorts/**`, `e2e/shorts.cjs`, `e2e/fixtures/{aula-teste.mp4,aula-teste.srt,narracao-teste.mp3}`, `docs/modules/SHORTS-ARCHITECT.md`.
-**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/contracts/src/index.ts`, `packages/agents/src/catalog.ts`, `packages/ui/src/icons.ts`, `apps/api/src/{app,storage}.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/api/package.json`, `apps/web/{package.json,next.config.ts,lib/modules.ts}`, `modules/canvas/src/ui/{DetailPanel,CanvasBoard}.tsx`, `e2e/README.md`.
+**Arquivos modificados (Bloco 10):** `packages/db/src/schema.ts`, `packages/contracts/src/index.ts`, `packages/agents/src/catalog.ts`, `packages/ui/src/icons.ts`, `apps/api/src/{app,storage}.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/api/package.json`, `apps/web/{package.json,next.config.ts,lib/modules.ts}`, `modules/canvas/src/ui/{DetailPanel,CanvasBoard}.tsx`, `e2e/README.md`.
+
+### Bloco 27 — Agent Core (`packages/agent-core`, rota `/agentes/core`)
+Detalhes em `docs/modules/AGENT-CORE.md`.
+- **Execução única** (`AgentCore.execute`) para todos os módulos: Marketplace (chat), AI Agent Studio (testes e assistente), Workflows, Sigma (plano, tarefas, revisão, consolidação), Equipes (sugestão), Shorts Architect e Idea Studio. Nenhum módulo chama a IA ou cobra créditos diretamente.
+- **Identidade e configuração**: agentes do Marketplace, próprios (Studio) e de sistema (Sigma, Idea Studio, assistente do Studio); registro de identidades com modelo, ferramentas, contexto, autonomia, limites e uso do dia.
+- **Modelos**: escolha por agente contratado (principal + alternativo), configuração do agente ou padrão da plataforma; **disjuntor por provedor** (3 falhas → pausa crescente) com troca automática para o alternativo; cancelamento real (`AbortSignal`).
+- **Provedores**: só o Claude é integrado; Gemini, ElevenLabs, Manus e NotebookLM aparecem como **não integrados**, com o motivo.
+- **Falhas**: novas tentativas para erros transitórios, idempotência por tarefa/tentativa (sem execução nem cobrança duplicada), retomada após reinício, agentes alternativos, erros padronizados; nunca resultados fictícios.
+- **Custos e monitoramento**: `agent_runs` registra cada execução (módulo, agente, modelo pedido/efetivo, tokens, créditos, custo estimado, duração, tentativas, erro); visão geral por módulo, agente, modelo e dia.
+- **Memória** por escopo (compartilhada, do agente, do projeto, **da equipe**) com regras de visibilidade e permissões de contexto; criar, editar e remover pelo painel.
+- **Comunicação estruturada** (`agent_comms`): resultado compartilhado, pedido de informação/revisão, problema, instrução do usuário; limite de encadeamento, deduplicação e entrega no contexto da próxima tarefa (sem laços). Usada pelo Sigma.
+- **Tarefas individuais** (`agent_tasks`) com estados Aguardando, Na fila, Em execução, Aguardando aprovação, Pausada, Concluída, Falhou, Cancelada; autonomia **Manual/Assistido/Automático**; pausar, retomar, cancelar, pedir alterações; dependências e agente alternativo.
+- **Segurança**: RLS por workspace, permissões no servidor, ferramentas checadas por agente, ações externas só com permissão declarada + aprovação, conteúdo externo tratado como dado não confiável, chaves só no servidor.
+- Banco: `agent_runs`, `agent_comms`, `agent_tasks`; `memory_entries` ganhou escopo `team` — migrações `0016`, `0017`.
+
+**Arquivos criados (Bloco 27):** `packages/agent-core/**` (errors, identity, execute, memory, comms, tasks, monitor, service, routes; test/core.test.ts), `packages/ai/src/registry.ts`, `packages/agents/src/{context,system}.ts`, `packages/contracts/src/core.ts`, `packages/db/migrations/0016_agent_core.sql`, `0017_agent_core_rls.sql`, `modules/agents/src/ui/core/{api.ts,CorePage.tsx,index.ts}`, `apps/web/app/(platform)/agentes/core/page.tsx`, `e2e/core.cjs`, `docs/modules/AGENT-CORE.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/contracts/src/{index,sigma,agents}.ts`, `packages/ai/src/{types,anthropic,fake,index}.ts`, `packages/agents/src/{executor,types,catalog,index}.ts`, `modules/agents/src/{directory,service,studio,workflows}.ts`, `modules/agents/src/ui/{shared,index}.tsx`, `modules/sigma/src/{core,service,engine}.ts`, `modules/sigma/test/sigma.test.ts`, `modules/ideas/src/service.ts`, `modules/shorts/src/service.ts`, `modules/teams/src/service.ts`, `apps/api/src/app.ts`, `apps/api/test/api.test.ts`, `apps/web/components/AgentsRoutes.tsx`, `package.json` dos módulos.
 
 ---
 
@@ -166,7 +184,7 @@ seo-master/
 │  │  ├─ src/ (app.ts, server.ts, auth.ts, files.ts, storage.ts, config.ts)
 │  │  └─ test/ (api.test.ts, e2e-server.ts — servidor com IA de teste)
 │  └─ web/                      Next.js
-│     ├─ app/(platform)/        rotas: / (chat), ideias, sigma, agentes/*, canvas/*, equipes/*, shorts/*, design-system, [module] (em breve)
+│     ├─ app/(platform)/        rotas: / (chat), ideias, sigma, agentes/* (inclui agentes/core), canvas/*, equipes/*, shorts/*, design-system, [module] (em breve)
 │     ├─ components/            sidebar, rotas cliente dos módulos, providers
 │     └─ lib/modules.ts         registro de navegação dos módulos
 ├─ modules/
@@ -179,32 +197,38 @@ seo-master/
 ├─ packages/
 │  ├─ ui/                       Design System (tokens, componentes, chat, ícones, theme.css)
 │  ├─ contracts/                Schemas Zod compartilhados (ideas, sigma, agents, studio)
-│  ├─ db/                       Esquema Drizzle, migrações 0000–0015, RLS
-│  ├─ ai/                       Provedores de IA, catálogo de modelos, provedor de teste
-│  ├─ agents/                   Catálogo de agentes, ferramentas, compilador de instruções, executor
+│  ├─ db/                       Esquema Drizzle, migrações 0000–0017, RLS
+│  ├─ ai/                       Provedores de IA, registro de provedores e saúde, catálogo de modelos, provedor de teste
+│  ├─ agent-core/               Agent Core: execução única, execuções, memória, comunicação, tarefas, monitor, rotas /api/core
+│  ├─ agents/                   Catálogo de agentes, agentes de sistema, contexto com orçamento, compilador de instruções, executor
 │  ├─ billing/                  Planos e créditos
 │  ├─ events/                   Despachante do outbox e ChangeHub (tempo real)
 │  └─ config/                   tsconfig base
-├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts) + fixtures de mídia
+├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core) + fixtures de mídia
 └─ docs/
    ├─ ARQUITETURA.md, DESIGN-SYSTEM.md
-   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT)
+   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE)
 ```
 
 ---
 
 ## O que ainda falta
 
-### Próximo bloco recomendado: Bloco 27 — Agent Core
-Conclui a Fase 3 (Sistema de agentes): formalizar a infraestrutura central hoje distribuída entre
-`packages/agents` e o Sigma — contrato único de execução, memória por escopo (individual, compartilhada,
-**de equipe**, de canal, de projeto, bibliotecas) com permissões, comunicação padronizada entre agentes,
-registro de falhas e custos por agente/tarefa/usuário/projeto. Depois, Fase 2 (Projects & AI Workspace,
-Bloco 20) para dar às equipes o contexto de projetos/canais.
+### Próximo bloco recomendado: Bloco 20 — Projects & AI Workspace
+Com o núcleo de agentes pronto (Fase 3), o próximo passo é dar aos agentes e equipes o contexto de
+**projetos e canais**: projetos com tarefas e entregas, vínculo de equipes exclusivas, memória de
+projeto/canal já suportada pelo Agent Core e o calendário editorial que Shorts e Sigma consomem.
+
+### Pendências do Bloco 27
+- [ ] Adaptadores e testes reais de outros provedores (Gemini, ElevenLabs; Manus/NotebookLM dependem de API oficial).
+- [ ] Fila distribuída (BullMQ) para tarefas do Core e estado do disjuntor compartilhado entre servidores (hoje em processo).
+- [ ] Painel administrativo multi‑workspace (Administração) e alertas de custo/limite.
+- [ ] Memória de canal e bibliotecas (módulos Canais e SEO Knowledge Studio).
+- [ ] Avaliar com o Claude real (sem chave neste ambiente): retentativas, alternativo e custos estimados.
 
 ### Pendências do Bloco 9
 - [ ] Vínculo de equipes exclusivas a **canais** (depende do módulo Canais / Bloco 16).
-- [ ] Memória própria da equipe (Bloco 27).
+- [x] Memória própria da equipe (Bloco 27: escopo `team` no Agent Core).
 - [ ] Integração com Projects & AI Workspace, SEO Master Workspace, YouTube Analytics e SEO Knowledge Studio (módulos ainda não construídos).
 - [ ] Revisão por pares automática entre agentes (hoje: tarefa de integração do líder + revisão do Sigma).
 
