@@ -86,7 +86,7 @@ export function ConfirmDialog({
 
 export type ActionItem = { label: string; icon?: ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean };
 
-export function ActionMenu({ label = "Mais ações", items, align = "end" }: { label?: string; items: ActionItem[]; align?: "start" | "end" }) {
+export function ActionMenu({ label = "Mais ações", items, align = "end", trigger }: { label?: string; items: ActionItem[]; align?: "start" | "end"; /** Gatilho com texto (padrão: ícone "…"). */ trigger?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -109,7 +109,13 @@ export function ActionMenu({ label = "Mais ações", items, align = "end" }: { l
 
   return (
     <div ref={root} className="relative" onClick={(e) => e.stopPropagation()}>
-      <IconButton size="icon-sm" label={label} aria-haspopup="menu" aria-expanded={open} icon={<MoreHorizontal size={16} />} onClick={() => setOpen((v) => !v)} />
+      {trigger ? (
+        <Button size="sm" variant="ghost" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {trigger}
+        </Button>
+      ) : (
+        <IconButton size="icon-sm" label={label} aria-haspopup="menu" aria-expanded={open} icon={<MoreHorizontal size={16} />} onClick={() => setOpen((v) => !v)} />
+      )}
       {open && (
         <div
           ref={menu}

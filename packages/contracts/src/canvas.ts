@@ -25,7 +25,7 @@ export type UsageSummary = z.infer<typeof UsageSummary>;
 
 /* ---------------- Layout (só organização visual) ---------------- */
 
-export const CanvasGroupColor = z.enum(["neutral", "red", "green", "amber", "blue"]);
+export const CanvasGroupColor = z.enum(["neutral", "red", "green", "amber"]);
 export const CanvasGroup = z.object({
   id: z.string().min(1).max(40),
   name: z.string().trim().min(1).max(60),

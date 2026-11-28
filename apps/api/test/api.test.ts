@@ -148,3 +148,42 @@ describe("API do AI Agent Studio", () => {
     await app.close();
   });
 });
+
+describe("API do Agent Canvas", () => {
+  it("estado, layout, isolamento e tempo real (SSE)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sm-api-"));
+    const ai = new FakeProvider().on("sigma.chat", () => ({ reply: "Certo.", actions: [], memory: [], projectName: "Canal" }));
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai, db: { kind: "pglite" }, background: false });
+    const A = { cookie: "sm_dev_user=demo-a" };
+    const B = { cookie: "sm_dev_user=demo-b" };
+    const id = (await app.inject({ method: "POST", url: "/api/sigma/projects", headers: A, payload: { text: "Quero um canal" } })).json().id;
+
+    const st = await app.inject({ method: "GET", url: `/api/canvas/projects/${id}`, headers: A });
+    expect(st.statusCode).toBe(200);
+    expect(st.json().sigma.state).toBe("available");
+    expect((await app.inject({ method: "GET", url: `/api/canvas/projects/${id}`, headers: B })).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: `/api/canvas/projects/${id}/events`, headers: B })).statusCode).toBe(404);
+    const layout = { data: { positions: { sigma: { x: 1, y: 2 } }, groups: [] }, baseVersion: 0 };
+    expect((await app.inject({ method: "PUT", url: `/api/canvas/projects/${id}/layout`, headers: A, payload: layout })).json().version).toBe(1);
+    expect((await app.inject({ method: "PUT", url: `/api/canvas/projects/${id}/layout`, headers: A, payload: layout })).statusCode).toBe(409);
+    expect((await app.inject({ method: "PUT", url: `/api/canvas/projects/${id}/layout`, headers: A, payload: { ...layout, data: { positions: {}, groups: [{ id: "g", name: "", color: "x", members: [] }] } } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "GET", url: "/api/canvas/templates", headers: A })).json()).toEqual([]);
+
+    // SSE: conexão real; uma mensagem ao Sigma gera o evento "change".
+    const addr = await app.listen({ port: 0, host: "127.0.0.1" });
+    const ctrl = new AbortController();
+    const res = await fetch(`${addr}/api/canvas/projects/${id}/events`, { headers: A, signal: ctrl.signal });
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+    const reader = res.body!.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    const until = async (needle: string) => {
+      while (!buf.includes(needle)) buf += dec.decode((await reader.read()).value);
+    };
+    await until("event: ready");
+    await app.inject({ method: "POST", url: `/api/sigma/projects/${id}/messages`, headers: A, payload: { text: "Oi" } });
+    await until("event: change");
+    ctrl.abort();
+    await app.close();
+  });
+});

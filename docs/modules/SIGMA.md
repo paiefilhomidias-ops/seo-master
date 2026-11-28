@@ -63,7 +63,9 @@ atingir, o Sigma pausa e pede decisão. `project_activity` registra atividades, 
 
 ## Agent Canvas
 `GET /api/sigma/projects/:id/execution` retorna o **estado real**: nós (tarefas, agente, status, tentativas,
-problema), arestas (dependências), agentes ativos, problemas e entregas aceitas.
+problema), arestas (dependências), agentes ativos, problemas e entregas aceitas. O Agent Canvas completo
+(estados, detalhes, edição do fluxo, modelos, histórico e tempo real) está em `AGENT-CANVAS.md`; ele usa o
+sinal `notify` do `SigmaCore` e o consumo por tarefa (`usage_events.task_key`).
 
 ## API (`/api/sigma`)
 `GET agents` · `GET/POST projects` · `GET projects/:id` · `GET projects/:id/execution` ·
@@ -75,4 +77,4 @@ problema), arestas (dependências), agentes ativos, problemas e entregas aceitas
 - Execução em processo (um servidor). Para várias instâncias, trocar o `SigmaRunner` e o `OutboxDispatcher`
   por fila/Realtime mantendo as interfaces.
 - Agentes produzem texto; mídia, pesquisa na web e publicação chegam como novos agentes/ferramentas.
-- Atualização da tela por consulta periódica (1,5 s durante a execução); Realtime do Supabase depois.
+- Tela do Sigma: consulta periódica (1,5 s durante a execução). O Agent Canvas já recebe mudanças por SSE.

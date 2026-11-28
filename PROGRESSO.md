@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 28/11/2026. Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 28/11/2026 (Bloco 8 concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -13,13 +13,14 @@
 | 5 | Sigma Agent | ✅ Concluído |
 | 6 | Agent Marketplace | ✅ Concluído |
 | 7 | AI Agent Studio | ✅ Concluído |
-| 8 | Agent Canvas | 🟡 Em andamento (início) |
+| 8 | Agent Canvas | ✅ Concluído |
+| 9 | AI Teams (equipes de agentes) | ⏭️ Próximo recomendado |
 
-**Testes:** 61 testes automatizados + 4 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio), todos passando (início do Bloco 8 incluído).
+**Testes:** 65 testes automatizados + 5 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas), todos passando após o Bloco 8.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
-- **O código está só em commits locais** (6 commits) — ainda não há repositório no GitHub. Se a sessão for encerrada sem enviar, o trabalho se perde.
+- **Código no GitHub:** `paiefilhomidias-ops/seo-master`, branch `claude/kind-ritchie-pljtam` (ainda sem pull request para `main`).
 
 ---
 
@@ -61,14 +62,23 @@
 - Ambiente de testes com avaliação automática; versões, restauração, duplicação, exclusão lógica, ativação.
 - Workflows visuais executáveis (React Flow): entrada, agente, condição sim/não, saída, aprovação, critérios de conclusão.
 
-### Bloco 8 — Agent Canvas (em andamento)
-Já feito (testado e commitado):
-- Tarefas do Sigma com **condição sim/não** (caminhos alternativos) e status "Pulada"; prazo opcional por tarefa.
-- Condições avaliadas antes de qualquer aprovação; ramo não escolhido é pulado e a tarefa de junção executa.
-- Proteção: tarefa cancelada durante a execução não é "revivida" pelo resultado tardio.
-- Sinal de mudança de estado por projeto (base para atualizações em tempo real no Canvas).
-- Comando `add_agent` no chat do Sigma (autoriza agente contratado no projeto).
-- Migração `0009_task_conditions.sql`.
+### Bloco 8 — Agent Canvas (`modules/canvas`, rotas `/canvas`, `/canvas/:id`, `/canvas/modelos`)
+Detalhes em `docs/modules/AGENT-CANVAS.md`.
+- Sigma: tarefas com **condição sim/não** e status "Pulada", prazo opcional, proteção contra tarefa cancelada "revivida", comando `add_agent`, sinal de mudança por projeto; consumo agora é registrado **por tarefa** (`usage_events.task_key`) e também quando a tarefa é cancelada durante a execução.
+- **Duas visões reais**: Fluxo de tarefas (cartões por dependência, estado, agente, condição, prazo, problemas; prévia do plano em rascunho) e Equipe (Sigma + agentes com avatar, especialidade, estado, tarefa atual, progresso; dependências entre agentes derivadas das tarefas).
+- **Estados reais** de agentes e Sigma: Disponível, Aguardando tarefa, Planejando, Executando, Aguardando aprovação, Concluído, Com erro, Pausado — animação só com trabalho em andamento.
+- **Painel de detalhes** (tarefa, agente e Sigma): objetivo, instruções, etapas concluídas/pendentes, resultados, decisões, problemas, próximas ações com botões reais (autorizar, aceitar, refazer com orientação/outro agente, cancelar, retomar), consumo, atividade, ferramentas e **conversa individual** do agente.
+- **Tempo real por SSE** (`ChangeHub`); indicador "Ao vivo" só com conexão aberta, senão "Atualização periódica".
+- **Organização**: arrastar, grupos com nome/cor (mover o grupo move os membros), salvar layout com versão, organizar automaticamente — nada disso altera a execução.
+- **Edição do fluxo real**: conectar/desconectar tarefas, nova tarefa/etapa, redistribuir agente, condição, prazo, remover; resumo das mudanças → validação pelo Sigma → nova versão do plano que só vale após aprovação.
+- **Comandos ao Sigma** pelo Canvas; pausar/retomar; aprovar plano e entrega.
+- **Modelos de fluxo**: salvar do projeto, duplicar, editar no editor visual, excluir, aplicar com verificação de agentes/ferramentas e substituição de agentes indisponíveis.
+- **Histórico de execuções**: uma por versão aprovada, com estado, duração, tarefas, agentes, problemas, resultado, consumo e linha do tempo.
+- Banco: `canvas_layouts`, `flow_templates` (RLS por workspace), coluna `usage_events.task_key` — migrações `0010_canvas.sql` e `0011_canvas_rls.sql`.
+- Design System: `ActionMenu` aceita gatilho com texto; novos ícones (Save, Group, Ungroup, History, LayoutTemplate, Radio, LayoutGrid).
+
+**Arquivos criados (Bloco 8):** `modules/canvas/**` (derive, service, routes, manifest, ui/: CanvasBoard, CanvasHome, DetailPanel, FlowEditor, HistoryPanel, nodes, api; test/canvas.test.ts), `packages/contracts/src/canvas.ts`, `packages/db/migrations/0010_canvas.sql`, `0011_canvas_rls.sql`, `apps/web/components/CanvasRoutes.tsx`, `apps/web/app/(platform)/canvas/**`, `e2e/canvas.cjs`, `docs/modules/AGENT-CANVAS.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/billing/src/index.ts`, `packages/events/src/index.ts`, `packages/contracts/src/index.ts`, `packages/ui/src/icons.ts`, `packages/ui/src/components/Overlay.tsx`, `modules/sigma/src/{core,engine}.ts`, `apps/api/src/app.ts`, `apps/api/test/api.test.ts`, `apps/api/package.json`, `apps/web/{package.json,next.config.ts,lib/modules.ts}`, `docs/modules/SIGMA.md`, `e2e/README.md`.
 
 ---
 
@@ -120,47 +130,47 @@ seo-master/
 │  │  ├─ src/ (app.ts, server.ts, auth.ts, files.ts, storage.ts, config.ts)
 │  │  └─ test/ (api.test.ts, e2e-server.ts — servidor com IA de teste)
 │  └─ web/                      Next.js
-│     ├─ app/(platform)/        rotas: / (chat), ideias, sigma, agentes/*, design-system, [module] (em breve)
+│     ├─ app/(platform)/        rotas: / (chat), ideias, sigma, agentes/*, canvas/*, design-system, [module] (em breve)
 │     ├─ components/            sidebar, rotas cliente dos módulos, providers
 │     └─ lib/modules.ts         registro de navegação dos módulos
 ├─ modules/
 │  ├─ ideas/                    Idea Studio (service, routes, interview, prompts, ui/)
 │  ├─ sigma/                    Sigma Agent (core, engine, runner, service, planner, policy, prompts, routes, ui/)
+│  ├─ canvas/                   Agent Canvas (derive, service, routes com SSE, ui/)
 │  └─ agents/                   Marketplace + Studio + workflows (directory, service, studio, workflows, svg, ui/)
 ├─ packages/
 │  ├─ ui/                       Design System (tokens, componentes, chat, ícones, theme.css)
 │  ├─ contracts/                Schemas Zod compartilhados (ideas, sigma, agents, studio)
-│  ├─ db/                       Esquema Drizzle, migrações 0000–0009, RLS
+│  ├─ db/                       Esquema Drizzle, migrações 0000–0011, RLS
 │  ├─ ai/                       Provedores de IA, catálogo de modelos, provedor de teste
 │  ├─ agents/                   Catálogo de agentes, ferramentas, compilador de instruções, executor
 │  ├─ billing/                  Planos e créditos
-│  ├─ events/                   Despachante do outbox
+│  ├─ events/                   Despachante do outbox e ChangeHub (tempo real)
 │  └─ config/                   tsconfig base
-├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio)
+├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas)
 └─ docs/
    ├─ ARQUITETURA.md, DESIGN-SYSTEM.md
-   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO)
+   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS)
 ```
 
 ---
 
 ## O que ainda falta
 
-### Bloco 8 — Agent Canvas (próximo passo)
-- [x] Rodar os testes do Sigma após as mudanças de condições e commitar.
-- [ ] Tabelas de layouts e modelos de fluxo (com RLS).
-- [ ] Estado do Canvas por projeto: Sigma, agentes (avatar, especialidade, tarefa atual, estado real, progresso), cartões de tarefa, conexões.
-- [ ] Painel de detalhes da tarefa e do agente (conversa, histórico, resultados, ferramentas, consumo, pausar/cancelar).
-- [ ] Atualizações em tempo real (SSE) a partir do sinal de mudança; indicador "ao vivo" só quando conectado.
-- [ ] Organização manual: arrastar, grupos/equipes, salvar layout (sem alterar execução).
-- [ ] Edição do fluxo real (dependências, condições, redistribuição, nova tarefa) com confirmação e validação pelo Sigma.
-- [ ] Comandos ao Sigma pelo Canvas.
-- [ ] Modelos de fluxo reutilizáveis (salvar, duplicar, editar, aplicar com validação de agentes/ferramentas).
-- [ ] Histórico visual de execuções (linha do tempo, agentes, problemas, resultado, duração, consumo).
-- [ ] Testes, E2E e documentação.
+### Próximo bloco recomendado: Bloco 9 — AI Teams
+Segue a Fase 3 (Sistema de agentes). Os grupos visuais do Canvas são o ponto de partida: equipes reais
+(exclusivas de canal e compartilhadas), líderes, responsabilidades, permissões, memória de equipe,
+associação a projetos, modelos de equipe e coordenação pelo Sigma. Em seguida, formalizar o
+**Agent Core (Bloco 27)** — hoje distribuído em `packages/agents` + Sigma — e as memórias de canal/equipe.
+
+### Pendências do Bloco 8 (melhorias futuras)
+- [ ] Tempo real com várias instâncias (Supabase Realtime/Redis no lugar do `ChangeHub` em processo).
+- [ ] Pausar/cancelar por agente (hoje: pausa do projeto e cancelamento por tarefa).
+- [ ] Desfazer/refazer na edição do fluxo; edição de nomes de etapas existentes.
+- [ ] Avaliar a experiência com IA real (sem chave neste ambiente).
 
 ### Pendências gerais
-- [ ] Repositório no GitHub para enviar os commits.
+- [x] Repositório no GitHub (branch de desenvolvimento enviada; falta PR para `main`).
 - [ ] Configurar `ANTHROPIC_API_KEY` e avaliar a qualidade real das respostas.
 - [ ] Autenticação real (Supabase Auth) e banco/armazenamento no Supabase.
 - [ ] Definir valores reais de planos e créditos.
