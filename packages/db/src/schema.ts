@@ -721,3 +721,143 @@ export const agentTeamEvents = pgTable(
   },
   (t) => [index("agent_team_events_team_seq_idx").on(t.teamId, t.seq)],
 );
+
+/* ---------------- Shorts Architect ---------------- */
+
+/**
+ * Projeto de Short. `doc` guarda roteiro, linha do tempo, legendas, SEO e
+ * configurações de exportação (salvamento automático com `version`).
+ * Arquivos originais nunca são alterados: tudo referencia `shorts_media`.
+ */
+export const shortsProjects = pgTable(
+  "shorts_projects",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    name: text("name").notNull(),
+    status: text("status", { enum: ["draft", "in_review", "approved", "rejected"] }).notNull().default("draft"),
+    /** Projeto do Sigma ao qual o Short está vinculado (contexto e arquivos autorizados). */
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    brief: jsonb("brief").notNull(),
+    doc: jsonb("doc").notNull(),
+    version: integer("version").notNull().default(1),
+    review: jsonb("review"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("shorts_projects_ws_idx").on(t.workspaceId, t.updatedAt)],
+);
+
+/** Histórico de versões (instantâneos completos do documento). */
+export const shortsVersions = pgTable(
+  "shorts_versions",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    shortId: uuid("short_id").notNull().references(() => shortsProjects.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    label: text("label").notNull(),
+    source: text("source", { enum: ["user", "ai", "system"] }).notNull(),
+    doc: jsonb("doc").notNull(),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("shorts_versions_short_number_uq").on(t.shortId, t.number)],
+);
+
+/** Mídia usada nos Shorts (vídeos, áudios, imagens) com metadados reais (ffprobe). */
+export const shortsMedia = pgTable(
+  "shorts_media",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    shortId: uuid("short_id").references(() => shortsProjects.id, { onDelete: "cascade" }),
+    fileId: uuid("file_id").notNull().references(() => files.id),
+    kind: text("kind", { enum: ["video", "audio", "image"] }).notNull(),
+    /** source = material original; render = vídeo exportado. */
+    role: text("role", { enum: ["source", "narration", "music", "asset", "render"] }).notNull(),
+    probe: jsonb("probe"),
+    status: text("status", { enum: ["processing", "ready", "failed"] }).notNull().default("processing"),
+    error: text("error"),
+    /** Declaração de direitos de uso feita pelo usuário no envio. */
+    rights: text("rights", { enum: ["own", "licensed", "authorized", "generated"] }).notNull(),
+    rightsConfirmedAt: timestamp("rights_confirmed_at", { withTimezone: true }),
+    /** Transcrição com tempos (SRT/VTT enviado ou legenda embutida extraída). */
+    transcript: jsonb("transcript"),
+    /** Última análise de cortes (fontes efetivamente processadas + sugestões). */
+    analysis: jsonb("analysis"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("shorts_media_short_idx").on(t.shortId)],
+);
+
+/** Tarefas pesadas assíncronas (análise, render) — duráveis e retomáveis. */
+export const shortsJobs = pgTable(
+  "shorts_jobs",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    shortId: uuid("short_id").notNull().references(() => shortsProjects.id, { onDelete: "cascade" }),
+    mediaId: uuid("media_id").references(() => shortsMedia.id, { onDelete: "cascade" }),
+    type: text("type", { enum: ["render", "analyze"] }).notNull(),
+    status: text("status", { enum: ["queued", "running", "done", "failed", "cancelled"] }).notNull().default("queued"),
+    progress: integer("progress").notNull().default(0),
+    step: text("step").notNull().default(""),
+    input: jsonb("input").notNull(),
+    output: jsonb("output"),
+    error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("shorts_jobs_short_idx").on(t.shortId, t.createdAt), index("shorts_jobs_status_idx").on(t.status)],
+);
+
+/** Pesquisas de oportunidades (resultado da IA com fontes reais). */
+export const shortsResearch = pgTable(
+  "shorts_research",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    brief: jsonb("brief").notNull(),
+    result: jsonb("result").notNull(),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("shorts_research_ws_idx").on(t.workspaceId, t.createdAt)],
+);
+
+/** Estilos de legenda reutilizáveis. */
+export const captionStyles = pgTable(
+  "caption_styles",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    name: text("name").notNull(),
+    style: jsonb("style").notNull(),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("caption_styles_ws_idx").on(t.workspaceId)],
+);
+
+/** Histórico do Short (revisões, aprovações, exportações). Imutável. */
+export const shortsEvents = pgTable(
+  "shorts_events",
+  {
+    id: id(),
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+    workspaceId: wsRef(),
+    shortId: uuid("short_id").notNull().references(() => shortsProjects.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    summary: text("summary").notNull(),
+    actorId: uuid("actor_id").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("shorts_events_short_seq_idx").on(t.shortId, t.seq)],
+);

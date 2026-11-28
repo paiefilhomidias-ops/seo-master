@@ -99,6 +99,20 @@
       "when": 1795881087713,
       "tag": "0013_teams_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1795892312725,
+      "tag": "0014_shorts",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1795892313461,
+      "tag": "0015_shorts_rls",
+      "breakpoints": true
     }
   ]
 }

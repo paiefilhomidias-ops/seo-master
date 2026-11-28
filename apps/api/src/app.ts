@@ -12,11 +12,12 @@ import { modelsInfo } from "@seo-master/ai";
 import { ChangeHub, OutboxDispatcher } from "@seo-master/events";
 import { CanvasService, registerCanvasRoutes } from "@seo-master/module-canvas";
 import { TeamService, registerTeamRoutes, teamContextPort } from "@seo-master/module-teams";
+import { ShortsService, registerShortsRoutes } from "@seo-master/module-shorts";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
 import type { Config } from "./config";
 import { registerFileRoutes } from "./files";
-import { LocalDiskStorage, type FileStorage } from "./storage";
+import { LocalDiskStorage, type FileStorage, type MediaStorage } from "./storage";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -69,6 +70,9 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const sigma = new SigmaService({ db: handle.db, ai, directory: marketplace.directory, credits, notify: changes.publish, teams: teamContextPort }, app.log);
   const canvas = new CanvasService({ db: handle.db, sigma });
   const teams = new TeamService({ db: handle.db, ai, credits, sigma, directory: marketplace.directory });
+  // Shorts Architect: mídia pesada em streaming + render assíncrono com ffmpeg.
+  const media: MediaStorage = "writeStream" in storage ? (storage as MediaStorage) : new LocalDiskStorage(join(config.DATA_DIR, "uploads"));
+  const shorts = new ShortsService({ db: handle.db, ai, credits, directory, sigma, storage: media, workDir: join(config.DATA_DIR, "work"), log: app.log });
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
   app.decorate("sigma", sigma);
@@ -77,6 +81,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     app.addHook("onReady", async () => {
       events.start();
       const resumed = await sigma.runner.resumeAll();
+      const jobs = await shorts.runner.resumeAll();
+      if (jobs) app.log.info({ jobs }, "tarefas do Shorts retomadas");
       if (resumed) app.log.info({ resumed }, "projetos do Sigma retomados");
     });
   }
@@ -85,6 +91,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     await events.stop();
     await sigma.runner.idle();
     await workflowService.idle();
+    await shorts.runner.idle();
     await handle.close();
   });
 
@@ -116,6 +123,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerSigmaRoutes(api, { service: sigma, getActor: getSession });
       registerCanvasRoutes(api, { service: canvas, hub: changes, getActor: getSession });
       registerTeamRoutes(api, { service: teams, getActor: getSession });
+      registerShortsRoutes(api, { service: shorts, getActor: getSession });
     },
     { prefix: "/api" },
   );

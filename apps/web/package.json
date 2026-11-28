@@ -15,6 +15,7 @@
     "@seo-master/module-agents": "workspace:*",
     "@seo-master/module-canvas": "workspace:*",
     "@seo-master/module-ideas": "workspace:*",
+    "@seo-master/module-shorts": "workspace:*",
     "@seo-master/module-sigma": "workspace:*",
     "@seo-master/module-teams": "workspace:*",
     "@seo-master/ui": "workspace:*",
