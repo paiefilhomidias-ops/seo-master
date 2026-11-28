@@ -35,6 +35,7 @@ export function plannerPrompt(input: {
   currentPlan?: ExecutionPlan;
   instructions?: string;
   validationProblems?: string[];
+  teams?: { name: string; objective: string; norms: string; leader: string | null; members: { slug: string; name: string; responsibility: string }[] }[];
 }) {
   const catalog = input.agents
     .filter((a) => input.settings.selectionMode === "auto" || input.settings.manualAgents.includes(a.slug))
@@ -53,6 +54,14 @@ export function plannerPrompt(input: {
     input.conversation ? `<conversa_com_usuario>\n${input.conversation}\n</conversa_com_usuario>` : "",
     input.directives.length ? `<diretivas_do_projeto>\n${input.directives.map((d) => `- ${d}`).join("\n")}\n</diretivas_do_projeto>` : "",
     `<selecao_de_agentes>\n${selection}\n${catalog}\n</selecao_de_agentes>`,
+    input.teams?.length
+      ? `<equipes_do_projeto>\n${input.teams
+          .map(
+            (t) =>
+              `Equipe "${t.name}"${t.objective ? ` — objetivo: ${t.objective}` : ""}\n${t.members.map((m) => `- ${m.slug} (${m.name}): ${m.responsibility || "sem responsabilidade definida"}${t.leader === m.slug ? " [LÍDER]" : ""}`).join("\n")}${t.norms ? `\nAcordos: ${t.norms}` : ""}`,
+          )
+          .join("\n\n")}\n</equipes_do_projeto>\nDistribua as tarefas conforme a responsabilidade de cada membro. Tarefas sem dependência entre si devem ficar paralelas. Se houver líder, inclua ao final uma tarefa dele de integração e revisão cruzada que dependa das entregas dos colegas e aponte conflitos entre elas.`
+      : "",
     input.recommendable?.length
       ? `<marketplace_nao_autorizados>\nAgentes do Marketplace que NÃO podem receber tarefas agora (não contratados ou não autorizados no projeto). Se algum deles melhoraria claramente o resultado, cite-o em recommendedAgents com o motivo:\n${input.recommendable.map((a) => `- ${a.slug}: ${a.name} — ${a.role}`).join("\n")}\n</marketplace_nao_autorizados>`
       : "",

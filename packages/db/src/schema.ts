@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   bigserial,
   bigint,
+  boolean,
   index,
   integer,
   jsonb,
@@ -636,4 +637,87 @@ export const flowTemplates = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [index("flow_templates_ws_idx").on(t.workspaceId)],
+);
+
+/* ---------------- AI Teams ---------------- */
+
+/**
+ * Equipe de agentes. `scope=exclusive` fica vinculada a um projeto
+ * (`projectId`); `shared` pode ser associada a vários projetos do workspace.
+ * A execução continua sendo do Sigma; a equipe define quem participa, o líder,
+ * as responsabilidades e o modo de coordenação.
+ */
+export const agentTeams = pgTable(
+  "agent_teams",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    objective: text("objective").notNull().default(""),
+    /** Acordos de trabalho da equipe (passados ao Sigma e aos agentes). */
+    norms: text("norms").notNull().default(""),
+    color: text("color").notNull().default("neutral"),
+    icon: text("icon").notNull().default("Users"),
+    scope: text("scope", { enum: ["shared", "exclusive"] }).notNull().default("shared"),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    status: text("status", { enum: ["active", "paused", "archived"] }).notNull().default("active"),
+    leaderSlug: text("leader_slug"),
+    coordination: text("coordination", { enum: ["automatic", "approve_plan", "approve_each"] }).notNull().default("approve_plan"),
+    version: integer("version").notNull().default(1),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("agent_teams_ws_idx").on(t.workspaceId)],
+);
+
+export const agentTeamMembers = pgTable(
+  "agent_team_members",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    teamId: uuid("team_id").notNull().references(() => agentTeams.id, { onDelete: "cascade" }),
+    agentSlug: text("agent_slug").notNull(),
+    hireId: uuid("hire_id").references(() => agentHires.id, { onDelete: "set null" }),
+    responsibility: text("responsibility").notNull().default(""),
+    position: integer("position").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("agent_team_members_team_agent_uq").on(t.teamId, t.agentSlug)],
+);
+
+/** Associação equipe ↔ projeto. Remover não apaga histórico. */
+export const projectTeams = pgTable(
+  "project_teams",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    projectId: projectRef(),
+    teamId: uuid("team_id").notNull().references(() => agentTeams.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["active", "removed"] }).notNull().default("active"),
+    /** A execução deste projeto foi pausada pela pausa da equipe (retomada ao reativar). */
+    pausedByTeam: boolean("paused_by_team").notNull().default(false),
+    addedBy: uuid("added_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("project_teams_project_team_uq").on(t.projectId, t.teamId)],
+);
+
+/** Histórico da equipe (auditoria; imutável para usuários). */
+export const agentTeamEvents = pgTable(
+  "agent_team_events",
+  {
+    id: id(),
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+    workspaceId: wsRef(),
+    teamId: uuid("team_id").notNull().references(() => agentTeams.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    summary: text("summary").notNull(),
+    projectId: uuid("project_id"),
+    actorId: uuid("actor_id").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("agent_team_events_team_seq_idx").on(t.teamId, t.seq)],
 );

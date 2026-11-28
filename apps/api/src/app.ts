@@ -11,6 +11,7 @@ import { AgentDirectory, MarketplaceService, StudioService, WorkflowService, reg
 import { modelsInfo } from "@seo-master/ai";
 import { ChangeHub, OutboxDispatcher } from "@seo-master/events";
 import { CanvasService, registerCanvasRoutes } from "@seo-master/module-canvas";
+import { TeamService, registerTeamRoutes, teamContextPort } from "@seo-master/module-teams";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
 import type { Config } from "./config";
@@ -65,8 +66,9 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const workflowService = new WorkflowService({ db: handle.db, ai, credits, directory });
   // Sinal de mudança por projeto: alimenta as atualizações em tempo real do Agent Canvas.
   const changes = new ChangeHub();
-  const sigma = new SigmaService({ db: handle.db, ai, directory: marketplace.directory, credits, notify: changes.publish }, app.log);
+  const sigma = new SigmaService({ db: handle.db, ai, directory: marketplace.directory, credits, notify: changes.publish, teams: teamContextPort }, app.log);
   const canvas = new CanvasService({ db: handle.db, sigma });
+  const teams = new TeamService({ db: handle.db, ai, credits, sigma, directory: marketplace.directory });
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
   app.decorate("sigma", sigma);
@@ -113,6 +115,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerStudioRoutes(api, { studio, workflows: workflowService, getActor: getSession });
       registerSigmaRoutes(api, { service: sigma, getActor: getSession });
       registerCanvasRoutes(api, { service: canvas, hub: changes, getActor: getSession });
+      registerTeamRoutes(api, { service: teams, getActor: getSession });
     },
     { prefix: "/api" },
   );

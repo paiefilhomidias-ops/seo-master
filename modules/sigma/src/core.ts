@@ -17,6 +17,7 @@ import {
   type SigmaMessageDTO,
   type SigmaProjectDetailDTO,
   type TaskDTO,
+  type ProjectTeamContext,
 } from "@seo-master/contracts";
 import { AIError, type AIProvider, type AIUsage, type StructuredRequest } from "@seo-master/ai";
 import { AgentRegistry, type AgentDefinition, type HireSettings } from "@seo-master/agents";
@@ -80,7 +81,13 @@ export type SigmaDeps = {
   credits: CreditGate;
   /** Avisa ouvintes (ex.: Agent Canvas) que o estado de um projeto mudou. */
   notify?: (projectId: string) => void;
+  /** Equipes associadas ao projeto (módulo AI Teams): papéis, líder e acordos. */
+  teams?: TeamContextPort;
 };
+
+export interface TeamContextPort {
+  forProject(tx: Tx, workspaceId: string, projectId: string): Promise<ProjectTeamContext[]>;
+}
 
 const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
 const isoNN = (d: Date | string) => new Date(d).toISOString();
@@ -104,6 +111,11 @@ export class SigmaCore {
         this.deps.notify!(projectId);
       }, 120),
     );
+  }
+
+  /** Equipes ativas ou pausadas associadas ao projeto. */
+  async teamsOf(tx: Tx, actor: Actor, projectId: string): Promise<ProjectTeamContext[]> {
+    return this.deps.teams ? this.deps.teams.forProject(tx, actor.workspaceId, projectId) : [];
   }
 
   /** Nome de exibição de um agente (catálogo ou personalizado). */

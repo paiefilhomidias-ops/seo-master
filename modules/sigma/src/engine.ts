@@ -171,8 +171,18 @@ export class SigmaEngine {
     const fileRows = await this.core.projectFiles(tx, projectId);
     const last = [...results].reverse().find((r) => r.taskId === task.id);
     const { resolved } = await this.core.agentsFor(tx, actor, projectId);
+    const teams = (await this.core.teamsOf(tx, actor, projectId)).filter((t) => t.members.some((m) => m.agentSlug === task.agentSlug));
 
     return {
+      teams: teams.map((t) => ({
+        name: t.name,
+        objective: t.objective,
+        norms: t.norms,
+        responsibility: t.members.find((m) => m.agentSlug === task.agentSlug)?.responsibility ?? "",
+        isLeader: t.leaderSlug === task.agentSlug,
+        leaderName: t.leaderSlug ? this.core.agentName(t.leaderSlug, resolved) : null,
+        teammates: t.members.filter((m) => m.agentSlug !== task.agentSlug).map((m) => ({ name: this.core.agentName(m.agentSlug, resolved), responsibility: m.responsibility })),
+      })),
       projectName: project.name,
       objective: planData?.objective ?? project.name,
       briefing: handoff ? Briefing.parse(handoff.briefing) : null,

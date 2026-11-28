@@ -311,8 +311,9 @@ export class SigmaService {
       if (!registry.list().length) {
         throw new SigmaError("conflict", "Nenhum agente está autorizado neste projeto. Contrate agentes no Marketplace e adicione-os ao projeto para que eu possa planejar.");
       }
+      const teams = await this.core.teamsOf(tx, actor, projectId);
       await this.core.setStatus(tx, projectId, "planning");
-      return { p, settings, handoff, memory, msgs, current, registry };
+      return { p, settings, handoff, memory, msgs, current, registry, teams };
     });
     const authorizedSlugs = new Set(input.registry.list().map((a) => a.slug));
     const notAuthorized = this.core.deps.directory.catalog().filter((a) => !authorizedSlugs.has(a.slug));
@@ -327,6 +328,9 @@ export class SigmaService {
       settings: input.settings,
       currentPlan: instructions && input.current ? ExecutionPlan.parse(input.current.data) : undefined,
       instructions,
+      teams: input.teams
+        .filter((t) => t.status === "active")
+        .map((t) => ({ name: t.name, objective: t.objective, norms: t.norms, leader: t.leaderSlug, members: t.members.map((m) => ({ slug: m.agentSlug, name: this.core.agentName(m.agentSlug), responsibility: m.responsibility })) })),
     };
 
     let plan: ExecutionPlan | null = null;
@@ -537,6 +541,8 @@ export class SigmaService {
       const p = await this.core.loadProject(tx, actor, projectId);
       if (!["paused", "needs_attention", "consolidating"].includes(p.status)) throw new SigmaError("conflict", "Não há execução para retomar.");
       if (!(await this.core.approvedPlan(tx, projectId))) throw new SigmaError("conflict", "Aprove um plano antes de retomar.");
+      const paused = (await this.core.teamsOf(tx, actor, projectId)).filter((t) => t.status === "paused");
+      if (paused.length) throw new SigmaError("conflict", `A equipe ${paused.map((t) => `“${t.name}”`).join(", ")} está pausada. Reative a equipe para retomar.`);
       if (this.runner.isActive(projectId) && p.status === "consolidating") throw new SigmaError("conflict", "A consolidação já está em andamento.");
       await this.engine.recoverInterrupted(tx, projectId);
       await this.core.setStatus(tx, projectId, "running");
@@ -672,6 +678,50 @@ export class SigmaService {
       await this.core.addMessage(tx, actor, projectId, { role: "system", kind: "event", content: "Entrega final aprovada." });
       return this.core.detail(tx, actor, projectId);
     });
+  }
+
+  /* ---------------- Equipes (módulo AI Teams) ---------------- */
+
+  /** Registra no projeto um acontecimento de outro módulo (ex.: equipe associada). */
+  async note(actor: Actor, projectId: string, a: { type: string; summary: string; memory?: string }) {
+    await this.tx(actor, async (tx) => {
+      await this.core.loadProject(tx, actor, projectId);
+      await this.core.addActivity(tx, actor, projectId, { type: a.type, actor: "user", summary: a.summary });
+      if (a.memory) await this.core.addMemory(tx, actor, { projectId, scope: "project", kind: "decision", content: a.memory, source: "equipes" });
+    });
+  }
+
+  /**
+   * Redistribui as tarefas ainda não executadas de um agente para outro
+   * (substituição na equipe). Tarefas em execução terminam com o agente atual;
+   * tarefas com falha ou aguardando decisão são refeitas com o novo agente.
+   */
+  async reassignAgent(actor: Actor, projectId: string, fromSlug: string, toSlug: string) {
+    const toRerun = await this.tx(actor, async (tx) => {
+      await this.core.loadProject(tx, actor, projectId);
+      const plan = await this.core.approvedPlan(tx, projectId);
+      if (!plan) return [];
+      if (!(await this.core.agentsFor(tx, actor, projectId)).registry.get(toSlug)) {
+        throw new SigmaError("validation_error", `O agente ${this.core.agentName(toSlug)} não está ativo ou autorizado neste projeto.`);
+      }
+      const tasks = (await this.core.tasksOf(tx, projectId, plan.version)).filter((t) => t.agentSlug === fromSlug);
+      const moved = tasks.filter((t) => ["pending", "queued", "awaiting_approval"].includes(t.status));
+      if (moved.length) {
+        await tx.update(projectTasks).set({ agentSlug: toSlug, updatedAt: new Date() }).where(inArray(projectTasks.id, moved.map((t) => t.id)));
+      }
+      const rerun = tasks.filter((t) => t.status === "failed" || t.status === "needs_user").map((t) => t.key);
+      if (moved.length || rerun.length) {
+        await this.core.addActivity(tx, actor, projectId, {
+          type: "tasks_reassigned",
+          actor: "user",
+          summary: `Tarefas redistribuídas de ${this.core.agentName(fromSlug)} para ${this.core.agentName(toSlug)}: ${[...moved.map((t) => t.key), ...rerun].join(", ")}.`,
+        });
+      }
+      return rerun;
+    });
+    for (const key of toRerun) await this.rerunTask(actor, projectId, key, { agentSlug: toSlug, feedback: "Tarefa redistribuída para você após substituição na equipe." });
+    if (!toRerun.length) this.runner.kick(actor, projectId);
+    return this.get(actor, projectId);
   }
 
   /* ---------------- Memória compartilhada ---------------- */

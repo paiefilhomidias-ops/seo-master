@@ -4,3 +4,4 @@ export * from "./sigma";
 export * from "./agents";
 export * from "./studio";
 export * from "./canvas";
+export * from "./teams";

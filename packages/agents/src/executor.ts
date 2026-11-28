@@ -86,6 +86,15 @@ export function renderTaskPrompt(ctx: TaskContext): string {
       ctx.files.map((f) => `## ${f.name}\n${f.excerpt}`).join("\n\n"),
     ),
     section(
+      "sua_equipe",
+      (ctx.teams ?? [])
+        .map(
+          (t) =>
+            `Equipe: ${t.name}${t.objective ? `\nObjetivo da equipe: ${t.objective}` : ""}\nSeu papel: ${t.responsibility || "(não definido)"}${t.isLeader ? "\nVocê é o LÍDER: integre as contribuições dos colegas, aponte inconsistências entre elas e garanta a coerência do conjunto." : t.leaderName ? `\nLíder: ${t.leaderName}` : ""}\nColegas:\n${t.teammates.map((m) => `- ${m.name}: ${m.responsibility || "(sem papel definido)"}`).join("\n") || "- (nenhum)"}${t.norms ? `\nAcordos da equipe: ${t.norms}` : ""}`,
+        )
+        .join("\n\n"),
+    ),
+    section(
       "resultados_de_tarefas_anteriores",
       ctx.dependencyOutputs
         .map((d) => `## ${d.taskKey} — ${d.title} (${d.agentName})\nResumo: ${d.summary}\n\n${d.deliverable}`)

@@ -98,4 +98,6 @@ export type TaskContext = {
   hireSettings?: HireSettings;
   /** Feedback do Sigma ou do usuário para uma nova tentativa. */
   revision: { attempt: number; previousSummary: string; feedback: string } | null;
+  /** Equipes do projeto às quais o agente pertence (papel, líder, colegas, acordos). */
+  teams?: { name: string; objective: string; norms: string; responsibility: string; isLeader: boolean; leaderName: string | null; teammates: { name: string; responsibility: string }[] }[];
 };
