@@ -288,7 +288,7 @@ export function CanvasBoard({ projectId, Link, onNavigate }: { projectId: string
         memberName={(id) => (id === "sigma" ? "Sigma Agent" : id.startsWith("agent:") ? agentName(id.slice(6)) : id.slice(5))}
       />
     ) : side === "detail" && selection?.kind === "task" ? (
-      <TaskPanel projectId={projectId} taskKey={selection.key} state={s} onClose={() => setSide(null)} onOpenChat={(h) => onNavigate(`/agentes/meus/${h}`)} />
+      <TaskPanel projectId={projectId} taskKey={selection.key} state={s} onClose={() => setSide(null)} onOpenChat={(h) => onNavigate(`/agentes/meus/${h}`)} onCreateShort={(k) => onNavigate(`/shorts?projectId=${projectId}&taskKey=${encodeURIComponent(k)}`)} />
     ) : side === "detail" && selection?.kind === "agent" ? (
       <AgentPanel projectId={projectId} slug={selection.slug} onClose={() => setSide(null)} onOpenChat={(h) => onNavigate(`/agentes/meus/${h}`)} onSelectTask={(key) => { setView("flow"); setSelection({ kind: "task", key }); }} />
     ) : side === "detail" && selection?.kind === "sigma" ? (

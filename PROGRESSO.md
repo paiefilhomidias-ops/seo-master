@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 28/11/2026 (Bloco 9 concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 28/11/2026 (Bloco 10 concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -15,12 +15,14 @@
 | 7 | AI Agent Studio | ✅ Concluído |
 | 8 | Agent Canvas | ✅ Concluído |
 | 9 | AI Teams (equipes de agentes) | ✅ Concluído |
+| 10 | Shorts Architect | ✅ Concluído (com integrações externas pendentes) |
 | 27 | Agent Core (infraestrutura central de agentes) | ⏭️ Próximo recomendado |
 
-**Testes:** 69 testes automatizados + 6 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes), todos passando após o Bloco 9.
+**Testes:** 80 testes automatizados + 7 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts), todos passando após o Bloco 10.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
+- **Processamento de vídeo** usa `ffmpeg`/`ffprobe` (com libx264, aac, libass) e fontes Inter instalados no servidor — requisito de produção.
 - **Código no GitHub:** `paiefilhomidias-ops/seo-master`, branch `claude/kind-ritchie-pljtam` (ainda sem pull request para `main`).
 
 ---
@@ -96,6 +98,24 @@ Detalhes em `docs/modules/AI-TEAMS.md`.
 **Arquivos criados (Bloco 9):** `modules/teams/**` (context, service, routes, manifest, ui/: TeamsPages, TeamForm, api; test/teams.test.ts), `packages/contracts/src/teams.ts`, `packages/db/migrations/0012_teams.sql`, `0013_teams_rls.sql`, `apps/web/components/TeamsRoutes.tsx`, `apps/web/app/(platform)/equipes/**`, `e2e/teams.cjs`, `docs/modules/AI-TEAMS.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/contracts/src/{index,canvas}.ts`, `packages/agents/src/{types,executor}.ts`, `packages/ui/src/icons.ts`, `modules/sigma/src/{core,service,engine,prompts}.ts`, `modules/canvas/src/{derive,service}.ts`, `modules/canvas/src/ui/{nodes,CanvasBoard}.tsx`, `apps/api/src/app.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/api/package.json`, `apps/web/{package.json,next.config.ts,lib/modules.ts}`, `docs/modules/{SIGMA,AGENT-CANVAS}.md`, `e2e/README.md`.
 
+### Bloco 10 — Shorts Architect (`modules/shorts`, rotas `/shorts`, `/shorts/pesquisa`, `/shorts/:id`)
+Detalhes em `docs/modules/SHORTS-ARCHITECT.md`.
+- **Pesquisa e ideias** com busca real na web (Research Agent ou Shorts Architect): oportunidades, ângulos, ganchos, fontes; “Criar Short desta ideia”.
+- **Roteiro** por agente contratado: gerar, revisar com pedido, ajustar duração, ganchos alternativos, blocos (fala, visual, texto na tela, segundos).
+- **Vídeos longos**: upload em streaming com declaração de direitos, medição real (ffprobe), legenda embutida extraída, SRT/VTT enviado, **cortes sugeridos pela IA a partir de quadros reais + transcrição** (áudio não analisado — registrado).
+- **Montagem** com trilhas (vídeo/imagem, áudio, legendas), recorte 9:16 ajustável, esmaecer, zoom lento; **prévia vertical** fiel ao render.
+- **Áudio**: áudio original, narração e música enviadas (início e volume).
+- **Legendas**: do roteiro (estimadas) ou da transcrição (sincronizadas com a fala, remapeadas pelos cortes); edição de texto e tempos; estilos reutilizáveis.
+- **SEO** a partir do conteúdo real, com verificação pelo código (termos sem respaldo, promessas enganosas, limites de título/hashtags).
+- **Render real** MP4 1080×1920/720×1280 com ffmpeg em fila assíncrona: progresso, cancelamento, nova tentativa, retomada após reinício.
+- **Revisão**: assistir ao render, pedir correção a agente, enviar, aprovar (exige render da versão atual) ou rejeitar; mudança no vídeo volta a rascunho. Nada é publicado automaticamente.
+- **Exportação** MP4/SRT/metadados para publicação manual; **versões** com comparação e restauração; salvamento automático com controle de versão.
+- **Integração**: agentes do Marketplace (Agent Core, créditos por agente), Sigma (projeto vinculado, arquivos do projeto, delegação via “Produzir no Shorts Architect” no Canvas, eventos na atividade).
+- Banco: `shorts_projects`, `shorts_versions`, `shorts_media`, `shorts_jobs`, `shorts_research`, `caption_styles`, `shorts_events` (RLS) — migrações `0014`, `0015`.
+
+**Arquivos criados (Bloco 10):** `modules/shorts/**` (media, captions, render, jobs, ai, service, routes; ui/: ShortsLibrary, ShortStudio, Preview, ScriptPanel, EditPanels, CaptionsPanel, PublishPanels, api; test/media.test.ts, shorts.test.ts), `packages/contracts/src/shorts.ts`, `packages/db/migrations/0014_shorts.sql`, `0015_shorts_rls.sql`, `apps/web/components/ShortsRoutes.tsx`, `apps/web/app/(platform)/shorts/**`, `e2e/shorts.cjs`, `e2e/fixtures/{aula-teste.mp4,aula-teste.srt,narracao-teste.mp3}`, `docs/modules/SHORTS-ARCHITECT.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/contracts/src/index.ts`, `packages/agents/src/catalog.ts`, `packages/ui/src/icons.ts`, `apps/api/src/{app,storage}.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/api/package.json`, `apps/web/{package.json,next.config.ts,lib/modules.ts}`, `modules/canvas/src/ui/{DetailPanel,CanvasBoard}.tsx`, `e2e/README.md`.
+
 ---
 
 ## Decisões importantes
@@ -146,7 +166,7 @@ seo-master/
 │  │  ├─ src/ (app.ts, server.ts, auth.ts, files.ts, storage.ts, config.ts)
 │  │  └─ test/ (api.test.ts, e2e-server.ts — servidor com IA de teste)
 │  └─ web/                      Next.js
-│     ├─ app/(platform)/        rotas: / (chat), ideias, sigma, agentes/*, canvas/*, equipes/*, design-system, [module] (em breve)
+│     ├─ app/(platform)/        rotas: / (chat), ideias, sigma, agentes/*, canvas/*, equipes/*, shorts/*, design-system, [module] (em breve)
 │     ├─ components/            sidebar, rotas cliente dos módulos, providers
 │     └─ lib/modules.ts         registro de navegação dos módulos
 ├─ modules/
@@ -154,20 +174,21 @@ seo-master/
 │  ├─ sigma/                    Sigma Agent (core, engine, runner, service, planner, policy, prompts, routes, ui/)
 │  ├─ canvas/                   Agent Canvas (derive, service, routes com SSE, ui/)
 │  ├─ teams/                    AI Teams (context, service, routes, ui/)
+│  ├─ shorts/                   Shorts Architect (media, captions, render ffmpeg, jobs, ai, service, routes, ui/)
 │  └─ agents/                   Marketplace + Studio + workflows (directory, service, studio, workflows, svg, ui/)
 ├─ packages/
 │  ├─ ui/                       Design System (tokens, componentes, chat, ícones, theme.css)
 │  ├─ contracts/                Schemas Zod compartilhados (ideas, sigma, agents, studio)
-│  ├─ db/                       Esquema Drizzle, migrações 0000–0013, RLS
+│  ├─ db/                       Esquema Drizzle, migrações 0000–0015, RLS
 │  ├─ ai/                       Provedores de IA, catálogo de modelos, provedor de teste
 │  ├─ agents/                   Catálogo de agentes, ferramentas, compilador de instruções, executor
 │  ├─ billing/                  Planos e créditos
 │  ├─ events/                   Despachante do outbox e ChangeHub (tempo real)
 │  └─ config/                   tsconfig base
-├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams)
+├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts) + fixtures de mídia
 └─ docs/
    ├─ ARQUITETURA.md, DESIGN-SYSTEM.md
-   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS)
+   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT)
 ```
 
 ---
@@ -186,6 +207,14 @@ Bloco 20) para dar às equipes o contexto de projetos/canais.
 - [ ] Memória própria da equipe (Bloco 27).
 - [ ] Integração com Projects & AI Workspace, SEO Master Workspace, YouTube Analytics e SEO Knowledge Studio (módulos ainda não construídos).
 - [ ] Revisão por pares automática entre agentes (hoje: tarefa de integração do líder + revisão do Sigma).
+
+### Pendências do Bloco 10
+- [ ] Transcrição automática do áudio (provedor de voz → texto) para legendas e análise da fala.
+- [ ] Narração sintética e ElevenLabs Sentence Sync (Blocos 13 e 14).
+- [ ] Geração de imagens/cenas e efeitos avançados (Visual Production Studio, Bloco 11).
+- [ ] Publicação e agendamento via YouTube Data API (Blocos 19/29) — hoje, exportação para publicação manual.
+- [ ] Integração com Projects & AI Workspace, SEO Master Workspace (calendário editorial) e YouTube Analytics.
+- [ ] Fila distribuída (BullMQ) e armazenamento em nuvem para renders em produção.
 
 ### Pendências do Bloco 8 (melhorias futuras)
 - [ ] Tempo real com várias instâncias (Supabase Realtime/Redis no lugar do `ChangeHub` em processo).

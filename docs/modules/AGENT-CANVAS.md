@@ -45,6 +45,7 @@ Tarefa e agente mostram: objetivo, instruções recebidas, etapas concluídas e 
 decisões, problemas e próximas ações — todos derivados de dados reais. Ações executáveis chamam as
 rotas do Sigma (autorizar, aceitar resultado, refazer com orientação/outro agente, cancelar, retomar).
 Consumo por tarefa vem da coluna `usage_events.task_key` (entregas dos agentes, revisões e condições).
+Tarefas concluídas do Shorts Architect ou do Script Agent têm “Produzir no Shorts Architect” (cria o Short com a entrega aceita).
 Cada agente tem “Abrir conversa individual” (`/agentes/meus/:hireId`, chat universal).
 O painel do Sigma lista pendências (aprovar plano/entrega), pausa/retoma e envia **comandos ao Sigma**
 (mesma conversa do projeto, com os mesmos comandos seguros, ex.: `add_agent`).

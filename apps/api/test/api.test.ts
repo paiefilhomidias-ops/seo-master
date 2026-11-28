@@ -217,3 +217,48 @@ describe("API de Equipes", () => {
     await app.close();
   });
 });
+
+describe("API do Shorts Architect", () => {
+  it("upload com direitos, mídia com Range, exportação e isolamento", async () => {
+    const { readFileSync } = await import("node:fs");
+    const dir = mkdtempSync(join(tmpdir(), "sm-api-"));
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai: new FakeProvider(), db: { kind: "pglite" }, background: false });
+    const A = { cookie: "sm_dev_user=demo-a" };
+    const B = { cookie: "sm_dev_user=demo-b" };
+    const s = (await app.inject({ method: "POST", url: "/api/shorts", headers: A, payload: { name: "Teste" } })).json();
+    expect(s.capabilities).toMatchObject({ rendering: true, youtubePublishing: false, speechToText: false });
+    const video = readFileSync(join(__dirname, "../../../e2e/fixtures/aula-teste.mp4"));
+    const form = (fields: Record<string, string>, name: string, type: string, content: Buffer) => {
+      const boundary = "----smshorts";
+      const parts = Object.entries(fields).map(([k, v]) => Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`));
+      const body = Buffer.concat([...parts, Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${type}\r\n\r\n`), content, Buffer.from(`\r\n--${boundary}--\r\n`)]);
+      return { payload: body, headers: { ...A, "content-type": `multipart/form-data; boundary=${boundary}` } };
+    };
+    // Sem declarar direitos de uso, o envio é recusado.
+    const noRights = await app.inject({ method: "POST", url: `/api/shorts/${s.id}/media`, ...form({ role: "source" }, "v.mp4", "video/mp4", video) });
+    expect(noRights.statusCode).toBe(400);
+    expect(noRights.json().error.message).toMatch(/direitos/);
+    expect((await app.inject({ method: "POST", url: `/api/shorts/${s.id}/media`, ...form({ role: "source", rights: "own" }, "x.pdf", "application/pdf", Buffer.from("%PDF-")) })).statusCode).toBe(400);
+    const up = await app.inject({ method: "POST", url: `/api/shorts/${s.id}/media`, ...form({ role: "source", rights: "licensed" }, "aula.mp4", "video/mp4", video) });
+    expect(up.statusCode).toBe(200);
+    const m = up.json().media[0];
+    expect(m).toMatchObject({ status: "ready", rights: "licensed", probe: { width: 1280, height: 720 } });
+    const range = await app.inject({ method: "GET", url: m.url, headers: { ...A, range: "bytes=10-19" } });
+    expect(range.statusCode).toBe(206);
+    expect(range.headers["content-range"]).toBe(`bytes 10-19/${video.length}`);
+    expect(range.rawPayload.equals(video.subarray(10, 20))).toBe(true);
+    expect((await app.inject({ method: "GET", url: m.url, headers: { ...A, range: `bytes=${video.length + 5}-` } })).statusCode).toBe(416);
+    expect((await app.inject({ method: "GET", url: m.url, headers: B })).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: `/api/shorts/${s.id}`, headers: B })).statusCode).toBe(404);
+    expect((await app.inject({ method: "POST", url: `/api/shorts/${s.id}/media`, ...form({ role: "source", rights: "own" }, "aula.mp4", "video/mp4", video), headers: { ...form({ role: "source", rights: "own" }, "aula.mp4", "video/mp4", video).headers, ...B } })).statusCode).toBe(404);
+    // Sem roteiro, o SEO é recusado; sem legendas, não há SRT; render valida a montagem.
+    expect((await app.inject({ method: "GET", url: `/api/shorts/${s.id}/export/captions.srt`, headers: A })).statusCode).toBe(409);
+    const render = await app.inject({ method: "POST", url: `/api/shorts/${s.id}/render`, headers: A });
+    expect(render.statusCode).toBe(400);
+    expect(render.json().error.details).toEqual([expect.stringContaining("vazia")]);
+    const meta = await app.inject({ method: "GET", url: `/api/shorts/${s.id}/export/metadata.txt`, headers: A });
+    expect(meta.headers["content-disposition"]).toContain("attachment");
+    expect(meta.body).toContain("STATUS: não aprovado");
+    await app.close();
+  });
+});

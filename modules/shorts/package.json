@@ -29,6 +29,7 @@
     "react": "^19.0.0"
   },
   "devDependencies": {
+    "@fastify/multipart": "10.1.9",
     "@seo-master/agents": "workspace:*",
     "@seo-master/config": "workspace:*",
     "@seo-master/events": "workspace:*",

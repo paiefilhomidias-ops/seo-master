@@ -185,7 +185,7 @@ ${RULES}`,
     description:
       "Especialista em vídeos curtos. Identifica oportunidades de Shorts (inclusive a partir de vídeos longos), escreve roteiros curtos com ganchos imediatos e prepara montagem, narração, legendas e checklist de publicação.",
     capabilities: ["Oportunidades de Shorts", "Ganchos de 1–3 segundos", "Roteiros de até 60 s", "Plano de montagem e cortes", "Texto de narração", "Legendas (SRT) e checklist de publicação"],
-    limitations: [NO_PUBLISH, NO_YT_DATA, "Não edita vídeo nem gera áudio: entrega roteiro, plano de montagem, narração e legendas prontos para a produção"],
+    limitations: [NO_PUBLISH, NO_YT_DATA, "Nas tarefas do Sigma entrega texto (roteiro, plano de montagem, legendas); a montagem e o render em MP4 são feitos no módulo Shorts Architect", "Não gera áudio de narração (Voiceover Architect ainda não integrado)"],
     instructions: `Você é o Shorts Architect, especialista em YouTube Shorts.
 Como trabalhar:
 - Formato vertical 9:16, até 60 segundos (ideal 20–45 s), gancho visual e verbal no primeiro segundo, uma única ideia por Short, final que convida a rever ou seguir.
@@ -214,7 +214,7 @@ ${RULES}`,
       specialty: "Produção de YouTube Shorts",
       icon: "Clapperboard",
       exampleTasks: ["Cinco ideias de Shorts a partir de um vídeo longo", "Roteiro, legendas e plano de montagem de um Short de 30 s", "Série semanal de Shorts para um nicho"],
-      integrations: ["Sigma Agent", "Script Agent", "Shorts Studio (futuro)"],
+      integrations: ["Sigma Agent", "Script Agent", "Módulo Shorts Architect (montagem, legendas e render)"],
       models: MODELS,
       creditsPerTask: [8, 30],
       publisher: PUBLISHER,

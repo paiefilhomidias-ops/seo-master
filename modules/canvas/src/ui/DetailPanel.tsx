@@ -209,7 +209,7 @@ function Shell({ title, subtitle, icon, onClose, children }: { title: string; su
   );
 }
 
-export function TaskPanel({ projectId, taskKey, state, onClose, onOpenChat }: { projectId: string; taskKey: string; state: CanvasStateDTO; onClose: () => void; onOpenChat: (hireId: string) => void }) {
+export function TaskPanel({ projectId, taskKey, state, onClose, onOpenChat, onCreateShort }: { projectId: string; taskKey: string; state: CanvasStateDTO; onClose: () => void; onOpenChat: (hireId: string) => void; onCreateShort?: (taskKey: string) => void }) {
   const q = useTaskDetail(projectId, taskKey);
   const [tab, setTab] = useState("overview");
   const d = q.data;
@@ -228,6 +228,9 @@ export function TaskPanel({ projectId, taskKey, state, onClose, onOpenChat }: { 
         d && (
           <div className="flex flex-col gap-4">
             <Tabs items={[{ id: "overview", label: "Visão geral" }, { id: "results", label: "Resultados", badge: d.results.length ? <Badge tone="outline">{d.results.length}</Badge> : undefined }, { id: "activity", label: "Histórico" }]} value={tab} onChange={setTab} />
+            {onCreateShort && d.task.status === "done" && ["shorts-architect", "script-agent"].includes(d.task.agentSlug) && (
+              <Button size="sm" variant="secondary" className="self-start" onClick={() => onCreateShort(taskKey)}>Produzir no Shorts Architect</Button>
+            )}
             {tab === "overview" && <Overview d={d} actions={<TaskActions projectId={projectId} taskKey={taskKey} actions={d.nextActions} agents={state.agents} hireId={d.agent.hireId} onOpenChat={onOpenChat} />} />}
             {tab === "results" && <Results items={d.results} />}
             {tab === "activity" && (

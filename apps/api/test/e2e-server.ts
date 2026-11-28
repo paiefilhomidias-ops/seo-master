@@ -99,6 +99,39 @@ ai.on("sigma.plan", async () => (await wait(400), plan))
   }))
   .on("agents.chat.script-agent", async () => (await wait(300), { reply: "[teste] **Gancho:** você sabe para onde vai o seu dinheiro?\n\n- Variação 1\n- Variação 2" }))
   .on("agents.chat.research-agent", async () => (await wait(300), { reply: "[teste] Descobertas da pesquisa." }))
+  .on("shorts.research", async () => (await wait(400), {
+    summary: "[teste] Shorts de finanças com listas rápidas e mitos estão em alta.",
+    opportunities: [{ title: "[teste] Erros comuns com dinheiro", why: "Dúvidas recorrentes de iniciantes", evidence: "inferência" }],
+    ideas: [
+      { title: "[teste] 3 erros com o cartão", angle: "Lista rápida de erros", hooks: ["Você comete esse erro?", "Pare de fazer isso com o cartão"], format: "lista", whyItWorks: "Gancho direto e útil", seconds: 30 },
+      { title: "[teste] Mito ou verdade: reserva", angle: "Mito vs. verdade", hooks: ["Reserva de emergência é só para rico?"], format: "mito vs. verdade", whyItWorks: "Quebra de crença", seconds: 40 },
+    ],
+    cautions: ["[teste] Sem acesso a métricas privadas de outros canais"],
+  }))
+  .on("shorts.script", async () => (await wait(400), {
+    title: "[teste] 3 erros com o cartão",
+    angle: "Lista rápida",
+    hooks: ["Você comete esse erro?", "Pare de fazer isso", "Erro número 1"],
+    beats: [
+      { narration: "Primeiro erro: pagar só o mínimo da fatura.", visual: "Fatura na tela", onScreenText: "Erro 1", seconds: 3 },
+      { narration: "Segundo erro: parcelar tudo sem planejar.", visual: "Lista de parcelas", onScreenText: "Erro 2", seconds: 3 },
+    ],
+    cta: "Siga para mais dicas",
+    notes: "Ritmo rápido",
+  }))
+  .on("shorts.seo", async () => (await wait(300), {
+    titles: ["[teste] 3 erros com o cartão de crédito", "[teste] Pare de pagar só o mínimo"],
+    description: "[teste] Os erros mais comuns com o cartão e como evitar.",
+    hashtags: ["#Shorts", "#cartão", "#finanças"],
+    keywords: ["cartão", "fatura", "criptomoedas"],
+    ctas: ["Siga para mais dicas"],
+    publishing: ["[teste] Publique quando seu público costuma estar ativo"],
+  }))
+  .on("shorts.cuts", async () => (await wait(400), {
+    clips: [{ start: 2, end: 8, title: "[teste] Trecho com a fala principal", hook: "Olha isso", reason: "[teste] Fala completa na transcrição e cena estável", score: 8 }],
+    notes: "[teste] Baseado nos quadros e na transcrição",
+  }))
+  .on("shorts.import", async () => (await wait(300), { title: "[teste] Importado do Sigma", angle: "a", hooks: ["h"], beats: [{ narration: "Fala importada", visual: "v", onScreenText: "", seconds: 3 }], cta: "", notes: "" }))
   .on("teams.suggest", async () => (await wait(300), {
     members: [
       { agentSlug: "research-agent", responsibility: "[teste] Pesquisa e dados confiáveis" },

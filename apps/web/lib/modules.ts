@@ -20,7 +20,7 @@ export type PlatformModule = {
 export const modules: PlatformModule[] = [
   { slug: "ideias", label: "Idea Studio", description: "Transforme ideias em briefings e projetos.", icon: Lightbulb, section: "Criar", ready: true },
   { slug: "projetos", label: "Projetos", description: "Projetos, tarefas e entregas por canal.", icon: FolderKanban, section: "Criar", ready: false },
-  { slug: "shorts", label: "Shorts Studio", description: "Roteiro, cenas e narração de YouTube Shorts com IA.", icon: Clapperboard, section: "Criar", ready: false },
+  { slug: "shorts", label: "Shorts Architect", description: "Ideias, roteiros, cortes, montagem vertical, legendas e SEO de Shorts.", icon: Clapperboard, section: "Criar", ready: true },
   { slug: "sigma", label: "Sigma Agent", description: "Coordene a equipe de agentes do plano à entrega.", icon: Sigma, section: "Agentes", ready: true },
   { slug: "agentes", label: "Agentes", description: "Contrate, crie e gerencie agentes especializados.", icon: Bot, section: "Agentes", ready: true },
   { slug: "equipes", label: "Equipes", description: "Monte equipes de agentes coordenadas pelo Sigma Agent.", icon: Users, section: "Agentes", ready: true },

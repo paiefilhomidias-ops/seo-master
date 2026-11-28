@@ -1,3 +1,4 @@
+import type {} from "@fastify/multipart";
 import { createReadStream } from "node:fs";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";

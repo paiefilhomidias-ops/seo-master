@@ -11,4 +11,5 @@ export {
   PanelRight, Trash2, Circle, Minus, Paperclip, RotateCw, Pause, Play, AlertTriangle, CircleDot, Loader2, ListChecks,
   Brain, PackageCheck, SlidersHorizontal, ChevronUp, Ban, ShieldCheck, Clock, Coins, Sigma, Pencil, ExternalLink, Flag, GitBranch,
   Save, Group, Ungroup, History, LayoutTemplate, Radio, LayoutGrid, Crown, Archive, ArchiveRestore, UserPlus, Link2, Unlink,
+  ChevronLeft, Image, Download, Scissors, Type, RotateCcw, Volume2, Subtitles, GitCompare,
 } from "lucide-react";
