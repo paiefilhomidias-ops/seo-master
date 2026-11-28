@@ -6,3 +6,4 @@ export * from "./studio";
 export * from "./canvas";
 export * from "./teams";
 export * from "./shorts";
+export * from "./core";

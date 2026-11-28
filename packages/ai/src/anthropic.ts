@@ -106,7 +106,7 @@ export class AnthropicProvider implements AIProvider {
           ],
           output_config: { effort: req.effort ?? "medium" },
           ...this.serverFallback(req.model ?? this.model),
-        })) as Anthropic.Beta.BetaMessage;
+        }, { signal: req.signal })) as Anthropic.Beta.BetaMessage;
       } catch (error) {
         throw this.mapError(error);
       }
@@ -158,6 +158,7 @@ export class AnthropicProvider implements AIProvider {
 
   private mapError(error: unknown): AIError {
     if (error instanceof AIError) return error;
+    if (error instanceof Anthropic.APIUserAbortError || (error as Error)?.name === "AbortError") return new AIError("Execução cancelada.", "cancelled");
     if (error instanceof Anthropic.AuthenticationError) return new AIError("Chave da API Anthropic inválida.", "unavailable");
     if (error instanceof Anthropic.RateLimitError) return new AIError("Limite de uso da IA atingido.", "rate_limited", true);
     if (error instanceof Anthropic.APIError) return new AIError(`Falha no provedor de IA (${error.status ?? "?"}).`, "provider_error", (error.status ?? 500) >= 500);
@@ -180,7 +181,7 @@ export class AnthropicProvider implements AIProvider {
         output_config: { effort: req.effort ?? "medium", format: betaZodOutputFormat(req.schema as never) },
         // Em recusa por política, a API refaz a requisição no modelo de reserva padrão (quando suportado).
         ...this.serverFallback(req.model ?? this.model),
-      });
+      }, { signal: req.signal });
     } catch (error) {
       throw this.mapError(error);
     }

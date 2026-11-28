@@ -28,6 +28,8 @@ export type StructuredRequest<T> = {
   model?: string;
   /** Modelo alternativo em caso de falha técnica do principal. */
   fallbackModel?: string | null;
+  /** Cancelamento (interromper a execução). */
+  signal?: AbortSignal;
 };
 
 export type AIUsage = { provider: string; model: string; inputTokens: number; outputTokens: number };
@@ -50,7 +52,7 @@ export interface AIProvider {
 export class AIError extends Error {
   constructor(
     message: string,
-    readonly code: "unavailable" | "refused" | "invalid_output" | "rate_limited" | "provider_error",
+    readonly code: "unavailable" | "refused" | "invalid_output" | "rate_limited" | "provider_error" | "cancelled",
     readonly retryable = false,
   ) {
     super(message);

@@ -168,6 +168,20 @@ export class AgentDirectory {
     return "authorized";
   }
 
+  /** Agent Core: todos os agentes do workspace (catálogo + próprios) com a contratação, se houver. */
+  async allForWorkspace(tx: Tx, workspaceId: string) {
+    const hires = await tx.select().from(agentHires).where(eq(agentHires.workspaceId, workspaceId));
+    const resolved = await this.resolveHires(tx, hires);
+    const customs = await tx.select().from(customAgents).where(and(eq(customAgents.workspaceId, workspaceId), isNull(customAgents.deletedAt)));
+    const out = resolved.map((r) => {
+      const h = hires.find((x) => x.id === r.hireId)!;
+      const c = h.customAgentId ? CustomAgentConfig.safeParse(customs.find((x) => x.id === h.customAgentId)?.config).data : undefined;
+      return { def: r.def, hireId: r.hireId, status: h.status, settings: r.settings, avatarFileId: c?.avatar.fileId ?? null, knowledgeFiles: c?.memory.knowledgeFileIds.length ?? 0 };
+    });
+    for (const d of MARKETPLACE_AGENTS) if (!out.some((o) => o.def.slug === d.slug)) out.push({ def: d, hireId: null as unknown as string, status: "not_hired" as never, settings: {}, avatarFileId: null, knowledgeFiles: 0 });
+    return out as { def: AgentDefinition; hireId: string | null; status: "active" | "inactive" | "not_hired"; settings: HireSettings; avatarFileId: string | null; knowledgeFiles: number }[];
+  }
+
   /** Informações de todos os agentes conhecidos pelo workspace (catálogo + próprios), para exibição. */
   async infoForWorkspace(tx: Tx, workspaceId: string): Promise<AgentInfoDTO[]> {
     const customs = await tx.select().from(customAgents).where(and(eq(customAgents.workspaceId, workspaceId), isNull(customAgents.deletedAt)));

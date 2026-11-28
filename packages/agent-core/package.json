@@ -1,0 +1,29 @@
+{
+  "name": "@seo-master/agent-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@seo-master/agents": "workspace:*",
+    "@seo-master/ai": "workspace:*",
+    "@seo-master/billing": "workspace:*",
+    "@seo-master/contracts": "workspace:*",
+    "@seo-master/db": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@seo-master/config": "workspace:*",
+    "@seo-master/module-agents": "workspace:*",
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

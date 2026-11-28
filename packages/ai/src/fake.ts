@@ -1,4 +1,4 @@
-import type { AIProvider, StructuredRequest, StructuredResult } from "./types";
+import { AIError, type AIProvider, type StructuredRequest, type StructuredResult } from "./types";
 
 type Responder = (req: StructuredRequest<unknown>) => unknown | Promise<unknown>;
 
@@ -31,7 +31,9 @@ export class FakeProvider implements AIProvider {
       [...this.responders.entries()].find(([k]) => k.endsWith("*") && req.purpose.startsWith(k.slice(0, -1)))?.[1];
     const responder = list && (list.length > 1 ? list.shift()! : list[0]);
     if (!responder) throw new Error(`FakeProvider: nenhuma resposta registrada para "${req.purpose}"`);
+    if (req.signal?.aborted) throw new AIError("Execução cancelada.", "cancelled");
     const data = req.schema.parse(await responder(req as StructuredRequest<unknown>));
+    if (req.signal?.aborted) throw new AIError("Execução cancelada.", "cancelled");
     return { data, usage: { provider: "fake", model: "fake", ...this.usagePerCall } };
   }
 }

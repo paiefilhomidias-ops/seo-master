@@ -48,7 +48,11 @@ export const HireStatsDTO = z.object({
   lastUsedAt: z.string().nullable(),
 });
 
-export const HireSettingsDTO = z.object({ extraInstructions: z.string().max(4_000).optional() });
+export const HireSettingsDTO = z.object({
+  extraInstructions: z.string().max(4_000).optional(),
+  /** Modelo deste agente contratado (Agent Core); null = padrão do agente. */
+  model: z.object({ primary: z.string().max(80).nullable(), fallback: z.string().max(80).nullable() }).nullable().optional(),
+});
 export type HireSettingsDTO = z.infer<typeof HireSettingsDTO>;
 
 export const HireSummaryDTO = z.object({

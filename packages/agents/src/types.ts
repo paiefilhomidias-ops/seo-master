@@ -48,7 +48,7 @@ export type AgentDefinition = {
   /** Ações externas (publicar, enviar, gastar). Nenhum agente atual executa ações externas. */
   externalActions: string[];
   /** Origem: catálogo oficial do Marketplace ou criado pelo usuário no AI Agent Studio. */
-  origin: "marketplace" | "custom";
+  origin: "marketplace" | "custom" | "system";
   /** Ferramentas (disponíveis ou planejadas) exibidas e respeitadas na execução. */
   tools: AgentTool[];
   /** Realiza pesquisa real na web antes de entregar. */
@@ -76,6 +76,8 @@ export type AgentDefinition = {
 export type HireSettings = {
   /** Instruções adicionais do usuário (ex.: tom, idioma, regras do canal). */
   extraInstructions?: string;
+  /** Modelo escolhido para este agente contratado (substitui o padrão sem reconstruir o agente). */
+  model?: { primary: string | null; fallback: string | null };
 };
 
 export type TaskContext = {
@@ -98,6 +100,8 @@ export type TaskContext = {
   hireSettings?: HireSettings;
   /** Feedback do Sigma ou do usuário para uma nova tentativa. */
   revision: { attempt: number; previousSummary: string; feedback: string } | null;
+  /** Mensagens estruturadas recebidas pelo Agent Core (pedidos, instruções, problemas). */
+  messages?: { from: string; type: string; body: string }[];
   /** Equipes do projeto às quais o agente pertence (papel, líder, colegas, acordos). */
   teams?: { name: string; objective: string; norms: string; responsibility: string; isLeader: boolean; leaderName: string | null; teammates: { name: string; responsibility: string }[] }[];
 };

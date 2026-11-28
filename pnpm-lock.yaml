@@ -518,6 +518,46 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
+  packages/agent-core:
+    dependencies:
+      '@seo-master/agents':
+        specifier: workspace:*
+        version: link:../agents
+      '@seo-master/ai':
+        specifier: workspace:*
+        version: link:../ai
+      '@seo-master/billing':
+        specifier: workspace:*
+        version: link:../billing
+      '@seo-master/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@seo-master/db':
+        specifier: workspace:*
+        version: link:../db
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.6.1)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@seo-master/config':
+        specifier: workspace:*
+        version: link:../config
+      '@seo-master/module-agents':
+        specifier: workspace:*
+        version: link:../../modules/agents
+      '@types/node':
+        specifier: 22.20.7
+        version: 22.20.7
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
   packages/agents:
     dependencies:
       '@seo-master/ai':

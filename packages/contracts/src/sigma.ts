@@ -147,6 +147,15 @@ export const AgentTaskOutput = z.object({
   deliverable: z.string().describe("Entrega completa em Markdown"),
   assumptions: z.array(z.string()).describe("Suposições feitas por falta de informação"),
   openQuestions: z.array(z.string()).describe("Dúvidas que o usuário ou o Sigma precisam resolver"),
+  /**
+   * Comunicação estruturada pelo Agent Core: pedidos a outros agentes da
+   * equipe (informação, revisão) ou problemas a informar. Entregues no
+   * contexto da próxima tarefa do destinatário; nunca disparam execuções.
+   */
+  requests: z
+    .array(z.object({ to: z.string().describe("slug do agente destinatário ou 'sigma'"), type: z.enum(["request_info", "request_review", "report_problem"]), message: z.string() }))
+    .default([])
+    .describe("Pedidos a outros agentes do projeto ou ao Sigma; [] se não houver"),
 });
 export type AgentTaskOutput = z.infer<typeof AgentTaskOutput>;
 
@@ -226,7 +235,7 @@ export type DeliveryDTO = z.infer<typeof DeliveryDTO>;
 
 /* ---------------- Memória ---------------- */
 
-export const MemoryScope = z.enum(["project", "agent", "shared"]);
+export const MemoryScope = z.enum(["project", "agent", "shared", "team"]);
 export const MemoryKind = z.enum(["objective", "briefing", "decision", "preference", "constraint", "fact", "pending", "change", "lesson"]);
 
 export const MemoryEntryDTO = z.object({

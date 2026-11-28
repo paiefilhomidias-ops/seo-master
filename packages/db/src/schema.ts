@@ -371,13 +371,16 @@ export const memoryEntries = pgTable(
     id: id(),
     workspaceId: wsRef(),
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
-    scope: text("scope", { enum: ["project", "agent", "shared"] }).notNull(),
+    scope: text("scope", { enum: ["project", "agent", "shared", "team"] }).notNull(),
     kind: text("kind").notNull(),
     agentSlug: text("agent_slug"),
     content: text("content").notNull(),
     source: text("source").notNull(),
+    /** Memória de equipe (AI Teams): visível só aos membros da equipe. */
+    teamId: uuid("team_id"),
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }),
   },
   (t) => [index("memory_entries_ws_project_idx").on(t.workspaceId, t.projectId)],
 );
@@ -860,4 +863,115 @@ export const shortsEvents = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("shorts_events_short_seq_idx").on(t.shortId, t.seq)],
+);
+
+/* ---------------- Agent Core ---------------- */
+
+/**
+ * Registro central de execuções de agentes (toda chamada a um modelo passa
+ * pelo Agent Core e gera uma linha aqui): agente, módulo, modelo efetivo,
+ * tokens, créditos, custo estimado, duração, tentativas e erro.
+ */
+export const agentRuns = pgTable(
+  "agent_runs",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").references(() => users.id),
+    agentSlug: text("agent_slug").notNull(),
+    agentKind: text("agent_kind", { enum: ["marketplace", "custom", "system"] }).notNull(),
+    hireId: uuid("hire_id"),
+    module: text("module").notNull(),
+    purpose: text("purpose").notNull(),
+    refType: text("ref_type"),
+    refId: text("ref_id"),
+    taskKey: text("task_key"),
+    /** Chave de idempotência: execução já concluída com a mesma chave não é repetida. */
+    idempotencyKey: text("idempotency_key"),
+    status: text("status", { enum: ["running", "succeeded", "failed", "cancelled"] }).notNull(),
+    provider: text("provider"),
+    requestedModel: text("requested_model"),
+    model: text("model"),
+    fallbackUsed: boolean("fallback_used").notNull().default(false),
+    tools: text("tools").array().notNull().default(sql`'{}'::text[]`),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    credits: integer("credits").notNull().default(0),
+    /** Custo estimado em micro-dólares pelo preço de referência do modelo (o provedor não informa custo efetivo). */
+    costMicroUsd: integer("cost_micro_usd").notNull().default(0),
+    attempts: integer("attempts").notNull().default(0),
+    durationMs: integer("duration_ms"),
+    errorCode: text("error_code"),
+    error: text("error"),
+    outputSummary: text("output_summary"),
+    /** Saída completa (somente em execuções idempotentes, para reaproveitamento seguro). */
+    output: jsonb("output"),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("agent_runs_ws_created_idx").on(t.workspaceId, t.createdAt), index("agent_runs_idem_idx").on(t.workspaceId, t.idempotencyKey), index("agent_runs_agent_idx").on(t.workspaceId, t.agentSlug, t.createdAt)],
+);
+
+/**
+ * Comunicação estruturada entre agentes (e com o Sigma/usuário): compartilhar
+ * resultados, pedir informação ou revisão, encaminhar entregas, informar
+ * problemas, dar instruções. `hops` impede cadeias infinitas.
+ */
+export const agentComms = pgTable(
+  "agent_comms",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    coreTaskId: uuid("core_task_id"),
+    taskKey: text("task_key"),
+    fromKind: text("from_kind", { enum: ["user", "sigma", "agent", "system"] }).notNull(),
+    fromSlug: text("from_slug"),
+    /** Destinatário: slug do agente; null = Sigma/usuário. */
+    toSlug: text("to_slug"),
+    type: text("type", { enum: ["share_result", "request_info", "forward_deliverable", "request_review", "report_problem", "instruction"] }).notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    status: text("status", { enum: ["open", "delivered", "resolved"] }).notNull().default("open"),
+    hops: integer("hops").notNull().default(0),
+    parentId: uuid("parent_id"),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+  },
+  (t) => [index("agent_comms_ws_created_idx").on(t.workspaceId, t.createdAt), index("agent_comms_to_idx").on(t.workspaceId, t.toSlug, t.status)],
+);
+
+/** Tarefas individuais delegadas a um agente (fora de um plano do Sigma). */
+export const agentTasks = pgTable(
+  "agent_tasks",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    agentSlug: text("agent_slug").notNull(),
+    hireId: uuid("hire_id").references(() => agentHires.id, { onDelete: "set null" }),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    objective: text("objective").notNull(),
+    instructions: text("instructions").notNull().default(""),
+    expectedOutput: text("expected_output").notNull().default(""),
+    priority: text("priority", { enum: ["high", "medium", "low"] }).notNull().default("medium"),
+    status: text("status", { enum: ["waiting", "queued", "running", "awaiting_approval", "paused", "done", "failed", "cancelled"] }).notNull(),
+    /** Em que ponto a aprovação é pedida: antes de executar ou para aceitar o resultado. */
+    approvalStage: text("approval_stage", { enum: ["start", "result"] }),
+    dependsOn: uuid("depends_on").array().notNull().default(sql`'{}'::uuid[]`),
+    fileIds: uuid("file_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    fallbackAgents: text("fallback_agents").array().notNull().default(sql`'{}'::text[]`),
+    dueDate: text("due_date"),
+    attempts: integer("attempts").notNull().default(0),
+    result: jsonb("result"),
+    lastError: text("last_error"),
+    history: jsonb("history").notNull().default(sql`'[]'::jsonb`),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("agent_tasks_ws_idx").on(t.workspaceId, t.updatedAt), index("agent_tasks_status_idx").on(t.status)],
 );

@@ -11,7 +11,7 @@ import {
   type MarketplaceOverviewDTO,
 } from "@seo-master/contracts";
 import { agentInfo, runOptions, systemPrompt, withSources, type AgentDefinition, type HireSettings } from "@seo-master/agents";
-import { AIError, type AIContentPart, type AIProvider } from "@seo-master/ai";
+import { AIError, modelSpec, type AIContentPart, type AIProvider } from "@seo-master/ai";
 import { InsufficientCreditsError, type CreditService } from "@seo-master/billing";
 import {
   agentConversations,
@@ -293,8 +293,17 @@ export class MarketplaceService {
 
   async updateSettings(actor: Actor, hireId: string, settings: HireSettingsDTO) {
     await this.tx(actor, async (tx) => {
-      await this.loadHire(tx, actor, hireId);
-      const clean: HireSettings = { extraInstructions: settings.extraInstructions?.trim() || undefined };
+      const { hire } = await this.loadHire(tx, actor, hireId);
+      const prev = (hire.settings ?? {}) as HireSettings;
+      let model = prev.model;
+      if (settings.model !== undefined) {
+        if (hire.customAgentId && settings.model) throw new MarketplaceError("validation_error", "O modelo de agentes próprios é configurado no AI Agent Studio.");
+        const m = settings.model;
+        for (const id of [m?.primary, m?.fallback]) if (id && !modelSpec(id)?.implemented) throw new MarketplaceError("validation_error", `O modelo "${id}" não está disponível na plataforma.`);
+        if (m?.primary && m.fallback && m.primary === m.fallback) throw new MarketplaceError("validation_error", "O modelo alternativo deve ser diferente do principal.");
+        model = m && (m.primary || m.fallback) ? { primary: m.primary, fallback: m.fallback } : undefined;
+      }
+      const clean: HireSettings = { extraInstructions: settings.extraInstructions !== undefined ? settings.extraInstructions.trim() || undefined : prev.extraInstructions, model };
       await tx.update(agentHires).set({ settings: clean, updatedAt: new Date() }).where(eq(agentHires.id, hireId));
     });
     return this.detail(actor, hireId);
