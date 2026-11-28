@@ -10,7 +10,7 @@ import {
   type HireSummaryDTO,
   type MarketplaceOverviewDTO,
 } from "@seo-master/contracts";
-import { agentInfo, systemPrompt, withSources, type AgentDefinition, type HireSettings } from "@seo-master/agents";
+import { agentInfo, runOptions, systemPrompt, withSources, type AgentDefinition, type HireSettings } from "@seo-master/agents";
 import { AIError, type AIContentPart, type AIProvider } from "@seo-master/ai";
 import { InsufficientCreditsError, type CreditService } from "@seo-master/billing";
 import {
@@ -72,9 +72,11 @@ Contexto: conversa individual com o usuário no SEO Master (fora de um projeto c
  * autorização em projetos, configurações, histórico/consumo e conversas.
  */
 export class MarketplaceService {
-  readonly directory = new AgentDirectory();
+  readonly directory: AgentDirectory;
 
-  constructor(private readonly deps: { db: Database; ai: AIProvider; credits: CreditService }) {}
+  constructor(private readonly deps: { db: Database; ai: AIProvider; credits: CreditService; directory?: AgentDirectory }) {
+    this.directory = deps.directory ?? new AgentDirectory();
+  }
 
   private tx<T>(actor: Actor, fn: (tx: Tx) => Promise<T>) {
     return withUser(this.deps.db, actor.userId, fn);
@@ -407,9 +409,16 @@ export class MarketplaceService {
       return { conv, resolved, files: fileRows };
     });
     if (conv.messages.at(-1)?.role !== "user") throw new MarketplaceError("conflict", "Não há mensagem aguardando resposta.");
+    if (resolved.def.available === false) throw new MarketplaceError("conflict", resolved.def.unavailableReason ?? "Agente indisponível.");
+    if (resolved.def.limits) {
+      const today = await this.tx(actor, (tx) => this.deps.credits.hireUsageToday(tx, resolved.hireId));
+      if (today >= resolved.def.limits.maxCreditsPerDay) throw new MarketplaceError("plan_limit", `Limite diário de créditos do agente ${resolved.def.name} atingido.`);
+    }
     if (!this.deps.ai.available) throw new MarketplaceError("ai_unavailable", "A IA ainda não está configurada neste ambiente (chave da API ausente).");
 
-    const history = conv.messages.slice(-30).map((m) => {
+    // Histórico da conversa: desligado na configuração = só a última mensagem.
+    const keepHistory = (resolved.def as { memoryConversation?: boolean }).memoryConversation !== false;
+    const history = conv.messages.slice(keepHistory ? -30 : -1).map((m) => {
       const parts: AIContentPart[] = m.attachments.flatMap((a): AIContentPart[] => {
         const f = fileRows.find((x) => x.id === a.id);
         return f?.textExcerpt ? [{ type: "document" as const, title: `Anexo "${f.name}"`, text: f.textExcerpt.slice(0, 50_000) }] : [{ type: "text" as const, text: `(Anexo "${a.name}" — conteúdo não legível neste formato)` }];
@@ -426,9 +435,7 @@ export class MarketplaceService {
         system: systemPrompt(resolved.def, resolved.settings) + CHAT_RULES,
         messages: history,
         schema: AgentChatOutput,
-        effort: resolved.def.effort,
-        maxTokens: resolved.def.maxTokens,
-        webResearch: resolved.def.webResearch,
+        ...runOptions(resolved.def),
       });
       reply = resolved.def.webResearch
         ? withSources({ summary: "", deliverable: res.data.reply, assumptions: [], openQuestions: [] }, res.sources ?? []).deliverable

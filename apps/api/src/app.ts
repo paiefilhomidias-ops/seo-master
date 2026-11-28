@@ -7,7 +7,8 @@ import { createDb, withUser, type DbConfig, type DbHandle } from "@seo-master/db
 import { IdeaService, registerIdeaRoutes } from "@seo-master/module-ideas";
 import { SigmaService, registerSigmaRoutes, registerSigmaSubscribers } from "@seo-master/module-sigma";
 import { CreditService } from "@seo-master/billing";
-import { MarketplaceService, registerMarketplaceRoutes } from "@seo-master/module-agents";
+import { AgentDirectory, MarketplaceService, StudioService, WorkflowService, registerMarketplaceRoutes, registerStudioRoutes } from "@seo-master/module-agents";
+import { modelsInfo } from "@seo-master/ai";
 import { OutboxDispatcher } from "@seo-master/events";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
@@ -55,7 +56,12 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   // Créditos (plano + consumo de IA) e Marketplace: o diretório de agentes é a
   // única fonte de agentes para o Sigma (contratados, ativos e autorizados por projeto).
   const credits = new CreditService(handle.db);
-  const marketplace = new MarketplaceService({ db: handle.db, ai, credits });
+  // Disponibilidade real de modelos: provedor implementado + credenciais configuradas.
+  const models = modelsInfo({ anthropic: ai.available });
+  const directory = new AgentDirectory({ isModelAvailable: (id) => models.some((m) => m.id === id && m.available) || !ai.available });
+  const marketplace = new MarketplaceService({ db: handle.db, ai, credits, directory });
+  const studio = new StudioService({ db: handle.db, ai, credits, directory, storage, anthropicConfigured: ai.available });
+  const workflowService = new WorkflowService({ db: handle.db, ai, credits, directory });
   const sigma = new SigmaService({ db: handle.db, ai, directory: marketplace.directory, credits }, app.log);
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
@@ -72,6 +78,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   app.addHook("onClose", async () => {
     await events.stop();
     await sigma.runner.idle();
+    await workflowService.idle();
     await handle.close();
   });
 
@@ -99,6 +106,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerFileRoutes(api, { db: handle.db, storage, getSession });
       registerIdeaRoutes(api, { service: new IdeaService({ db: handle.db, ai, files: storage, credits }), getActor: getSession });
       registerMarketplaceRoutes(api, { service: marketplace, getActor: getSession });
+      registerStudioRoutes(api, { studio, workflows: workflowService, getActor: getSession });
       registerSigmaRoutes(api, { service: sigma, getActor: getSession });
     },
     { prefix: "/api" },

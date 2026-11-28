@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { modelSpec } from "./models";
 import { AIError, type AIContentPart, type AIMessage, type AIProvider, type StructuredRequest, type StructuredResult } from "./types";
 
 export type AnthropicProviderConfig = {
@@ -10,6 +11,8 @@ export type AnthropicProviderConfig = {
   baseURL?: string;
   /** Somente testes: substitui o transporte HTTP. */
   fetch?: typeof fetch;
+  /** Novas tentativas automáticas do SDK (padrão 2). */
+  maxRetries?: number;
 };
 
 const RESEARCH_NOTE = `
@@ -49,14 +52,29 @@ export class AnthropicProvider implements AIProvider {
     this.model = config.model ?? "claude-opus-5-5";
     this.available = Boolean(config.apiKey);
     this.client = config.apiKey
-      ? new Anthropic({ apiKey: config.apiKey, baseURL: config.baseURL ?? "https://api.anthropic.com", ...(config.fetch ? { fetch: config.fetch } : {}) })
+      ? new Anthropic({ apiKey: config.apiKey, baseURL: config.baseURL ?? "https://api.anthropic.com", ...(config.fetch ? { fetch: config.fetch } : {}), ...(config.maxRetries != null ? { maxRetries: config.maxRetries } : {}) })
       : null;
   }
 
   async generateStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
     if (!this.client) throw new AIError("Provedor Anthropic sem chave de API configurada.", "unavailable");
-    if (req.webResearch) return this.researchThenStructure(req);
-    return this.structured(req);
+    const model = req.model ?? this.model;
+    const spec = modelSpec(model);
+    if (spec && !spec.implemented) throw new AIError(`O modelo ${spec.label} não está disponível.`, "unavailable");
+    const run = (m: string) => (req.webResearch ? this.researchThenStructure({ ...req, model: m }) : this.structured({ ...req, model: m }));
+    try {
+      return await run(model);
+    } catch (e) {
+      // Modelo alternativo: só para falhas técnicas (indisponibilidade, limites), nunca para recusas.
+      const fallback = req.fallbackModel;
+      if (fallback && fallback !== model && e instanceof AIError && e.retryable && modelSpec(fallback)?.implemented) return run(fallback);
+      throw e;
+    }
+  }
+
+  /** Parâmetros de fallback do servidor (recusa por política) apenas nos modelos que os aceitam. */
+  private serverFallback(model: string) {
+    return modelSpec(model)?.serverFallback ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {};
   }
 
   /**
@@ -72,13 +90,13 @@ export class AnthropicProvider implements AIProvider {
     const texts: string[] = [];
     let inputTokens = 0;
     let outputTokens = 0;
-    let model = this.model;
+    let model = req.model ?? this.model;
 
     for (let round = 0; round < 4; round++) {
       let res: Anthropic.Beta.BetaMessage;
       try {
         res = (await this.client!.beta.messages.create({
-          model: this.model,
+          model: req.model ?? this.model,
           max_tokens: 16_000,
           system: req.system + RESEARCH_NOTE,
           messages,
@@ -87,8 +105,7 @@ export class AnthropicProvider implements AIProvider {
             { type: "web_fetch_20260209", name: "web_fetch", max_uses: 4 },
           ],
           output_config: { effort: req.effort ?? "medium" },
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
+          ...this.serverFallback(req.model ?? this.model),
         })) as Anthropic.Beta.BetaMessage;
       } catch (error) {
         throw this.mapError(error);
@@ -156,14 +173,13 @@ export class AnthropicProvider implements AIProvider {
     let response;
     try {
       response = await this.client!.beta.messages.parse({
-        model: this.model,
+        model: req.model ?? this.model,
         max_tokens: req.maxTokens ?? 16_000,
         system: req.system,
         messages,
         output_config: { effort: req.effort ?? "medium", format: betaZodOutputFormat(req.schema as never) },
-        // Em recusa por política, a API refaz a requisição no modelo de reserva padrão.
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
+        // Em recusa por política, a API refaz a requisição no modelo de reserva padrão (quando suportado).
+        ...this.serverFallback(req.model ?? this.model),
       });
     } catch (error) {
       throw this.mapError(error);

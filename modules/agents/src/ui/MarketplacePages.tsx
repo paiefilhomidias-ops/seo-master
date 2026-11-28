@@ -310,22 +310,3 @@ function AddToProject({ hireId, value, onChange, onAdd, busy }: { hireId: string
     </Card>
   );
 }
-
-/* =====================================================================
- * AI Agent Studio (próximo bloco)
- * ===================================================================== */
-
-export function StudioPage({ Link }: { Link: LinkComp }) {
-  return (
-    <Page>
-      <AgentsNav current="studio" Link={Link} />
-      <EmptyState
-        className="py-20"
-        icon={<Wand2 size={20} />}
-        title="AI Agent Studio"
-        description="Aqui você criará agentes próprios — papel, instruções, permissões de contexto e capacidades. Eles aparecerão em Meus Agentes e poderão trabalhar nos seus projetos com o Sigma. A publicação no Marketplace só acontece após revisão e autorização."
-        action={<Badge tone="outline">Em construção</Badge>}
-      />
-    </Page>
-  );
-}

@@ -54,6 +54,22 @@ export type AgentDefinition = {
   /** Realiza pesquisa real na web antes de entregar. */
   webResearch?: { maxSearches: number };
   listing?: AgentListing;
+  /** Modelo do agente (personalizados escolhem; oficiais usam o padrão). */
+  model?: { primary: string; fallback: string | null };
+  /** Autonomia do próprio agente — combinada com a do projeto (vale a mais restritiva). */
+  autonomy?: "assisted" | "semi" | "autonomous";
+  /** Limites de consumo do agente. */
+  limits?: { maxCreditsPerRun: number; maxCreditsPerDay: number };
+  /** Conhecimento próprio (arquivos enviados ao agente), já em texto. */
+  knowledge?: { name: string; text: string }[];
+  /** Agente pode ser usado? (ex.: modelo indisponível = false). */
+  available?: boolean;
+  unavailableReason?: string;
+  specialty?: string;
+  /** Pode receber tarefas do Sigma / ser etapa de workflows. */
+  collaboration?: { sigmaCanAssign: boolean; workflows: boolean };
+  /** Permissões concedidas pelas ferramentas habilitadas (exibição e auditoria). */
+  permissions?: string[];
 };
 
 /** Configurações do usuário para um agente contratado. */

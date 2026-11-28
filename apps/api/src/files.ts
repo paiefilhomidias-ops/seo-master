@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { eq } from "drizzle-orm";
 import { files, withUser, type Database } from "@seo-master/db";
 import type { AttachmentDTO } from "@seo-master/contracts";
 import type { Session } from "./auth";
@@ -34,10 +35,29 @@ function contentMatches(type: string, buf: Buffer) {
   return true;
 }
 
+/** Tipos que podem ser exibidos no navegador (avatares e imagens). */
+const VIEWABLE = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"]);
+
 export function registerFileRoutes(
   app: FastifyInstance,
   deps: { db: Database; storage: FileStorage; getSession: (req: FastifyRequest) => Session },
 ) {
+  /** Conteúdo de imagens do workspace (RLS). SVG só existe se gerado e sanitizado no servidor. */
+  app.get("/files/:id/content", async (req, reply) => {
+    const session = deps.getSession(req);
+    const { id } = req.params as { id: string };
+    if (!/^[0-9a-f-]{36}$/.test(id)) return reply.code(400).send({ error: { code: "validation_error", message: "Arquivo inválido." } });
+    const [row] = await withUser(deps.db, session.userId, (tx) => tx.select().from(files).where(eq(files.id, id)));
+    if (!row || row.deletedAt || !VIEWABLE.has(row.mimeType)) return reply.code(404).send({ error: { code: "not_found", message: "Arquivo não encontrado." } });
+    const data = await deps.storage.read(row.storageKey);
+    return reply
+      .header("content-type", row.mimeType)
+      .header("x-content-type-options", "nosniff")
+      .header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+      .header("cache-control", "private, max-age=3600")
+      .send(data);
+  });
+
   app.post("/files", async (req, reply) => {
     const session = deps.getSession(req);
     const part = await req.file();

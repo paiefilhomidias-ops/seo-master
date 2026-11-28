@@ -4,3 +4,11 @@
 /* Componentes do Design System e telas dos módulos: o Tailwind precisa escaneá-los. */
 @source "../../../packages/ui/src";
 @source "../../../modules";
+
+/* Construtor de workflows (React Flow) no tema do Design System */
+.react-flow { --xy-background-color: var(--color-ink-950); --xy-edge-stroke: var(--color-fg-subtle); --xy-connectionline-stroke: var(--color-brand); }
+.react-flow__controls { box-shadow: var(--shadow-md); border-radius: var(--radius-md); overflow: hidden; }
+.react-flow__controls-button { background: var(--color-ink-800); border-bottom: 1px solid var(--color-line); fill: var(--color-fg-muted); color: var(--color-fg-muted); }
+.react-flow__controls-button:hover { background: var(--color-ink-700); }
+.react-flow__node:focus-visible { outline: none; box-shadow: var(--shadow-focus); border-radius: var(--radius-lg); }
+.react-flow__edge-textbg { fill: var(--color-ink-900); }

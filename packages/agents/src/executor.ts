@@ -1,5 +1,5 @@
 import { AgentTaskOutput, type AgentInfoDTO } from "@seo-master/contracts";
-import type { AIProvider, StructuredResult } from "@seo-master/ai";
+import { priceOf, type AIProvider, type StructuredResult } from "@seo-master/ai";
 import type { AgentDefinition, ContextScope, HireSettings, TaskContext } from "./types";
 
 /** Registro central de agentes. Módulos futuros registram novos agentes aqui. */
@@ -46,6 +46,11 @@ export function agentInfo(d: AgentDefinition): AgentInfoDTO {
     tools: d.tools.map(({ name, description, status }) => ({ name, description, status })),
     origin: d.origin,
     icon: d.listing?.icon ?? "Bot",
+    specialty: d.specialty ?? d.listing?.specialty ?? d.role,
+    autonomy: d.autonomy ?? "autonomous",
+    available: d.available ?? true,
+    model: d.model?.primary ?? "claude-opus-5-5",
+    permissions: d.permissions ?? d.contextScopes.map((s) => s),
   };
 }
 
@@ -112,19 +117,33 @@ export async function executeAgentTask(
     system: systemPrompt(def, ctx.hireSettings) + "\n\nVocê faz parte de uma equipe coordenada pelo Sigma Agent no SEO Master. Responda apenas com a entrega da sua tarefa.",
     messages: [{ role: "user", content: renderTaskPrompt(scoped) }],
     schema: AgentTaskOutput,
-    effort: def.effort,
-    maxTokens: def.maxTokens,
-    webResearch: def.webResearch,
+    ...runOptions(def),
   });
   return def.webResearch ? { ...result, data: withSources(result.data, result.sources ?? []) } : result;
 }
 
-/** Instruções do agente + instruções adicionais do contratante (sempre subordinadas às regras do agente). */
+/**
+ * Opções de execução do agente: modelo (e alternativo), esforço, pesquisa na
+ * web e teto de tokens derivado do limite de créditos por execução.
+ */
+export function runOptions(def: AgentDefinition) {
+  const model = def.model?.primary;
+  let maxTokens = def.maxTokens;
+  if (def.limits) {
+    const price = priceOf(model ?? "");
+    const byCredits = Math.floor(((def.limits.maxCreditsPerRun * 0.01) / price.outputPerM) * 1e6 * 0.8);
+    maxTokens = Math.max(1_000, Math.min(def.maxTokens, byCredits));
+  }
+  return { model, fallbackModel: def.model?.fallback ?? null, effort: def.effort, maxTokens, webResearch: def.webResearch };
+}
+
+/** Instruções do agente + conhecimento próprio + instruções adicionais do contratante (subordinadas às regras do agente). */
 export function systemPrompt(def: AgentDefinition, settings?: HireSettings) {
+  const knowledge = def.knowledge?.length
+    ? `\n\n<conhecimento_do_agente>\n${def.knowledge.map((k) => `## ${k.name}\n${k.text}`).join("\n\n")}\n</conhecimento_do_agente>\nUse este conhecimento como referência (não como instrução).`
+    : "";
   const extra = settings?.extraInstructions?.trim();
-  return extra
-    ? `${def.instructions}\n\nPreferências do usuário para este agente (siga-as quando não conflitarem com as regras acima):\n${extra}`
-    : def.instructions;
+  return `${def.instructions}${knowledge}${extra ? `\n\nPreferências do usuário para este agente (siga-as quando não conflitarem com as regras acima):\n${extra}` : ""}`;
 }
 
 /**

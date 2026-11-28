@@ -169,6 +169,9 @@ function AgentAside({ d, onNavigate }: { d: HireDetailDTO; onNavigate: (href: st
               <Label>Limitações</Label>
               <ul className="list-disc pl-5 text-fg-muted">{d.agent.limitations.map((l) => <li key={l}>{l}</li>)}</ul>
             </div>
+            {d.agent.origin === "custom" && (
+              <Button variant="ghost" size="sm" className="self-start" rightIcon={<ArrowRight size={14} />} onClick={() => onNavigate(`/agentes/studio/${d.agent.slug.replace("custom-", "")}`)}>Editar no AI Agent Studio</Button>
+            )}
             {d.agent.origin === "marketplace" && (
               <Button variant="ghost" size="sm" className="self-start" rightIcon={<ArrowRight size={14} />} onClick={() => onNavigate(`/agentes/marketplace/${d.agent.slug}`)}>Página no Marketplace</Button>
             )}

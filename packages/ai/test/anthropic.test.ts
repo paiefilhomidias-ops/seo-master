@@ -6,8 +6,9 @@ function fakeFetch(responses: unknown[]) {
   const bodies: Record<string, unknown>[] = [];
   const fn = (async (_url: string, init: RequestInit) => {
     bodies.push(JSON.parse(String(init.body)));
-    const body = responses.shift();
-    return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json", "request-id": "req_test" } });
+    const body = responses.shift() as { __status?: number };
+    const status = body?.__status ?? 200;
+    return new Response(JSON.stringify(status === 200 ? body : { type: "error", error: { type: "overloaded_error", message: "x" } }), { status, headers: { "content-type": "application/json", "request-id": "req_test" } });
   }) as unknown as typeof fetch;
   return { fn, bodies };
 }
@@ -50,5 +51,27 @@ describe("AnthropicProvider — pesquisa na web", () => {
     const { fn } = fakeFetch([msg([], "refusal")]);
     const ai = new AnthropicProvider({ apiKey: "sk-test", fetch: fn });
     await expect(ai.generateStructured({ purpose: "t", system: "s", messages: [{ role: "user", content: "x" }], schema: z.object({}), webResearch: {} })).rejects.toMatchObject({ code: "refused" });
+  });
+});
+
+describe("AnthropicProvider — modelos", () => {
+  it("usa o modelo pedido e só envia fallback de servidor quando o modelo aceita", async () => {
+    const { fn, bodies } = fakeFetch([msg([{ type: "text", text: JSON.stringify({ a: 1 }) }], "end_turn"), msg([{ type: "text", text: JSON.stringify({ a: 2 }) }], "end_turn")]);
+    const ai = new AnthropicProvider({ apiKey: "k", fetch: fn, maxRetries: 0 });
+    await ai.generateStructured({ purpose: "t", system: "s", messages: [{ role: "user", content: "x" }], schema: z.object({ a: z.number() }), model: "claude-haiku-5-5" });
+    await ai.generateStructured({ purpose: "t", system: "s", messages: [{ role: "user", content: "x" }], schema: z.object({ a: z.number() }), model: "claude-sonnet-5-5" });
+    expect(bodies[0]!.model).toBe("claude-haiku-5-5");
+    expect(bodies[0]!.fallbacks).toBeUndefined();
+    expect(bodies[1]!.model).toBe("claude-sonnet-5-5");
+    expect(bodies[1]!.fallbacks).toBe("default");
+  });
+
+  it("modelo alternativo após falha técnica do principal; modelo não integrado é recusado", async () => {
+    const { fn, bodies } = fakeFetch([{ __status: 529 }, msg([{ type: "text", text: JSON.stringify({ a: 1 }) }], "end_turn")]);
+    const ai = new AnthropicProvider({ apiKey: "k", fetch: fn, maxRetries: 0 });
+    const r = await ai.generateStructured({ purpose: "t", system: "s", messages: [{ role: "user", content: "x" }], schema: z.object({ a: z.number() }), model: "claude-opus-5-5", fallbackModel: "claude-sonnet-5-5" });
+    expect(r.data.a).toBe(1);
+    expect(bodies.map((b) => b.model)).toEqual(["claude-opus-5-5", "claude-sonnet-5-5"]);
+    await expect(ai.generateStructured({ purpose: "t", system: "s", messages: [{ role: "user", content: "x" }], schema: z.object({}), model: "gemini" })).rejects.toMatchObject({ code: "unavailable" });
   });
 });

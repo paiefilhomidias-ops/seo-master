@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { AIError, FakeProvider, type StructuredRequest } from "@seo-master/ai";
 import { CreditService } from "@seo-master/billing";
-import { MarketplaceService } from "@seo-master/module-agents";
+import { MarketplaceService, StudioService, AgentDirectory } from "@seo-master/module-agents";
+import { defaultConfig } from "@seo-master/agents";
 import type { Briefing, ExecutionPlan, SigmaChatOutput } from "@seo-master/contracts";
 import { asSystem, createDb, projectTasks, usageEvents, users, withUser, workspaceMembers, workspaces, type DbHandle } from "@seo-master/db";
 import { OutboxDispatcher } from "@seo-master/events";
@@ -337,5 +338,34 @@ describe("Sigma Agent", () => {
     expect(p.status).toBe("needs_attention");
     expect(p.activity.some((a) => a.type === "credits_exhausted")).toBe(true);
     expect(p.tasks.some((t) => t.status === "failed")).toBe(false);
+  });
+
+  it("agente do Studio: autonomia assistida pausa mesmo em projeto autônomo; limite diário bloqueia", async () => {
+    const A = await makeActor("st");
+    const credits = new CreditService(h.db);
+    const studio = new StudioService({ db: h.db, ai: new FakeProvider(), credits, directory: new AgentDirectory(), storage: { put: async () => {}, read: async () => Buffer.from("") }, anthropicConfigured: true });
+    const base = defaultConfig("Analista");
+    const ag = await studio.create(A, { ...base, instructions: { ...base.instructions, main: "Analise o tema com rigor e entregue uma lista objetiva. MARCA_STUDIO" }, autonomy: "assisted", limits: { maxCreditsPerRun: 1, maxCreditsPerDay: 1 } });
+    await studio.setActive(A, ag.id, true);
+    const ai = scriptedAI({ usage: 20_000 });
+    ai.on(`agents.task.${ag.slug}`, (r) => ({ summary: "ok", deliverable: long(r.system.includes("MARCA_STUDIO") ? "com instruções do Studio" : "sem"), assumptions: [], openQuestions: [] }));
+    (ai as unknown as { responders: Map<string, unknown[]> }).responders.set("sigma.plan", [() => ({ ...PLAN, recommendedAgents: [], tasks: [{ ...PLAN.tasks[0]!, agentSlug: ag.slug }, { ...PLAN.tasks[1]!, key: "t2", agentSlug: ag.slug, dependsOn: ["t1"] }] })]);
+    const { sigma } = setup(ai);
+    let p = await sigma.create(A, {});
+    await sigma.updateSettings(A, p.id, { autonomyLevel: "autonomous" });
+    await sigma.generatePlan(A, p.id);
+    await sigma.runner.idle(p.id);
+    p = await sigma.get(A, p.id);
+    expect(p.tasks[0]!.status).toBe("awaiting_approval"); // agente assistido
+    await sigma.approveTask(A, p.id, "t1");
+    await sigma.runner.idle(p.id);
+    p = await sigma.get(A, p.id);
+    expect(p.tasks[0]!.status).toBe("done");
+    expect(p.tasks[0]!.results.at(-1)!.output.deliverable).toContain("com instruções do Studio");
+    await sigma.approveTask(A, p.id, "t2");
+    await sigma.runner.idle(p.id);
+    p = await sigma.get(A, p.id);
+    expect(p.tasks[1]!.status).toBe("needs_user"); // limite diário de 1 crédito já consumido
+    expect(p.tasks[1]!.lastError).toMatch(/Limite diário/);
   });
 });

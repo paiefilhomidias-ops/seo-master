@@ -24,6 +24,10 @@ export type StructuredRequest<T> = {
    * servidor do provedor). As fontes retornadas vêm dos resultados reais.
    */
   webResearch?: { maxSearches?: number };
+  /** Modelo desta chamada (padrão do provedor se omitido). */
+  model?: string;
+  /** Modelo alternativo em caso de falha técnica do principal. */
+  fallbackModel?: string | null;
 };
 
 export type AIUsage = { provider: string; model: string; inputTokens: number; outputTokens: number };

@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import type { AIUsage } from "@seo-master/ai";
+import { priceOf, type AIUsage } from "@seo-master/ai";
 import { asSystem, creditLedger, usageEvents, workspaces, type Database, type Tx } from "@seo-master/db";
 
 /* =====================================================================
@@ -18,13 +18,17 @@ export const PLANS: Record<PlanId, { name: string; monthlyCredits: number; maxAc
   studio: { name: "Estúdio", monthlyCredits: 50_000, maxActiveAgents: 100 },
 };
 
-/** Preço de referência por milhão de tokens (US$) — Claude Opus 5.5. */
-export const PRICE = { inputPerM: 4, outputPerM: 20 };
-
-export function creditsFor(usage: { inputTokens: number; outputTokens: number }) {
+/** Créditos de uma chamada, pelo preço do modelo efetivamente usado. */
+export function creditsFor(usage: { inputTokens: number; outputTokens: number; model?: string }) {
   if (!usage.inputTokens && !usage.outputTokens) return 0;
-  const usd = (usage.inputTokens / 1e6) * PRICE.inputPerM + (usage.outputTokens / 1e6) * PRICE.outputPerM;
+  const price = priceOf(usage.model ?? "");
+  const usd = (usage.inputTokens / 1e6) * price.inputPerM + (usage.outputTokens / 1e6) * price.outputPerM;
   return Math.max(1, Math.ceil(usd * 100));
+}
+
+/** Estimativa de créditos para uma quantidade de tokens num modelo (exibição). */
+export function estimateCredits(model: string, inputTokens: number, outputTokens: number) {
+  return creditsFor({ model, inputTokens, outputTokens });
 }
 
 export class InsufficientCreditsError extends Error {
@@ -46,6 +50,8 @@ export type ChargeMeta = {
 export interface CreditGate {
   assertCanSpend(tx: Tx, workspaceId: string): Promise<void>;
   charge(tx: Tx, actor: { userId: string; workspaceId: string }, usage: AIUsage, meta: ChargeMeta): Promise<number>;
+  /** Créditos já consumidos hoje por um agente contratado (limites do agente). */
+  hireUsageToday(tx: Tx, hireId: string): Promise<number>;
 }
 
 export class CreditService implements CreditGate {
@@ -116,6 +122,16 @@ export class CreditService implements CreditGate {
   }
 
   /** Consumo do mês corrente (para painéis). */
+  /** Créditos consumidos hoje por um agente contratado (limite diário). */
+  async hireUsageToday(tx: Tx, hireId: string, now = new Date()) {
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+    const [row] = await tx
+      .select({ credits: sql<number>`coalesce(sum(${usageEvents.credits}), 0)::int` })
+      .from(usageEvents)
+      .where(and(eq(usageEvents.hireId, hireId), sql`${usageEvents.createdAt} >= ${start}`));
+    return row?.credits ?? 0;
+  }
+
   async monthUsage(tx: Tx, workspaceId: string, now = new Date()) {
     const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
     const [row] = await tx

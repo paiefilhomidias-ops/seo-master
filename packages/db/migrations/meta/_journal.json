@@ -50,6 +50,20 @@
       "when": 1795824003254,
       "tag": "0006_marketplace_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795874597492,
+      "tag": "0007_studio",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795874598161,
+      "tag": "0008_studio_rls",
+      "breakpoints": true
     }
   ]
 }

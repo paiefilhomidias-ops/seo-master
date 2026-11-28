@@ -431,6 +431,12 @@ export const customAgents = pgTable(
     icon: text("icon").notNull().default("Bot"),
     visibility: text("visibility", { enum: ["private", "submitted", "published", "rejected"] }).notNull().default("private"),
     reviewNotes: text("review_notes"),
+    /** Configuração completa do AI Agent Studio (CustomAgentConfig). */
+    config: jsonb("config"),
+    category: text("category").notNull().default("Geral"),
+    currentVersion: integer("current_version").notNull().default(1),
+    avatarFileId: uuid("avatar_file_id"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdBy: uuid("created_by").notNull().references(() => users.id),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -470,6 +476,8 @@ export const projectAgents = pgTable(
     addedBy: uuid("added_by").notNull().references(() => users.id),
     addedAt: createdAt(),
     removedAt: timestamp("removed_at", { withTimezone: true }),
+    /** Configurações específicas do agente neste projeto (ex.: instruções adicionais). */
+    settings: jsonb("settings").notNull().default(sql`'{}'::jsonb`),
   },
   (t) => [uniqueIndex("project_agents_project_hire_uq").on(t.projectId, t.hireId)],
 );
@@ -503,4 +511,84 @@ export const agentMessages = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("agent_messages_conv_seq_idx").on(t.conversationId, t.seq)],
+);
+
+/* ---------------- AI Agent Studio ---------------- */
+
+/** Histórico imutável de versões de um agente personalizado. */
+export const customAgentVersions = pgTable(
+  "custom_agent_versions",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    agentId: uuid("agent_id").notNull().references(() => customAgents.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    config: jsonb("config").notNull(),
+    note: text("note").notNull(),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("custom_agent_versions_uq").on(t.agentId, t.version)],
+);
+
+/** Execuções no ambiente de testes (controlado, sem ações externas). */
+export const agentTestRuns = pgTable(
+  "agent_test_runs",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    agentId: uuid("agent_id").notNull().references(() => customAgents.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    mode: text("mode", { enum: ["chat", "task"] }).notNull(),
+    input: text("input").notNull(),
+    output: text("output").notNull(),
+    sources: jsonb("sources").notNull().default(sql`'[]'::jsonb`),
+    evaluation: jsonb("evaluation"),
+    credits: integer("credits").notNull().default(0),
+    model: text("model").notNull(),
+    status: text("status", { enum: ["ok", "error"] }).notNull(),
+    error: text("error"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("agent_test_runs_agent_idx").on(t.agentId, t.createdAt)],
+);
+
+/** Workflows visuais executáveis. */
+export const workflows = pgTable(
+  "workflows",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    graph: jsonb("graph").notNull(),
+    version: integer("version").notNull().default(1),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("workflows_ws_idx").on(t.workspaceId)],
+);
+
+export const workflowRuns = pgTable(
+  "workflow_runs",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    workflowId: uuid("workflow_id").notNull().references(() => workflows.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    /** Grafo congelado no início da execução. */
+    graph: jsonb("graph").notNull(),
+    status: text("status", { enum: ["running", "awaiting_approval", "completed", "failed", "cancelled"] }).notNull(),
+    input: jsonb("input").notNull(),
+    nodes: jsonb("nodes").notNull(),
+    result: jsonb("result"),
+    credits: integer("credits").notNull().default(0),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("workflow_runs_wf_idx").on(t.workflowId, t.createdAt)],
 );

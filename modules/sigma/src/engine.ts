@@ -71,6 +71,7 @@ export class SigmaEngine {
 
     const tasks = await this.core.tasksOf(tx, projectId, plan.version);
     const byKey = new Map(tasks.map((t) => [t.key, t]));
+    const { resolved } = await this.core.agentsFor(tx, actor, projectId);
     const update = async (t: TaskRow, status: TaskRow["status"], extra: Partial<TaskRow> = {}) => {
       t.status = status;
       await tx.update(projectTasks).set({ status, updatedAt: new Date(), ...extra }).where(eq(projectTasks.id, t.id));
@@ -85,9 +86,16 @@ export class SigmaEngine {
         continue;
       }
       if (deps.every((d) => d!.status === "done")) {
-        if (requiresApproval(settings.autonomyLevel, "task_run")) {
+        // Vale a autonomia mais restritiva: a do projeto ou a do próprio agente.
+        const agentAssisted = resolved.get(t.agentSlug)?.def.autonomy === "assisted";
+        if (requiresApproval(settings.autonomyLevel, "task_run") || agentAssisted) {
           await update(t, "awaiting_approval");
-          await this.core.addActivity(tx, actor, projectId, { type: "task_awaiting_approval", actor: "sigma", summary: `Tarefa ${t.key} pronta; aguardando sua autorização.`, taskKey: t.key });
+          await this.core.addActivity(tx, actor, projectId, {
+            type: "task_awaiting_approval",
+            actor: "sigma",
+            summary: `Tarefa ${t.key} pronta; aguardando sua autorização${agentAssisted ? " (agente em modo assistido)" : ""}.`,
+            taskKey: t.key,
+          });
         } else {
           await update(t, "queued");
         }
@@ -206,6 +214,20 @@ export class SigmaEngine {
       return;
     }
     const def = agent.def;
+    // Limite diário do agente (configurado no AI Agent Studio).
+    if (def.limits) {
+      const today = await this.core.tx(actor, (tx) => this.core.deps.credits.hireUsageToday(tx, agent.hireId));
+      if (today >= def.limits.maxCreditsPerDay) {
+        await this.core.tx(actor, async (tx) => {
+          await tx
+            .update(projectTasks)
+            .set({ status: "needs_user", lastError: `Limite diário de ${def.limits!.maxCreditsPerDay} créditos do agente ${def.name} atingido. Aumente o limite no AI Agent Studio ou tente amanhã.`, updatedAt: new Date() })
+            .where(eq(projectTasks.id, taskId));
+          await this.core.addActivity(tx, actor, projectId, { type: "agent_limit", actor: "sigma", summary: `${task.key}: limite diário do agente atingido.`, taskKey: task.key });
+        });
+        return;
+      }
+    }
     let output: AgentTaskOutputT;
     try {
       const res = await this.callWithErrors(actor, () => executeAgentTask(this.core.deps.ai, def, ctx));

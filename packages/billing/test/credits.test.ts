@@ -22,6 +22,8 @@ describe("créditos", () => {
     expect(creditsFor({ inputTokens: 0, outputTokens: 0 })).toBe(0);
     expect(creditsFor({ inputTokens: 10, outputTokens: 10 })).toBe(1);
     expect(creditsFor({ inputTokens: 1_000_000, outputTokens: 0 })).toBe(400);
+    expect(creditsFor({ model: "claude-haiku-5-5", inputTokens: 1_000_000, outputTokens: 0 })).toBe(10);
+    expect(creditsFor({ model: "claude-sonnet-5-5", inputTokens: 1_000_000, outputTokens: 0 })).toBe(200);
   });
 
   it("concede uma vez por mês, cobra o uso e bloqueia sem saldo", async () => {

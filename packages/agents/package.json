@@ -3,8 +3,24 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "scripts": { "typecheck": "tsc -p tsconfig.json", "test": "vitest run" },
-  "dependencies": { "@seo-master/ai": "workspace:*", "@seo-master/contracts": "workspace:*", "zod": "4.6.7" },
-  "devDependencies": { "@seo-master/config": "workspace:*", "@types/node": "22.20.7", "typescript": "5.9.3", "vitest": "5.1.2" }
+  "exports": {
+    ".": "./src/index.ts",
+    "./compile": "./src/compile.ts",
+    "./tools": "./src/tools.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@seo-master/ai": "workspace:*",
+    "@seo-master/contracts": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@seo-master/config": "workspace:*",
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
 }

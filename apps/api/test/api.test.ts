@@ -127,3 +127,24 @@ describe("API do Marketplace", () => {
     await app.close();
   });
 });
+
+describe("API do AI Agent Studio", () => {
+  it("modelos com disponibilidade real, criação, ativação e uso no Marketplace", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sm-api-"));
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai: new FakeProvider(), db: { kind: "pglite" }, background: false });
+    const A = { cookie: "sm_dev_user=demo-a" };
+    const models = (await app.inject({ method: "GET", url: "/api/studio/models", headers: A })).json();
+    expect(models.find((m: { id: string }) => m.id === "gemini").available).toBe(false);
+    const { defaultConfig } = await import("@seo-master/agents");
+    const created = await app.inject({ method: "POST", url: "/api/studio/agents", headers: A, payload: { config: defaultConfig("Meu Agente"), note: "" } });
+    expect(created.statusCode).toBe(200);
+    const id = created.json().id;
+    const act = await app.inject({ method: "POST", url: `/api/studio/agents/${id}/activate`, headers: A, payload: { active: true } });
+    expect(act.json().status).toBe("active");
+    const hires = (await app.inject({ method: "GET", url: "/api/agents/hires", headers: A })).json();
+    expect(hires.some((h: { agent: { name: string; origin: string } }) => h.agent.name === "Meu Agente" && h.agent.origin === "custom")).toBe(true);
+    expect((await app.inject({ method: "GET", url: `/api/studio/agents/${id}`, headers: { cookie: "sm_dev_user=demo-b" } })).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: `/api/files/${id}/content`, headers: A })).statusCode).toBe(404);
+    await app.close();
+  });
+});

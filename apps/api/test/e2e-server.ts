@@ -101,5 +101,46 @@ ai.on("sigma.plan", async () => (await wait(400), plan))
   .on("agents.chat.research-agent", async () => (await wait(300), { reply: "[teste] Descobertas da pesquisa." }))
   .on("sigma.chat", async () => (await wait(300), { reply: "[teste] O projeto está em andamento conforme o registro de atividades.", actions: [], memory: [], projectName: null }));
 
+/* ---------------- AI Agent Studio (respostas roteirizadas de teste) ---------------- */
+const studioConfig = {
+  identity: {
+    name: "[teste] Revisor de Roteiros", role: "Revisa roteiros mantendo a voz do canal", description: "Revisa roteiros apontando problemas de clareza, ritmo e tom.",
+    specialty: "Revisão de roteiros", category: "Roteiro", personality: "Direto e gentil", tone: "Profissional e próximo", writingStyle: "Frases curtas",
+    reasoningStyle: "Diagnóstico primeiro, depois ajustes em ordem de impacto", desiredBehaviors: ["Justificar cada sugestão"], forbiddenBehaviors: ["Reescrever o roteiro inteiro sem pedido"],
+  },
+  instructions: {
+    main: "Revise o roteiro recebido e entregue uma lista numerada de ajustes com justificativa, preservando a voz do canal.",
+    objectives: ["Aumentar clareza e retenção"], responsibilities: ["Revisar ganchos", "Revisar ritmo"], procedures: ["Ler o roteiro inteiro", "Listar problemas", "Propor ajustes"],
+    rules: ["Ser específico"], restrictions: ["Não inventar dados"], qualityCriteria: ["Lista numerada", "Cada item justificado"],
+    examples: [{ input: "Roteiro com gancho fraco", output: "1. Reescreva o gancho como pergunta — aumenta a curiosidade." }], taskGuidelines: [],
+  },
+  model: { primary: "claude-sonnet-5-5", fallback: "claude-opus-5-5", effort: "medium" },
+  tools: ["project_context", "agent_collaboration", "workflow_execution"],
+  memory: { agentMemory: true, sharedKnowledge: true, projectKnowledge: true, projectFiles: false, conversationHistory: true, knowledgeFileIds: [], knowledgeLibraryIds: [] },
+  autonomy: "semi",
+  limits: { maxCreditsPerRun: 60, maxCreditsPerDay: 400 },
+  collaboration: { sigmaCanAssign: true, workflows: true },
+  avatar: { icon: "Bot", fileId: null },
+};
+let interviewTurn = 0;
+ai.on("studio.interview", async () => {
+  await wait(300);
+  interviewTurn++;
+  return interviewTurn === 1
+    ? { reply: "[teste] Que tipo de conteúdo ele vai revisar e com qual personalidade?", ready: false, covered: ["function"] }
+    : { reply: "[teste] Perfeito! Já tenho o suficiente — gere a configuração.", ready: true, covered: ["function", "specialty", "tasks", "personality"] };
+})
+  .on("studio.generate_config", async () => (await wait(400), studioConfig))
+  .on("studio.improve_instructions", async () => (await wait(300), { instructions: { ...studioConfig.instructions, main: "[teste] Revise o roteiro em três passes (gancho, ritmo, fechamento) e entregue uma lista numerada de ajustes, cada um com justificativa e exemplo de reescrita." }, changes: ["[teste] Procedimento em passes explícitos", "[teste] Exige exemplo de reescrita"] }))
+  .on("studio.test.chat", async () => (await wait(300), { reply: "[teste] 1. Troque o gancho por uma pergunta — gera curiosidade.\n2. Corte a introdução pela metade — melhora a retenção." }))
+  .on("studio.test.evaluate", async () => (await wait(200), { score: 8.5, instructionCompliance: [{ item: "Lista numerada", ok: true, note: "" }, { item: "Cada item justificado", ok: true, note: "" }], issues: [], suggestions: ["[teste] Pedir a duração alvo do vídeo"] }))
+  .on("studio.avatar", async () => (await wait(300), {
+    svg: '<svg viewBox="0 0 512 512"><defs><radialGradient id="bg" cx="50%" cy="35%" r="70%"><stop offset="0" stop-color="#2e2e2e"/><stop offset="1" stop-color="#101010"/></radialGradient><linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5f5f5"/><stop offset="1" stop-color="#b5b5b5"/></linearGradient></defs><rect width="512" height="512" rx="96" fill="url(#bg)"/><rect x="146" y="150" width="220" height="190" rx="48" fill="url(#face)"/><circle cx="210" cy="240" r="22" fill="#101010"/><circle cx="302" cy="240" r="22" fill="#101010"/><path d="M216 300 Q256 326 296 300" stroke="#d71920" stroke-width="10" fill="none" stroke-linecap="round"/><rect x="246" y="100" width="20" height="50" rx="10" fill="#b5b5b5"/><circle cx="256" cy="96" r="18" fill="#d71920"/><rect x="150" y="360" width="212" height="70" rx="30" fill="#252525"/><script>alert(1)</script></svg>',
+    description: "[teste] Robô revisor minimalista com antena vermelha",
+  }))
+  .on("agents.task.custom-*", async () => (await wait(500), out("[teste] Revisão concluída", "1. Gancho reescrito como pergunta.")))
+  .on("workflow.condition", async () => (await wait(200), { decision: "yes", reason: "[teste] O roteiro precisa de revisão." }))
+  .on("workflow.completion", async () => (await wait(200), { checks: [{ criterion: "Tem lista de ajustes", met: true, note: "" }] }));
+
 const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")) }), { ai });
 await app.listen({ port: Number(process.env.PORT ?? 4000), host: "127.0.0.1" });

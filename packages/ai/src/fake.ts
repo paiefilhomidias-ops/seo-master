@@ -25,7 +25,10 @@ export class FakeProvider implements AIProvider {
 
   async generateStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>> {
     this.calls.push(req as StructuredRequest<unknown>);
-    const list = this.responders.get(req.purpose);
+    // Exato primeiro; depois prefixos registrados com "*" (ex.: "agents.task.custom-*").
+    const list =
+      this.responders.get(req.purpose) ??
+      [...this.responders.entries()].find(([k]) => k.endsWith("*") && req.purpose.startsWith(k.slice(0, -1)))?.[1];
     const responder = list && (list.length > 1 ? list.shift()! : list[0]);
     if (!responder) throw new Error(`FakeProvider: nenhuma resposta registrada para "${req.purpose}"`);
     const data = req.schema.parse(await responder(req as StructuredRequest<unknown>));

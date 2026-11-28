@@ -294,6 +294,11 @@ export const AgentInfoDTO = z.object({
   tools: z.array(z.object({ name: z.string(), description: z.string(), status: z.enum(["available", "planned"]) })),
   origin: z.enum(["marketplace", "custom"]),
   icon: z.string(),
+  specialty: z.string(),
+  autonomy: z.enum(["assisted", "semi", "autonomous"]),
+  available: z.boolean(),
+  model: z.string(),
+  permissions: z.array(z.string()),
 });
 export type AgentInfoDTO = z.infer<typeof AgentInfoDTO>;
 
