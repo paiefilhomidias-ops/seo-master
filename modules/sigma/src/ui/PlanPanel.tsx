@@ -274,7 +274,7 @@ export function PlanPanel({
                         ...editing,
                         tasks: [
                           ...editing.tasks,
-                          { key: `t${n}`, stageKey: s.key, title: "Nova tarefa", description: "", agentSlug: allowed[0]?.slug ?? "", dependsOn: [], priority: "medium", expectedOutput: "", qualityCriteria: [""] },
+                          { key: `t${n}`, stageKey: s.key, title: "Nova tarefa", description: "", agentSlug: allowed[0]?.slug ?? "", dependsOn: [], priority: "medium", expectedOutput: "", qualityCriteria: [""], condition: null, dueDate: null },
                         ],
                       });
                     }}

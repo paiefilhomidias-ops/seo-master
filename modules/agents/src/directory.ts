@@ -154,6 +154,20 @@ export class AgentDirectory {
     return hires.length;
   }
 
+  /** Autoriza no projeto um agente já contratado e ativo (por slug). */
+  async authorize(tx: Tx, actor: { userId: string; workspaceId: string }, projectId: string, agentSlug: string): Promise<"authorized" | "not_hired" | "inactive"> {
+    const hires = await tx.select().from(agentHires).where(eq(agentHires.workspaceId, actor.workspaceId));
+    const customId = agentSlug.startsWith("custom-") ? agentSlug.slice(7) : null;
+    const hire = hires.find((h) => (customId ? h.customAgentId === customId : h.agentSlug === agentSlug));
+    if (!hire) return "not_hired";
+    if (hire.status !== "active") return "inactive";
+    await tx
+      .insert(projectAgents)
+      .values({ workspaceId: actor.workspaceId, projectId, hireId: hire.id, addedBy: actor.userId })
+      .onConflictDoUpdate({ target: [projectAgents.projectId, projectAgents.hireId], set: { status: "active", removedAt: null } });
+    return "authorized";
+  }
+
   /** Informações de todos os agentes conhecidos pelo workspace (catálogo + próprios), para exibição. */
   async infoForWorkspace(tx: Tx, workspaceId: string): Promise<AgentInfoDTO[]> {
     const customs = await tx.select().from(customAgents).where(and(eq(customAgents.workspaceId, workspaceId), isNull(customAgents.deletedAt)));

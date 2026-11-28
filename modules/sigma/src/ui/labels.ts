@@ -25,6 +25,7 @@ export const TASK_STATUS: Record<TaskStatus, { label: string; tone: "neutral" | 
   failed: { label: "Falhou", tone: "brand" },
   blocked: { label: "Bloqueada", tone: "brand" },
   cancelled: { label: "Cancelada", tone: "outline" },
+  skipped: { label: "Pulada (caminho alternativo)", tone: "outline" },
 };
 
 export const PRIORITY_LABEL = { high: "Alta", medium: "Média", low: "Baixa" } as const;

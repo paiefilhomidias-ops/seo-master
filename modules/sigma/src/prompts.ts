@@ -19,7 +19,9 @@ Regras do plano:
 - Critérios de qualidade objetivos e verificáveis por tarefa e para o projeto.
 - Respeite integralmente requisitos, restrições e preferências do usuário.
 - Planeje apenas o que os agentes conseguem entregar (texto). Não inclua publicação, upload, geração de mídia ou pesquisa na internet.
-- Use chaves curtas para tarefas (t1, t2...) e etapas (s1, s2...).`;
+- Use chaves curtas para tarefas (t1, t2...) e etapas (s1, s2...).
+- condition: deixe null, exceto quando o usuário pedir um caminho alternativo (ex.: "se o roteiro passar de 60 s, fazer versão curta"). Nesse caso a tarefa depende da tarefa avaliada e tem pergunta sim/não.
+- dueDate: null, a menos que o usuário tenha definido prazo.`;
 
 export function plannerPrompt(input: {
   projectName: string;
@@ -100,7 +102,9 @@ Ações: inclua em "actions" somente o que o usuário pedir explicitamente:
 - revise_plan: alterar o planejamento (descreva as alterações em instructions);
 - pause / resume: interromper ou retomar a execução;
 - rerun_task: refazer uma tarefa com um feedback;
-- cancel_task: cancelar uma tarefa.
+- cancel_task: cancelar uma tarefa;
+- add_agent: autorizar no projeto um agente que o usuário pediu para adicionar (use o slug do agente).
+Pedidos como "nova tarefa", "redistribuir uma atividade" ou "trocar o agente de uma tarefa" são revise_plan com instruções claras.
 Aprovações (de plano, tarefas ou entrega) são feitas pelo usuário nos botões da interface — não aprove nada por conversa; oriente o usuário a usar os botões.
 Se o projeto ainda não tem briefing nem plano, ajude o usuário a definir objetivo, público e formato com perguntas curtas (uma por vez) e, quando houver o suficiente, sugira elaborar o plano.
 Em "memory", registre apenas informações duradouras e importantes que o usuário disser (decisões, preferências, restrições).`;

@@ -48,6 +48,8 @@ export function validatePlan(plan: ExecutionPlan, registry: AgentRegistry, setti
       if (d === t.key) problems.push(`tarefa ${t.key} depende de si mesma`);
     }
     if (!t.qualityCriteria.length) problems.push(`tarefa ${t.key} não tem critérios de qualidade`);
+    if (t.condition && !t.dependsOn.length) problems.push(`tarefa ${t.key} tem condição mas nenhuma dependência para avaliar`);
+    if (t.condition && !t.condition.question.trim()) problems.push(`tarefa ${t.key} tem condição sem pergunta`);
   }
   if (allowed && allowed.size === 0) problems.push("modo manual sem agentes selecionados");
   if (!problems.length) {

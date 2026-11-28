@@ -68,6 +68,16 @@ export const PlanTask = z.object({
   priority: Priority,
   expectedOutput: z.string().describe("O que deve ser entregue"),
   qualityCriteria: z.array(z.string()).describe("Critérios objetivos para aceitar o resultado"),
+  /**
+   * Caminho condicional: a tarefa só executa se a resposta à pergunta (avaliada
+   * sobre os resultados das dependências) for igual a `when`. Senão, é pulada.
+   */
+  condition: z
+    .object({ question: z.string(), when: z.enum(["yes", "no"]) })
+    .nullable()
+    .default(null)
+    .describe("Use null, a menos que a tarefa só deva acontecer em um caminho alternativo"),
+  dueDate: z.string().nullable().default(null).describe("Prazo (AAAA-MM-DD) se o usuário definiu; senão null"),
 });
 export type PlanTask = z.infer<typeof PlanTask>;
 
@@ -127,6 +137,7 @@ export const TaskStatus = z.enum([
   "failed",
   "blocked", // dependência falhou ou foi cancelada
   "cancelled",
+  "skipped", // caminho condicional não escolhido
 ]);
 export type TaskStatus = z.infer<typeof TaskStatus>;
 
@@ -174,6 +185,9 @@ export const TaskDTO = z.object({
   priority: Priority,
   expectedOutput: z.string(),
   qualityCriteria: z.array(z.string()),
+  condition: z.object({ question: z.string(), when: z.enum(["yes", "no"]) }).nullable(),
+  conditionResult: z.object({ decision: z.enum(["yes", "no"]), reason: z.string() }).nullable(),
+  dueDate: z.string().nullable(),
   status: TaskStatus,
   attempts: z.number(),
   lastError: z.string().nullable(),
@@ -258,6 +272,7 @@ export const SigmaChatAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("rerun_task"), taskKey: z.string(), feedback: z.string() }),
   z.object({ type: z.literal("cancel_task"), taskKey: z.string() }),
   z.object({ type: z.literal("create_plan") }),
+  z.object({ type: z.literal("add_agent"), agentSlug: z.string() }),
 ]);
 export type SigmaChatAction = z.infer<typeof SigmaChatAction>;
 

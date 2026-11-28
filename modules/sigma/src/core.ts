@@ -68,10 +68,19 @@ export interface AgentDirectoryPort {
   catalog(): AgentDefinition[];
   forProject(tx: Tx, workspaceId: string, projectId: string): Promise<ResolvedAgent[]>;
   authorizeDefaults(tx: Tx, actor: Actor, projectId: string): Promise<number>;
+  /** Autoriza um agente já contratado e ativo no projeto (comando do usuário ao Sigma). */
+  authorize(tx: Tx, actor: Actor, projectId: string, agentSlug: string): Promise<"authorized" | "not_hired" | "inactive">;
   infoForWorkspace(tx: Tx, workspaceId: string): Promise<AgentInfoDTO[]>;
 }
 
-export type SigmaDeps = { db: Database; ai: AIProvider; directory: AgentDirectoryPort; credits: CreditGate };
+export type SigmaDeps = {
+  db: Database;
+  ai: AIProvider;
+  directory: AgentDirectoryPort;
+  credits: CreditGate;
+  /** Avisa ouvintes (ex.: Agent Canvas) que o estado de um projeto mudou. */
+  notify?: (projectId: string) => void;
+};
 
 const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
 const isoNN = (d: Date | string) => new Date(d).toISOString();
@@ -81,6 +90,20 @@ export class SigmaCore {
   private readonly catalogNames: Map<string, string>;
   constructor(readonly deps: SigmaDeps) {
     this.catalogNames = new Map(deps.directory.catalog().map((a) => [a.slug, a.name]));
+  }
+
+  private readonly pendingNotify = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** Sinaliza mudança de estado (agrupado em 120 ms para depois do commit). */
+  touch(projectId: string) {
+    if (!this.deps.notify || this.pendingNotify.has(projectId)) return;
+    this.pendingNotify.set(
+      projectId,
+      setTimeout(() => {
+        this.pendingNotify.delete(projectId);
+        this.deps.notify!(projectId);
+      }, 120),
+    );
   }
 
   /** Nome de exibição de um agente (catálogo ou personalizado). */
@@ -109,6 +132,7 @@ export class SigmaCore {
   }
 
   async setStatus(tx: Tx, projectId: string, status: ProjectRow["status"]) {
+    this.touch(projectId);
     await tx.update(projects).set({ status, updatedAt: new Date() }).where(eq(projects.id, projectId));
   }
 
@@ -161,6 +185,7 @@ export class SigmaCore {
   }
 
   async addActivity(tx: Tx, actor: Actor, projectId: string, a: { type: string; actor: string; summary: string; taskKey?: string | null; data?: unknown }) {
+    this.touch(projectId);
     await tx.insert(projectActivity).values({
       projectId,
       workspaceId: actor.workspaceId,
@@ -178,6 +203,7 @@ export class SigmaCore {
     projectId: string,
     m: { role: "user" | "assistant" | "system"; kind?: "chat" | "plan" | "delivery" | "event"; content: string; attachmentIds?: string[]; ref?: number | null; byUser?: boolean },
   ) {
+    this.touch(projectId);
     await tx.insert(sigmaMessages).values({
       projectId,
       workspaceId: actor.workspaceId,
@@ -295,6 +321,9 @@ export class SigmaCore {
       priority: t.priority,
       expectedOutput: t.expectedOutput,
       qualityCriteria: t.qualityCriteria as string[],
+      condition: (t.condition as TaskDTO["condition"]) ?? null,
+      conditionResult: (t.conditionResult as TaskDTO["conditionResult"]) ?? null,
+      dueDate: t.dueDate,
       status: t.status,
       attempts: t.attempts,
       lastError: t.lastError,

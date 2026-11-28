@@ -35,6 +35,7 @@ async function hire(actor: Actor, slugs: string[] = ALL) {
 const text = (req: StructuredRequest<unknown>) => JSON.stringify(req.messages);
 const long = (s: string) => `${s}\n\n${"Conteúdo completo e detalhado da entrega. ".repeat(4)}`;
 
+const T = (t: Omit<ExecutionPlan["tasks"][number], "condition" | "dueDate">): ExecutionPlan["tasks"][number] => ({ ...t, condition: null, dueDate: null });
 const PLAN: ExecutionPlan = {
   objective: "Lançar série de Shorts de finanças",
   summary: "Estratégia, depois roteiro e SEO em paralelo.",
@@ -44,9 +45,9 @@ const PLAN: ExecutionPlan = {
     { key: "s2", name: "Produção", description: "Roteiro e metadados" },
   ],
   tasks: [
-    { key: "t1", stageKey: "s1", title: "Estratégia da série", description: "Defina episódios", agentSlug: "research-agent", dependsOn: [], priority: "high", expectedOutput: "Lista de episódios", qualityCriteria: ["5 episódios"] },
-    { key: "t2", stageKey: "s2", title: "Roteiro do episódio 1", description: "Escreva o roteiro", agentSlug: "script-agent", dependsOn: ["t1"], priority: "high", expectedOutput: "Roteiro", qualityCriteria: ["Até 60 s"] },
-    { key: "t3", stageKey: "s2", title: "Títulos e tags", description: "Crie metadados", agentSlug: "seo-agent", dependsOn: ["t1"], priority: "medium", expectedOutput: "Títulos", qualityCriteria: ["5 títulos"] },
+    T({ key: "t1", stageKey: "s1", title: "Estratégia da série", description: "Defina episódios", agentSlug: "research-agent", dependsOn: [], priority: "high", expectedOutput: "Lista de episódios", qualityCriteria: ["5 episódios"] }),
+    T({ key: "t2", stageKey: "s2", title: "Roteiro do episódio 1", description: "Escreva o roteiro", agentSlug: "script-agent", dependsOn: ["t1"], priority: "high", expectedOutput: "Roteiro", qualityCriteria: ["Até 60 s"] }),
+    T({ key: "t3", stageKey: "s2", title: "Títulos e tags", description: "Crie metadados", agentSlug: "seo-agent", dependsOn: ["t1"], priority: "medium", expectedOutput: "Títulos", qualityCriteria: ["5 títulos"] }),
   ],
   qualityCriteria: ["Didático"],
   risks: [],
@@ -367,5 +368,55 @@ describe("Sigma Agent", () => {
     p = await sigma.get(A, p.id);
     expect(p.tasks[1]!.status).toBe("needs_user"); // limite diário de 1 crédito já consumido
     expect(p.tasks[1]!.lastError).toMatch(/Limite diário/);
+  });
+
+  it("caminhos alternativos: condição avaliada, ramo pulado, junção executa; comando add_agent; notificações", async () => {
+    const A = await makeActor("cond");
+    await hire(A, ["research-agent", "script-agent", "seo-agent"]);
+    const ai = scriptedAI();
+    const q = "O tema exige roteiro longo?";
+    (ai as unknown as { responders: Map<string, unknown[]> }).responders.set("sigma.plan", [
+      () => ({
+        ...PLAN,
+        recommendedAgents: [],
+        tasks: [
+          PLAN.tasks[0]!,
+          { ...PLAN.tasks[1]!, condition: { question: q, when: "yes" } },
+          { ...PLAN.tasks[2]!, key: "t3", condition: { question: q, when: "no" } },
+          T({ key: "t4", stageKey: "s2", title: "Metadados finais", description: "Junte tudo", agentSlug: "seo-agent", dependsOn: ["t2", "t3"], priority: "low", expectedOutput: "x", qualityCriteria: ["ok"] }),
+        ],
+      }),
+    ]);
+    ai.on("agents.task.seo-agent", () => ({ summary: "SEO ok", deliverable: long("MARCADOR_SEO final"), assumptions: [], openQuestions: [] }));
+    ai.on("sigma.condition", () => ({ decision: "yes", reason: "Tema amplo" }));
+    const signals: string[] = [];
+    const credits = new CreditService(h.db);
+    const sigma = new SigmaService(
+      { db: h.db, ai, directory: new MarketplaceService({ db: h.db, ai, credits }).directory, credits, notify: (id) => signals.push(id) },
+      { error: () => {} },
+    );
+    let p = await sigma.create(A, {});
+    await sigma.updateSettings(A, p.id, { autonomyLevel: "autonomous" });
+    await sigma.generatePlan(A, p.id);
+    await sigma.runner.idle(p.id);
+    p = await sigma.get(A, p.id);
+    const st = Object.fromEntries(p.tasks.map((t) => [t.key, t.status]));
+    expect(st).toEqual({ t1: "done", t2: "done", t3: "skipped", t4: "done" });
+    expect(p.tasks.find((t) => t.key === "t2")!.conditionResult?.decision).toBe("yes");
+    expect(p.status).toBe("delivered");
+    await vi.waitFor(() => expect(signals).toContain(p.id));
+
+    // Comando do usuário: adicionar agente (contratado / não contratado)
+    ai.on("sigma.chat", () => ({ reply: "Ok", actions: [{ type: "add_agent", agentSlug: "shorts-architect" }], memory: [], projectName: null }));
+    p = await sigma.send(A, p.id, { text: "Adicione o Shorts Architect", attachmentIds: [] });
+    expect(p.messages.at(-1)!.content).toMatch(/ainda não foi contratado/);
+    await hire(A, ["shorts-architect"]);
+    p = await sigma.send(A, p.id, { text: "Agora adicione", attachmentIds: [] });
+    expect(p.authorizedAgents.map((a) => a.slug)).toContain("shorts-architect");
+
+    // Condição sem dependência é recusada pela validação
+    await expect(
+      sigma.updatePlan(A, p.id, { ...PLAN, recommendedAgents: [], tasks: [{ ...PLAN.tasks[0]!, condition: { question: q, when: "yes" } }] }, p.plan!.version),
+    ).rejects.toMatchObject({ code: "validation_error" });
   });
 });

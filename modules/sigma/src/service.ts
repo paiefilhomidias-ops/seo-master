@@ -275,6 +275,18 @@ export class SigmaService {
           return void (await this.rerunTask(actor, projectId, action.taskKey, { feedback: action.feedback }));
         case "cancel_task":
           return void (await this.cancelTask(actor, projectId, action.taskKey));
+        case "add_agent": {
+          const r = await this.tx(actor, (tx) => this.core.deps.directory.authorize(tx, actor, projectId, action.agentSlug));
+          const name = this.core.agentName(action.agentSlug);
+          const text =
+            r === "authorized"
+              ? `${name} foi autorizado neste projeto.`
+              : r === "inactive"
+                ? `${name} está desativado. Ative-o em Meus Agentes para adicioná-lo.`
+                : `${name} ainda não foi contratado. Contrate-o no Marketplace (gratuito) para adicioná-lo.`;
+          await this.tx(actor, (tx) => this.core.addMessage(tx, actor, projectId, { role: "system", kind: "event", content: text }));
+          return;
+        }
       }
     } catch (e) {
       await this.tx(actor, (tx) =>
@@ -387,7 +399,7 @@ export class SigmaService {
       const p = await this.core.loadProject(tx, actor, projectId);
       if (p.status === "running") throw new SigmaError("conflict", "Pause a execução antes de editar o plano.");
       const latest = await this.core.latestPlan(tx, projectId);
-      if (!latest || latest.version !== baseVersion) throw new SigmaError("conflict", "O plano foi atualizado enquanto você editava. Recarregue para continuar.");
+      if ((latest?.version ?? 0) !== baseVersion) throw new SigmaError("conflict", "O plano foi atualizado enquanto você editava. Recarregue para continuar.");
       return { settings: this.core.settingsOf(p), registry: (await this.core.agentsFor(tx, actor, projectId)).registry };
     });
     const problems = validatePlan(data, registry, settings);
@@ -444,6 +456,8 @@ export class SigmaService {
             priority: t.priority,
             expectedOutput: t.expectedOutput,
             qualityCriteria: t.qualityCriteria,
+            condition: t.condition,
+            dueDate: t.dueDate,
             position: i,
             status: reuse ? "done" : "pending",
             finishedAt: reuse?.finishedAt ?? null,

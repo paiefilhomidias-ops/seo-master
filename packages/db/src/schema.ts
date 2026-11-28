@@ -297,7 +297,7 @@ export const projectTasks = pgTable(
     qualityCriteria: jsonb("quality_criteria").notNull(),
     position: integer("position").notNull(),
     status: text("status", {
-      enum: ["pending", "awaiting_approval", "queued", "running", "reviewing", "needs_user", "done", "failed", "blocked", "cancelled"],
+      enum: ["pending", "awaiting_approval", "queued", "running", "reviewing", "needs_user", "done", "failed", "blocked", "cancelled", "skipped"],
     })
       .notNull()
       .default("pending"),
@@ -309,6 +309,10 @@ export const projectTasks = pgTable(
     failures: integer("failures").notNull().default(0),
     /** Feedback pendente para a próxima execução. */
     pendingFeedback: text("pending_feedback"),
+    /** Condição de caminho alternativo e sua avaliação. */
+    condition: jsonb("condition"),
+    conditionResult: jsonb("condition_result"),
+    dueDate: text("due_date"),
     lastError: text("last_error"),
     startedAt: timestamp("started_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
