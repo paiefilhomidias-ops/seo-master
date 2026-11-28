@@ -41,7 +41,7 @@ export const AgentIdentityDTO = z.object({
   specialty: z.string(),
   responsibilities: z.array(z.string()),
   personality: z.string().nullable(),
-  model: z.object({ primary: z.string(), fallback: z.string().nullable(), source: z.enum(["agent", "hire", "platform"]) }),
+  model: z.object({ primary: z.string(), fallback: z.string().nullable(), source: z.enum(["user", "agent", "hire", "platform"]) }),
   tools: z.array(z.object({ id: z.string(), name: z.string(), enabled: z.boolean(), status: z.enum(["available", "planned"]) })),
   contextScopes: z.array(z.string()),
   knowledgeFiles: z.number(),

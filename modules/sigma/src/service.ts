@@ -63,7 +63,7 @@ export class SigmaService {
 
   async list(actor: Actor): Promise<SigmaProjectSummaryDTO[]> {
     return this.tx(actor, async (tx) => {
-      const rows = await tx.select().from(projects).where(eq(projects.workspaceId, actor.workspaceId)).orderBy(desc(projects.updatedAt));
+      const rows = await tx.select().from(projects).where(and(eq(projects.workspaceId, actor.workspaceId), isNull(projects.archivedAt))).orderBy(desc(projects.updatedAt));
       const plans = rows.length
         ? await tx
             .select({ projectId: executionPlans.projectId, version: sql<number>`max(${executionPlans.version}) filter (where ${executionPlans.status} = 'approved')` })
@@ -157,6 +157,19 @@ export class SigmaService {
         });
       });
     }
+  }
+
+  /** Projeto criado no Projects & AI Workspace: mesmas configurações e autorizações padrão do Sigma. */
+  async createProject(actor: Actor, input: { name: string; description: string; objectives: string[]; category: string | null; tags: string[]; channelId: string | null; dueDate: string | null; origin: string }) {
+    return this.tx(actor, async (tx) => {
+      const [p] = await tx
+        .insert(projects)
+        .values({ workspaceId: actor.workspaceId, name: input.name, description: input.description, objectives: input.objectives, category: input.category, tags: input.tags, channelId: input.channelId, dueDate: input.dueDate, status: "draft", settings: DEFAULT_SETTINGS, createdBy: actor.userId })
+        .returning();
+      const n = await this.core.deps.directory.authorizeDefaults(tx, actor, p!.id);
+      await this.core.addActivity(tx, actor, p!.id, { type: "project_created", actor: "user", summary: `Projeto criado ${input.origin}. ${n} agente(s) contratado(s) autorizado(s).` });
+      return p!.id;
+    });
   }
 
   /* ---------------- Conversa ---------------- */

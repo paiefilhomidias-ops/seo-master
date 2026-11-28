@@ -22,7 +22,7 @@ import {
 import { AIError, type AIProvider, type AIUsage, type StructuredRequest } from "@seo-master/ai";
 import { AgentRegistry, type AgentDefinition, type HireSettings } from "@seo-master/agents";
 import { InsufficientCreditsError, type CreditGate } from "@seo-master/billing";
-import type { AgentInfoDTO } from "@seo-master/contracts";
+import { categoryOfMime, type AgentInfoDTO } from "@seo-master/contracts";
 import {
   executionPlans,
   files,
@@ -30,6 +30,7 @@ import {
   projectActivity,
   projectContexts,
   projectDeliveries,
+  projectFiles,
   projectTasks,
   projects,
   sigmaMessages,
@@ -89,6 +90,8 @@ export type SigmaDeps = {
   credits: CreditGate;
   /** Avisa ouvintes (ex.: Agent Canvas) que o estado de um projeto mudou. */
   notify?: (projectId: string) => void;
+  /** Mudança de situação do projeto (ex.: notificações de aprovação pendente ou entrega). */
+  onStatus?: (projectId: string, status: string) => void;
   /** Equipes associadas ao projeto (módulo AI Teams): papéis, líder e acordos. */
   teams?: TeamContextPort;
   /** Agent Core compartilhado (execução, custos, saúde dos provedores). */
@@ -162,6 +165,8 @@ export class SigmaCore {
   async setStatus(tx: Tx, projectId: string, status: ProjectRow["status"]) {
     this.touch(projectId);
     await tx.update(projects).set({ status, updatedAt: new Date() }).where(eq(projects.id, projectId));
+    // Depois da gravação: quem escuta lê o estado já confirmado.
+    if (this.deps.onStatus) setTimeout(() => this.deps.onStatus!(projectId, status), 50);
   }
 
   async latestPlan(tx: Tx, projectId: string): Promise<PlanRow | undefined> {
@@ -242,6 +247,12 @@ export class SigmaCore {
       ref: m.ref ?? null,
       createdBy: m.byUser ? actor.userId : null,
     });
+    // Anexos enviados ao Sigma passam a constar nos arquivos do projeto (referência, sem cópia).
+    if (m.byUser && m.attachmentIds?.length) {
+      const rows = await tx.select({ id: files.id, mimeType: files.mimeType }).from(files).where(inArray(files.id, m.attachmentIds));
+      for (const f of rows)
+        await tx.insert(projectFiles).values({ workspaceId: actor.workspaceId, projectId, fileId: f.id, category: categoryOfMime(f.mimeType), source: "sigma", addedBy: actor.userId }).onConflictDoNothing();
+    }
     await tx.update(projects).set({ updatedAt: new Date() }).where(eq(projects.id, projectId));
   }
 
@@ -319,11 +330,13 @@ export class SigmaCore {
     }
   }
 
-  /** Arquivos do projeto (anexos do briefing e da conversa com o Sigma). */
+  /** Arquivos do projeto: anexos do briefing, da conversa com o Sigma e os compartilhados com agentes na área de arquivos. */
   async projectFiles(tx: Tx, projectId: string): Promise<(typeof files.$inferSelect)[]> {
     const handoff = await this.handoff(tx, projectId);
     const msgs = await tx.select({ ids: sigmaMessages.attachmentIds }).from(sigmaMessages).where(eq(sigmaMessages.projectId, projectId));
-    const ids = [...new Set([...(handoff?.attachments.map((a) => a.id) ?? []), ...msgs.flatMap((m) => m.ids)])];
+    const links = await tx.select({ id: projectFiles.fileId, shared: projectFiles.sharedWithAgents }).from(projectFiles).where(eq(projectFiles.projectId, projectId));
+    const hidden = new Set(links.filter((l) => !l.shared).map((l) => l.id));
+    const ids = [...new Set([...(handoff?.attachments.map((a) => a.id) ?? []), ...msgs.flatMap((m) => m.ids), ...links.filter((l) => l.shared).map((l) => l.id)])].filter((id) => !hidden.has(id));
     if (!ids.length) return [];
     return tx.select().from(files).where(and(inArray(files.id, ids), isNull(files.deletedAt)));
   }

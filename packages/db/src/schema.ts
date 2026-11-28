@@ -82,6 +82,9 @@ export const files = pgTable(
     sha256: text("sha256").notNull(),
     /** Texto extraído (arquivos de texto) para dar contexto à IA. */
     textExcerpt: text("text_excerpt"),
+    /** Versão anterior do mesmo documento (nova versão enviada pelo usuário). */
+    previousVersionId: uuid("previous_version_id"),
+    version: integer("version").notNull().default(1),
     createdAt: createdAt(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
@@ -171,6 +174,17 @@ export const projects = pgTable(
     /** Configurações do Sigma (seleção de agentes, autonomia, orçamento) — validadas por ProjectSettings. */
     settings: jsonb("settings"),
     sourceIdeaId: uuid("source_idea_id").references(() => ideas.id, { onDelete: "set null" }),
+    /* Projects & AI Workspace (Bloco 20): dados do espaço do projeto. */
+    description: text("description").notNull().default(""),
+    objectives: text("objectives").array().notNull().default(sql`'{}'::text[]`),
+    category: text("category"),
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    /** Prazo final do projeto (AAAA-MM-DD). */
+    dueDate: text("due_date"),
+    /** Preferências do espaço (acesso da IA ao contexto, modelo padrão) — validadas por ProjectPreferences. */
+    preferences: jsonb("preferences").notNull().default(sql`'{}'::jsonb`),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    lastOpenedAt: timestamp("last_opened_at", { withTimezone: true }),
     createdBy: uuid("created_by").notNull().references(() => users.id),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -492,19 +506,37 @@ export const projectAgents = pgTable(
   (t) => [uniqueIndex("project_agents_project_hire_uq").on(t.projectId, t.hireId)],
 );
 
-/** Conversas individuais com um agente contratado. */
+/**
+ * Conversas com IA (armazenamento único): conversas individuais com um agente
+ * contratado (Marketplace) e conversas do AI Workspace (modelo, agente, Sigma,
+ * colaboradores), independentes ou dentro de um projeto.
+ */
 export const agentConversations = pgTable(
   "agent_conversations",
   {
     id: id(),
     workspaceId: wsRef(),
-    hireId: uuid("hire_id").notNull().references(() => agentHires.id, { onDelete: "cascade" }),
+    /** Agente contratado responsável (nulo = Assistente do SEO Master ou Sigma). */
+    hireId: uuid("hire_id").references(() => agentHires.id, { onDelete: "set null" }),
     title: text("title").notNull(),
+    origin: text("origin", { enum: ["marketplace", "workspace"] }).notNull().default("marketplace"),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    /** Agente responsável: slug do agente contratado, "sigma" ou "assistant". */
+    agentSlug: text("agent_slug"),
+    /** Modelo escolhido na conversa (nulo = padrão do agente/plataforma). */
+    model: text("model"),
+    /** Agentes colaboradores adicionados à conversa: [{ slug }]. */
+    participants: jsonb("participants").notNull().default(sql`'[]'::jsonb`),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdBy: uuid("created_by").notNull().references(() => users.id),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("agent_conversations_hire_idx").on(t.hireId, t.updatedAt)],
+  (t) => [
+    index("agent_conversations_hire_idx").on(t.hireId, t.updatedAt),
+    index("agent_conversations_ws_updated_idx").on(t.workspaceId, t.updatedAt),
+    index("agent_conversations_project_idx").on(t.projectId),
+  ],
 );
 
 export const agentMessages = pgTable(
@@ -514,11 +546,19 @@ export const agentMessages = pgTable(
     seq: bigserial("seq", { mode: "number" }).notNull(),
     workspaceId: wsRef(),
     conversationId: uuid("conversation_id").notNull().references(() => agentConversations.id, { onDelete: "cascade" }),
-    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    role: text("role", { enum: ["user", "assistant", "system"] }).notNull(),
+    /** chat = mensagem; event = registro (ex.: vinculada a projeto); continue = pedido para continuar a resposta. */
+    kind: text("kind", { enum: ["chat", "event", "continue"] }).notNull().default("chat"),
     content: text("content").notNull(),
     attachmentIds: uuid("attachment_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    /** Autor da resposta (agente contratado, "sigma" ou "assistant"). */
+    agentSlug: text("agent_slug"),
+    /** Geração assíncrona: generating → complete | error | stopped. */
+    status: text("status", { enum: ["complete", "generating", "error", "stopped"] }).notNull().default("complete"),
+    error: text("error"),
     metadata: jsonb("metadata").notNull().default(sql`'{}'::jsonb`),
     createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }),
   },
   (t) => [index("agent_messages_conv_seq_idx").on(t.conversationId, t.seq)],
 );
@@ -974,4 +1014,78 @@ export const agentTasks = pgTable(
     finishedAt: timestamp("finished_at", { withTimezone: true }),
   },
   (t) => [index("agent_tasks_ws_idx").on(t.workspaceId, t.updatedAt), index("agent_tasks_status_idx").on(t.status)],
+);
+
+/* ---------------- Projects & AI Workspace (Bloco 20) ---------------- */
+
+/** Arquivos de um projeto (referência ao arquivo do workspace; o conteúdo fica no armazenamento). */
+export const projectFiles = pgTable(
+  "project_files",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    projectId: projectRef(),
+    fileId: uuid("file_id").notNull().references(() => files.id, { onDelete: "cascade" }),
+    category: text("category").notNull(),
+    /** Disponível no contexto dos agentes autorizados no projeto. */
+    sharedWithAgents: boolean("shared_with_agents").notNull().default(true),
+    /** Origem do vínculo: envio direto, conversa, chat do Sigma, tarefa. */
+    source: text("source", { enum: ["upload", "conversation", "sigma", "task"] }).notNull().default("upload"),
+    conversationId: uuid("conversation_id").references(() => agentConversations.id, { onDelete: "set null" }),
+    addedBy: uuid("added_by").notNull().references(() => users.id),
+    addedAt: createdAt(),
+  },
+  (t) => [uniqueIndex("project_files_project_file_uq").on(t.projectId, t.fileId), index("project_files_ws_idx").on(t.workspaceId)],
+);
+
+/**
+ * Tarefas do SEO Master Workspace: registro único de tarefas e prazos do
+ * usuário. Ao delegar a um agente, a execução é a tarefa do Agent Core
+ * vinculada (`coreTaskId`) — sem duplicar o registro.
+ */
+export const workTasks = pgTable(
+  "work_tasks",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    status: text("status", { enum: ["todo", "in_progress", "done", "cancelled"] }).notNull().default("todo"),
+    priority: text("priority", { enum: ["high", "medium", "low"] }).notNull().default("medium"),
+    /** Prazo (AAAA-MM-DD) e horário opcional (HH:MM) — compromissos da agenda. */
+    dueDate: text("due_date"),
+    dueTime: text("due_time"),
+    /** Progresso informado pelo usuário (0–100); com agente, vem da tarefa do Core. */
+    progress: integer("progress").notNull().default(0),
+    agentSlug: text("agent_slug"),
+    coreTaskId: uuid("core_task_id").references(() => agentTasks.id, { onDelete: "set null" }),
+    conversationId: uuid("conversation_id").references(() => agentConversations.id, { onDelete: "set null" }),
+    fileIds: uuid("file_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("work_tasks_ws_due_idx").on(t.workspaceId, t.dueDate), index("work_tasks_project_idx").on(t.projectId)],
+);
+
+/** Notificações por usuário (atualizações importantes de projetos, tarefas e agentes). */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    href: text("href"),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
+    /** Evita notificar duas vezes o mesmo acontecimento. */
+    dedupeKey: text("dedupe_key"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("notifications_user_idx").on(t.userId, t.createdAt), uniqueIndex("notifications_dedupe_uq").on(t.userId, t.dedupeKey)],
 );

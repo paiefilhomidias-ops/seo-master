@@ -11,7 +11,7 @@ export type CoreActor = { userId: string; workspaceId: string };
 export type AgentRef =
   | { kind: "hired"; def: AgentDefinition; hireId: string; settings?: HireSettings }
   | { kind: "sandbox"; def: AgentDefinition }
-  | { kind: "system"; slug: "sigma" | "idea-studio" | "studio-assistant" };
+  | { kind: "system"; slug: "sigma" | "idea-studio" | "studio-assistant" | "assistant" };
 
 export type CoreTool = "web_research" | "vision" | "file_reading";
 
@@ -34,6 +34,8 @@ export type ExecuteRequest<T> = {
   maxTokens?: number;
   /** Modelo explícito (agentes de sistema; ex.: Haiku para avaliações simples). */
   model?: string;
+  /** Modelo escolhido pelo usuário na conversa (AI Workspace): tem prioridade quando disponível. */
+  userModel?: string | null;
   webResearch?: { maxSearches: number } | false;
   /** Ferramentas usadas nesta execução — verificadas contra as permissões do agente. */
   tools?: CoreTool[];
@@ -72,9 +74,14 @@ export function hasTool(def: AgentDefinition, tool: CoreTool) {
 }
 
 /** Escolha de modelo: configuração do contratante > do agente > padrão da plataforma. */
-export function pickModels(ref: AgentRef, explicit?: string) {
-  if (ref.kind === "system") return { primary: explicit ?? DEFAULT_MODEL, fallback: null as string | null, source: "platform" as const };
+export type ModelChoice = { primary: string; fallback: string | null; source: "user" | "hire" | "agent" | "platform" };
+export function pickModels(ref: AgentRef, explicit?: string, userModel?: string | null): ModelChoice {
   const ok = (m: string | null | undefined) => (m && modelSpec(m)?.implemented ? m : null);
+  if (ok(userModel)) {
+    const base = pickModels(ref, explicit);
+    return { primary: userModel!, fallback: base.primary !== userModel ? base.primary : base.fallback, source: "user" as const };
+  }
+  if (ref.kind === "system") return { primary: explicit ?? DEFAULT_MODEL, fallback: null as string | null, source: "platform" as const };
   const hire = ref.kind === "hired" ? ref.settings?.model : undefined;
   if (ok(hire?.primary)) return { primary: hire!.primary!, fallback: ok(hire?.fallback) ?? ok(ref.def.model?.fallback), source: "hire" as const };
   if (ok(ref.def.model?.primary)) return { primary: ref.def.model!.primary, fallback: ok(ref.def.model?.fallback), source: "agent" as const };
@@ -139,7 +146,7 @@ export class AgentCore {
     });
 
     // 4. Modelo, saúde do provedor e alternativo.
-    const models = pickModels(req.agent, req.model);
+    const models = pickModels(req.agent, req.model, req.userModel);
     const providerId = (m: string) => providerOfModel(m)?.id ?? this.deps.ai.id;
     let model = models.primary;
     let fallbackUsed = false;

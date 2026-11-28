@@ -9,6 +9,8 @@ import type { AgentResolverPort, ResolvedAgent } from "./identity";
 import type { MemoryService } from "./memory";
 
 type Row = typeof agentTasks.$inferSelect;
+/** Acontecimentos que merecem aviso ao usuário (notificações). */
+export type CoreTaskEvent = { taskId: string; workspaceId: string; userId: string; projectId: string | null; title: string; agentSlug: string; status: "awaiting_approval" | "done" | "failed"; stage: "start" | "result" | null; detail: string };
 type Logger = { error: (obj: unknown, msg?: string) => void };
 const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
 const MAX_ATTEMPTS = 3;
@@ -43,13 +45,21 @@ export class CoreTaskService {
   private readonly comms: CommsBus;
 
   constructor(
-    private readonly deps: { db: Database; core: AgentCore; resolver: AgentResolverPort; memory: MemoryService; names: (slug: string) => string; log?: Logger; concurrency?: number; onChange?: () => void },
+    private readonly deps: { db: Database; core: AgentCore; resolver: AgentResolverPort; memory: MemoryService; names: (slug: string) => string; log?: Logger; concurrency?: number; onChange?: () => void; onEvent?: (e: CoreTaskEvent) => void },
   ) {
     this.comms = new CommsBus(deps.names);
   }
 
   private tx<T>(actor: CoreActor, fn: (tx: Tx) => Promise<T>) {
     return withUser(this.deps.db, actor.userId, fn);
+  }
+
+  private emit(t: Row, status: CoreTaskEvent["status"], stage: CoreTaskEvent["stage"], detail: string) {
+    try {
+      this.deps.onEvent?.({ taskId: t.id, workspaceId: t.workspaceId, userId: t.createdBy, projectId: t.projectId, title: t.title, agentSlug: t.agentSlug, status, stage, detail });
+    } catch (e) {
+      this.deps.log?.error({ err: e }, "falha ao notificar evento de tarefa");
+    }
   }
 
   private hist(row: Row, event: string, detail: string) {
@@ -122,6 +132,7 @@ export class CoreTaskService {
         }
         if (autonomy === "assisted") {
           await tx.update(agentTasks).set({ status: "awaiting_approval", approvalStage: "start", updatedAt: new Date(), history: this.hist(t, "aguardando aprovação", "Autonomia manual: autorize para iniciar.") }).where(eq(agentTasks.id, t.id));
+          this.emit(t, "awaiting_approval", "start", "Autorize para o agente começar.");
         } else {
           await tx.update(agentTasks).set({ status: "queued", updatedAt: new Date(), history: this.hist(t, "na fila", "Dependências concluídas.") }).where(eq(agentTasks.id, t.id));
           out.push(t.id);
@@ -232,8 +243,10 @@ export class CoreTaskService {
         if (autonomy === "autonomous") {
           await tx.update(agentTasks).set({ status: "done", result, lastError: null, finishedAt: new Date(), updatedAt: new Date(), history: this.hist(cur, "concluída", `${res.data.summary}${res.reused ? " (resultado reaproveitado da execução já concluída)" : ""}`) }).where(eq(agentTasks.id, id));
           await this.comms.send(tx, actor, { projectId: claimed.projectId, coreTaskId: id, fromKind: "agent", fromSlug: agent.def.slug, toSlug: null, type: "share_result", subject: `Resultado: ${claimed.title}`, body: res.data.summary });
+          this.emit(cur, "done", null, res.data.summary);
         } else {
           await tx.update(agentTasks).set({ status: "awaiting_approval", approvalStage: "result", result, lastError: null, updatedAt: new Date(), history: this.hist(cur, "resultado entregue", `${res.data.summary} — aguardando sua aprovação.`) }).where(eq(agentTasks.id, id));
+          this.emit(cur, "awaiting_approval", "result", res.data.summary);
         }
       });
     } catch (e) {
@@ -270,6 +283,7 @@ export class CoreTaskService {
         }
       }
       await tx.update(agentTasks).set({ status: "failed", lastError: err.message, updatedAt: new Date(), finishedAt: new Date(), history: this.hist(t, "falhou", err.message) }).where(eq(agentTasks.id, id));
+      this.emit(t, "failed", null, err.message);
       await this.comms.send(tx, actor, { projectId: t.projectId, coreTaskId: id, fromKind: "system", toSlug: null, type: "report_problem", subject: `Falha: ${t.title}`, body: err.message });
     });
     if (requeue) this.enqueue(id);

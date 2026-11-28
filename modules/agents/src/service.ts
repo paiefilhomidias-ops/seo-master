@@ -359,8 +359,11 @@ export class MarketplaceService {
 
   private async conversationDTO(tx: Tx, conversationId: string): Promise<AgentConversationDTO> {
     const [c] = await tx.select().from(agentConversations).where(eq(agentConversations.id, conversationId));
-    if (!c) throw new MarketplaceError("not_found", "Conversa não encontrada.");
-    const msgs = await tx.select().from(agentMessages).where(eq(agentMessages.conversationId, conversationId)).orderBy(asc(agentMessages.seq));
+    if (!c || !c.hireId) throw new MarketplaceError("not_found", "Conversa não encontrada.");
+    // Visão do Marketplace: só a troca de mensagens concluídas (o AI Workspace mostra também eventos e gerações).
+    const msgs = (await tx.select().from(agentMessages).where(eq(agentMessages.conversationId, conversationId)).orderBy(asc(agentMessages.seq))).filter(
+      (m): m is typeof m & { role: "user" | "assistant" } => m.role !== "system" && m.kind !== "event" && m.status === "complete",
+    );
     const ids = [...new Set(msgs.flatMap((m) => m.attachmentIds))];
     const fileRows = ids.length ? await tx.select().from(files).where(inArray(files.id, ids)) : [];
     return {
@@ -404,7 +407,7 @@ export class MarketplaceService {
         if (!c) throw new MarketplaceError("not_found", "Conversa não encontrada.");
       } else {
         const title = input.text.trim().replace(/\s+/g, " ").slice(0, 60) || "Nova conversa";
-        const [c] = await tx.insert(agentConversations).values({ workspaceId: actor.workspaceId, hireId, title, createdBy: actor.userId }).returning();
+        const [c] = await tx.insert(agentConversations).values({ workspaceId: actor.workspaceId, hireId, agentSlug: resolved.def.slug, title, createdBy: actor.userId }).returning();
         id = c!.id;
       }
       await tx.insert(agentMessages).values({ workspaceId: actor.workspaceId, conversationId: id, role: "user", content: input.text.trim(), attachmentIds: input.attachmentIds });
@@ -465,7 +468,7 @@ export class MarketplaceService {
     const reply = resolved.def.webResearch ? withSources({ deliverable: res.data.reply }, res.sources ?? []).deliverable : res.data.reply;
 
     return this.tx(actor, async (tx) => {
-      await tx.insert(agentMessages).values({ workspaceId: actor.workspaceId, conversationId, role: "assistant", content: reply, metadata: { model: res.model, runId: res.runId } });
+      await tx.insert(agentMessages).values({ workspaceId: actor.workspaceId, conversationId, role: "assistant", content: reply, agentSlug: resolved.def.slug, metadata: { model: res.model, runId: res.runId, credits: res.credits } });
       await tx.update(agentConversations).set({ updatedAt: new Date() }).where(eq(agentConversations.id, conversationId));
       return this.conversationDTO(tx, conversationId);
     });

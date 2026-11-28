@@ -41,6 +41,17 @@ export const SYSTEM_AGENTS: (AgentDefinition & { icon: string; module: string })
     capabilities: ["Configuração de agentes", "Avaliação de testes", "Avatares vetoriais"],
     instructions: "Você é o assistente do AI Agent Studio do SEO Master.",
   },
+  {
+    ...base,
+    slug: "assistant",
+    name: "Assistente SEO Master",
+    icon: "Sparkles",
+    module: "workspace",
+    role: "Conversa livre com o modelo de IA escolhido, no AI Workspace e nos projetos",
+    description: "Responde, escreve, analisa arquivos e ajuda no planejamento usando o modelo escolhido pelo usuário.",
+    capabilities: ["Conversa livre", "Escrita e revisão", "Análise de arquivos", "Planejamento"],
+    instructions: "Você é o Assistente do SEO Master, uma plataforma para criadores de conteúdo do YouTube.",
+  },
 ];
 
 export const systemAgent = (slug: string) => SYSTEM_AGENTS.find((a) => a.slug === slug);
