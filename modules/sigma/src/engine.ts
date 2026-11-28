@@ -260,8 +260,9 @@ export class SigmaEngine {
           .set({ status: "reviewing", pendingFeedback: null, lastError: null, updatedAt: new Date() })
           .where(and(eq(projectTasks.id, taskId), eq(projectTasks.status, "running")))
           .returning();
+        // O consumo é real mesmo se a tarefa foi cancelada durante a execução.
+        await this.core.recordUsage(tx, actor, res.usage, `agents.task.${task.agentSlug}`, projectId, { slug: task.agentSlug, hireId: agent.hireId }, task.key);
         if (!moved.length) return;
-        await this.core.recordUsage(tx, actor, res.usage, `agents.task.${task.agentSlug}`, projectId, { slug: task.agentSlug, hireId: agent.hireId });
         await this.core.addActivity(tx, actor, projectId, { type: "result_submitted", actor: task.agentSlug, summary: `${def.name} entregou ${task.key}: ${output.summary}`, taskKey: task.key });
       });
     } catch (e) {
@@ -312,7 +313,7 @@ export class SigmaEngine {
           this.core.callAI(actor, { purpose: "sigma.review", system: REVIEW_SYSTEM, messages: [{ role: "user", content: context }], schema: TaskReview, effort: "medium", maxTokens: 6_000 }),
         );
         review = res.data;
-        await this.core.tx(actor, (tx) => this.core.recordUsage(tx, actor, res.usage, "sigma.review", projectId));
+        await this.core.tx(actor, (tx) => this.core.recordUsage(tx, actor, res.usage, "sigma.review", projectId, null, task.key));
       } catch (e) {
         await this.handleFailure(actor, projectId, task, e, "revisão");
         return;
@@ -527,7 +528,7 @@ export class SigmaEngine {
         model: "claude-haiku-5-5",
       });
       decision = res.data;
-      await this.core.tx(actor, (tx) => this.core.recordUsage(tx, actor, res.usage, "sigma.condition", projectId));
+      await this.core.tx(actor, (tx) => this.core.recordUsage(tx, actor, res.usage, "sigma.condition", projectId, null, input.task.key));
     } catch (e) {
       await this.handleFailure(actor, projectId, input.task, e, "avaliação da condição");
       return;

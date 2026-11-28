@@ -9,7 +9,8 @@ import { SigmaService, registerSigmaRoutes, registerSigmaSubscribers } from "@se
 import { CreditService } from "@seo-master/billing";
 import { AgentDirectory, MarketplaceService, StudioService, WorkflowService, registerMarketplaceRoutes, registerStudioRoutes } from "@seo-master/module-agents";
 import { modelsInfo } from "@seo-master/ai";
-import { OutboxDispatcher } from "@seo-master/events";
+import { ChangeHub, OutboxDispatcher } from "@seo-master/events";
+import { CanvasService, registerCanvasRoutes } from "@seo-master/module-canvas";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
 import type { Config } from "./config";
@@ -62,7 +63,10 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const marketplace = new MarketplaceService({ db: handle.db, ai, credits, directory });
   const studio = new StudioService({ db: handle.db, ai, credits, directory, storage, anthropicConfigured: ai.available });
   const workflowService = new WorkflowService({ db: handle.db, ai, credits, directory });
-  const sigma = new SigmaService({ db: handle.db, ai, directory: marketplace.directory, credits }, app.log);
+  // Sinal de mudança por projeto: alimenta as atualizações em tempo real do Agent Canvas.
+  const changes = new ChangeHub();
+  const sigma = new SigmaService({ db: handle.db, ai, directory: marketplace.directory, credits, notify: changes.publish }, app.log);
+  const canvas = new CanvasService({ db: handle.db, sigma });
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
   app.decorate("sigma", sigma);
@@ -108,6 +112,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerMarketplaceRoutes(api, { service: marketplace, getActor: getSession });
       registerStudioRoutes(api, { studio, workflows: workflowService, getActor: getSession });
       registerSigmaRoutes(api, { service: sigma, getActor: getSession });
+      registerCanvasRoutes(api, { service: canvas, hub: changes, getActor: getSession });
     },
     { prefix: "/api" },
   );

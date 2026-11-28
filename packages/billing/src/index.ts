@@ -44,6 +44,8 @@ export type ChargeMeta = {
   refId?: string;
   agentSlug?: string | null;
   hireId?: string | null;
+  /** Tarefa do Sigma associada ao consumo. */
+  taskKey?: string | null;
 };
 
 /** Interface usada pelos módulos (Idea Studio, Sigma, agentes) para medir e cobrar o uso de IA. */
@@ -105,6 +107,7 @@ export class CreditService implements CreditGate {
         refId: meta.refId ?? null,
         agentSlug: meta.agentSlug ?? null,
         hireId: meta.hireId ?? null,
+        taskKey: meta.taskKey ?? null,
         credits,
       })
       .returning({ id: usageEvents.id });

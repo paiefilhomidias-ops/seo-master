@@ -69,3 +69,36 @@ export class OutboxDispatcher {
     }
   }
 }
+
+/**
+ * Sinal de mudança por chave (ex.: id do projeto) para atualizações em tempo
+ * real (SSE do Agent Canvas). Em processo; com várias instâncias, trocar por
+ * Supabase Realtime/Redis pub-sub mantendo `publish`/`subscribe`.
+ */
+export class ChangeHub {
+  private readonly subs = new Map<string, Set<(key: string) => void>>();
+
+  publish = (key: string) => {
+    for (const fn of this.subs.get(key) ?? []) {
+      try {
+        fn(key);
+      } catch {
+        /* ouvinte com falha não afeta os demais */
+      }
+    }
+  };
+
+  subscribe(key: string, fn: (key: string) => void) {
+    let set = this.subs.get(key);
+    if (!set) this.subs.set(key, (set = new Set()));
+    set.add(fn);
+    return () => {
+      set!.delete(fn);
+      if (!set!.size) this.subs.delete(key);
+    };
+  }
+
+  listeners(key?: string) {
+    return key ? (this.subs.get(key)?.size ?? 0) : [...this.subs.values()].reduce((n, s) => n + s.size, 0);
+  }
+}

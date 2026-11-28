@@ -228,6 +228,8 @@ export const usageEvents = pgTable(
     /** Agente que gerou o consumo (quando aplicável). */
     agentSlug: text("agent_slug"),
     hireId: uuid("hire_id"),
+    /** Tarefa do Sigma que gerou o consumo (Agent Canvas: consumo por tarefa). */
+    taskKey: text("task_key"),
     credits: integer("credits").notNull().default(0),
     createdAt: createdAt(),
   },
@@ -595,4 +597,43 @@ export const workflowRuns = pgTable(
     finishedAt: timestamp("finished_at", { withTimezone: true }),
   },
   (t) => [index("workflow_runs_wf_idx").on(t.workflowId, t.createdAt)],
+);
+
+/* ---------------- Agent Canvas ---------------- */
+
+/**
+ * Layout visual do Canvas por projeto: posições e grupos. Só organização —
+ * nunca altera a execução. `version` evita sobrescrever edições concorrentes.
+ */
+export const canvasLayouts = pgTable(
+  "canvas_layouts",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    projectId: projectRef(),
+    data: jsonb("data").notNull(),
+    version: integer("version").notNull().default(1),
+    updatedBy: uuid("updated_by").references(() => users.id),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("canvas_layouts_project_uq").on(t.projectId)],
+);
+
+/** Modelos de fluxo reutilizáveis (etapas, tarefas, dependências, condições e equipe). */
+export const flowTemplates = pgTable(
+  "flow_templates",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    data: jsonb("data").notNull(),
+    sourceProjectId: uuid("source_project_id").references(() => projects.id, { onDelete: "set null" }),
+    version: integer("version").notNull().default(1),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("flow_templates_ws_idx").on(t.workspaceId)],
 );

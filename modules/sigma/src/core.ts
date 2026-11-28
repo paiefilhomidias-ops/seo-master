@@ -244,8 +244,8 @@ export class SigmaCore {
   }
 
   /** Registra o consumo e debita créditos (atribuídos ao agente, quando houver). */
-  async recordUsage(tx: Tx, actor: Actor, usage: AIUsage, purpose: string, projectId: string, agent?: { slug: string; hireId: string }) {
-    await this.deps.credits.charge(tx, actor, usage, { purpose, refType: "project", refId: projectId, agentSlug: agent?.slug ?? null, hireId: agent?.hireId ?? null });
+  async recordUsage(tx: Tx, actor: Actor, usage: AIUsage, purpose: string, projectId: string, agent?: { slug: string; hireId: string } | null, taskKey?: string) {
+    await this.deps.credits.charge(tx, actor, usage, { purpose, refType: "project", refId: projectId, agentSlug: agent?.slug ?? null, hireId: agent?.hireId ?? null, taskKey: taskKey ?? null });
   }
 
   async assertCredits(actor: Actor) {

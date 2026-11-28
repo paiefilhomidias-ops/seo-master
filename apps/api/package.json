@@ -19,6 +19,7 @@
     "@seo-master/db": "workspace:*",
     "@seo-master/events": "workspace:*",
     "@seo-master/module-agents": "workspace:*",
+    "@seo-master/module-canvas": "workspace:*",
     "@seo-master/module-ideas": "workspace:*",
     "@seo-master/module-sigma": "workspace:*",
     "drizzle-orm": "0.45.4",

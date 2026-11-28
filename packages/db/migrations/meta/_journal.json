@@ -71,6 +71,20 @@
       "when": 1795875872870,
       "tag": "0009_task_conditions",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795878749391,
+      "tag": "0010_canvas",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795878762175,
+      "tag": "0011_canvas_rls",
+      "breakpoints": true
     }
   ]
 }
