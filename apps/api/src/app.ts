@@ -3,10 +3,11 @@ import cookie from "@fastify/cookie";
 import multipart from "@fastify/multipart";
 import { join } from "node:path";
 import { AnthropicProvider, type AIProvider } from "@seo-master/ai";
-import { createDb, type DbConfig, type DbHandle } from "@seo-master/db";
+import { createDb, withUser, type DbConfig, type DbHandle } from "@seo-master/db";
 import { IdeaService, registerIdeaRoutes } from "@seo-master/module-ideas";
 import { SigmaService, registerSigmaRoutes, registerSigmaSubscribers } from "@seo-master/module-sigma";
-import { AgentRegistry, BUILTIN_AGENTS } from "@seo-master/agents";
+import { CreditService } from "@seo-master/billing";
+import { MarketplaceService, registerMarketplaceRoutes } from "@seo-master/module-agents";
 import { OutboxDispatcher } from "@seo-master/events";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
@@ -42,10 +43,20 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   if (config.AUTH_MODE !== "dev") throw new Error("AUTH_MODE=supabase será implementado no bloco de autenticação.");
   await seedDevUsers(handle.db);
   const resolveSession = createDevAuth(handle.db);
+  // Concessão mensal de créditos do plano (idempotente; verificada no máximo uma vez por hora por workspace).
+  const granted = new Map<string, number>();
+  const ensureGrant = async (workspaceId: string) => {
+    const last = granted.get(workspaceId) ?? 0;
+    if (Date.now() - last < 3_600_000) return;
+    await credits.ensureMonthlyGrant(workspaceId);
+    granted.set(workspaceId, Date.now());
+  };
 
-  // Agentes registrados na plataforma. Novos módulos acrescentam os seus aqui.
-  const registry = new AgentRegistry(BUILTIN_AGENTS);
-  const sigma = new SigmaService({ db: handle.db, ai, registry }, app.log);
+  // Créditos (plano + consumo de IA) e Marketplace: o diretório de agentes é a
+  // única fonte de agentes para o Sigma (contratados, ativos e autorizados por projeto).
+  const credits = new CreditService(handle.db);
+  const marketplace = new MarketplaceService({ db: handle.db, ai, credits });
+  const sigma = new SigmaService({ db: handle.db, ai, directory: marketplace.directory, credits }, app.log);
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
   app.decorate("sigma", sigma);
@@ -72,6 +83,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       api.addHook("preHandler", async (req, reply) => {
         try {
           req.session = await resolveSession(req);
+          await ensureGrant(req.session.workspaceId);
         } catch (e) {
           if (e instanceof UnauthorizedError) return reply.code(401).send({ error: { code: "unauthorized", message: "Faça login." } });
           throw e;
@@ -81,10 +93,12 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
 
       api.get("/session", async (req): Promise<SessionDTO> => {
         const s = getSession(req);
-        return { user: { id: s.userId, name: s.name, email: s.email }, workspace: { id: s.workspaceId, name: s.workspaceName }, aiConfigured: ai.available };
+        const c = await withUser(handle.db, s.userId, (tx) => marketplace.credits(tx, s));
+        return { user: { id: s.userId, name: s.name, email: s.email }, workspace: { id: s.workspaceId, name: s.workspaceName }, aiConfigured: ai.available, credits: { balance: c.balance, plan: c.plan.name } };
       });
       registerFileRoutes(api, { db: handle.db, storage, getSession });
-      registerIdeaRoutes(api, { service: new IdeaService({ db: handle.db, ai, files: storage }), getActor: getSession });
+      registerIdeaRoutes(api, { service: new IdeaService({ db: handle.db, ai, files: storage, credits }), getActor: getSession });
+      registerMarketplaceRoutes(api, { service: marketplace, getActor: getSession });
       registerSigmaRoutes(api, { service: sigma, getActor: getSession });
     },
     { prefix: "/api" },

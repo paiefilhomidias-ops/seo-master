@@ -19,7 +19,9 @@ import {
   type TaskDTO,
 } from "@seo-master/contracts";
 import { AIError, type AIProvider, type AIUsage, type StructuredRequest } from "@seo-master/ai";
-import type { AgentRegistry } from "@seo-master/agents";
+import { AgentRegistry, type AgentDefinition, type HireSettings } from "@seo-master/agents";
+import { InsufficientCreditsError, type CreditGate } from "@seo-master/billing";
+import type { AgentInfoDTO } from "@seo-master/contracts";
 import {
   executionPlans,
   files,
@@ -42,7 +44,7 @@ export type Actor = { userId: string; workspaceId: string };
 
 export class SigmaError extends Error {
   constructor(
-    readonly code: "not_found" | "conflict" | "validation_error" | "ai_unavailable" | "ai_refused",
+    readonly code: "not_found" | "conflict" | "validation_error" | "ai_unavailable" | "ai_refused" | "insufficient_credits",
     message: string,
     readonly details?: unknown,
   ) {
@@ -55,14 +57,42 @@ export type TaskRow = typeof projectTasks.$inferSelect;
 export type ResultRow = typeof taskResults.$inferSelect;
 export type PlanRow = typeof executionPlans.$inferSelect;
 
-export type SigmaDeps = { db: Database; ai: AIProvider; registry: AgentRegistry };
+/** Agente autorizado e pronto para uso (contratação + configurações). */
+export type ResolvedAgent = { def: AgentDefinition; hireId: string; settings: HireSettings };
+
+/**
+ * Porta para o diretório de agentes (implementada pelo módulo Marketplace).
+ * O Sigma só usa agentes que o workspace contratou, mantém ativos e autorizou no projeto.
+ */
+export interface AgentDirectoryPort {
+  catalog(): AgentDefinition[];
+  forProject(tx: Tx, workspaceId: string, projectId: string): Promise<ResolvedAgent[]>;
+  authorizeDefaults(tx: Tx, actor: Actor, projectId: string): Promise<number>;
+  infoForWorkspace(tx: Tx, workspaceId: string): Promise<AgentInfoDTO[]>;
+}
+
+export type SigmaDeps = { db: Database; ai: AIProvider; directory: AgentDirectoryPort; credits: CreditGate };
 
 const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : null);
 const isoNN = (d: Date | string) => new Date(d).toISOString();
 
 /** Acesso a dados e utilidades compartilhadas por serviço e motor de execução. */
 export class SigmaCore {
-  constructor(readonly deps: SigmaDeps) {}
+  private readonly catalogNames: Map<string, string>;
+  constructor(readonly deps: SigmaDeps) {
+    this.catalogNames = new Map(deps.directory.catalog().map((a) => [a.slug, a.name]));
+  }
+
+  /** Nome de exibição de um agente (catálogo ou personalizado). */
+  agentName(slug: string, resolved?: Map<string, ResolvedAgent>) {
+    return resolved?.get(slug)?.def.name ?? this.catalogNames.get(slug) ?? slug;
+  }
+
+  /** Agentes autorizados no projeto, como registro (para planejamento, validação e execução). */
+  async agentsFor(tx: Tx, actor: Actor, projectId: string) {
+    const resolved = await this.deps.directory.forProject(tx, actor.workspaceId, projectId);
+    return { registry: new AgentRegistry(resolved.map((r) => r.def)), resolved: new Map(resolved.map((r) => [r.def.slug, r])) };
+  }
 
   tx<T>(actor: Actor, fn: (tx: Tx) => Promise<T>) {
     return withUser(this.deps.db, actor.userId, fn);
@@ -187,18 +217,18 @@ export class SigmaCore {
       .orderBy(asc(memoryEntries.createdAt));
   }
 
-  async recordUsage(tx: Tx, actor: Actor, usage: AIUsage, purpose: string, projectId: string) {
-    await tx.insert(usageEvents).values({
-      workspaceId: actor.workspaceId,
-      userId: actor.userId,
-      provider: usage.provider,
-      model: usage.model,
-      purpose,
-      inputTokens: usage.inputTokens,
-      outputTokens: usage.outputTokens,
-      refType: "project",
-      refId: projectId,
-    });
+  /** Registra o consumo e debita créditos (atribuídos ao agente, quando houver). */
+  async recordUsage(tx: Tx, actor: Actor, usage: AIUsage, purpose: string, projectId: string, agent?: { slug: string; hireId: string }) {
+    await this.deps.credits.charge(tx, actor, usage, { purpose, refType: "project", refId: projectId, agentSlug: agent?.slug ?? null, hireId: agent?.hireId ?? null });
+  }
+
+  async assertCredits(actor: Actor) {
+    try {
+      await this.tx(actor, (tx) => this.deps.credits.assertCanSpend(tx, actor.workspaceId));
+    } catch (e) {
+      if (e instanceof InsufficientCreditsError) throw new SigmaError("insufficient_credits", e.message);
+      throw e;
+    }
   }
 
   async costOf(tx: Tx, projectId: string, budget: number) {
@@ -207,17 +237,19 @@ export class SigmaCore {
         input: sql<number>`coalesce(sum(${usageEvents.inputTokens}), 0)::int`,
         output: sql<number>`coalesce(sum(${usageEvents.outputTokens}), 0)::int`,
         calls: sql<number>`count(*)::int`,
+        credits: sql<number>`coalesce(sum(${usageEvents.credits}), 0)::int`,
       })
       .from(usageEvents)
       .where(and(eq(usageEvents.refType, "project"), eq(usageEvents.refId, projectId)));
     const input = row?.input ?? 0;
     const output = row?.output ?? 0;
-    return { inputTokens: input, outputTokens: output, estimatedUsd: costUsd(input, output), budgetTokens: budget, aiCalls: row?.calls ?? 0 };
+    return { inputTokens: input, outputTokens: output, estimatedUsd: costUsd(input, output), budgetTokens: budget, aiCalls: row?.calls ?? 0, credits: row?.credits ?? 0 };
   }
 
   /** Chamada à IA com erros traduzidos para o domínio. */
-  async callAI<T>(req: StructuredRequest<T>) {
+  async callAI<T>(actor: Actor, req: StructuredRequest<T>) {
     if (!this.deps.ai.available) throw new SigmaError("ai_unavailable", "A IA ainda não está configurada neste ambiente (chave da API ausente).");
+    await this.assertCredits(actor);
     try {
       return await this.deps.ai.generateStructured(req);
     } catch (e) {
@@ -298,6 +330,7 @@ export class SigmaCore {
     const activity = await tx.select().from(projectActivity).where(eq(projectActivity.projectId, projectId)).orderBy(desc(projectActivity.seq)).limit(200);
     const handoff = await this.handoff(tx, projectId);
     const cost = await this.costOf(tx, projectId, settings.tokenBudget);
+    const authorized = await this.deps.directory.forProject(tx, actor.workspaceId, projectId);
 
     const pending: SigmaProjectDetailDTO["pending"] = [];
     if (plan?.status === "draft" && p.status === "awaiting_plan_approval") pending.push({ type: "plan", label: `Aprovar o plano v${plan.version}`, taskKey: null });
@@ -350,6 +383,7 @@ export class SigmaCore {
         (a): ActivityDTO => ({ id: a.id, type: a.type, actor: a.actor, summary: a.summary, taskKey: a.taskKey, createdAt: isoNN(a.createdAt) }),
       ),
       cost,
+      authorizedAgents: authorized.map((a) => ({ slug: a.def.slug, hireId: a.hireId, name: a.def.name })),
       pending,
     };
   }

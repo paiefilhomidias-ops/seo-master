@@ -1,9 +1,11 @@
 "use client";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, InlineAlert, Input, Markdown, SegmentedControl, Textarea, cn, errorMessage } from "@seo-master/ui";
 import { Check, Plus } from "@seo-master/ui/icons";
 import type { AgentInfoDTO, ProjectSettings, SigmaProjectDetailDTO } from "@seo-master/contracts";
 import { fmtTokens } from "./labels";
+import { sigmaApi, useHires } from "./api";
 
 const Label = ({ children }: { children: React.ReactNode }) => <div className="text-xs font-medium uppercase tracking-wide text-fg-subtle">{children}</div>;
 
@@ -129,8 +131,60 @@ export function MemoryPanel({ project, agents, onAddShared }: { project: SigmaPr
 
 /* ---------------- Ajustes ---------------- */
 
+/** Agentes contratados autorizados neste projeto (Marketplace). */
+function ProjectAgents({ project }: { project: SigmaProjectDetailDTO }) {
+  const qc = useQueryClient();
+  const hires = useHires();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (key: string, fn: () => Promise<unknown>) => {
+    setBusy(key);
+    setError(null);
+    try {
+      await fn();
+      await Promise.all([qc.invalidateQueries({ queryKey: ["sigma"] }), qc.invalidateQueries({ queryKey: ["agents"] })]);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const authorized = new Set(project.authorizedAgents.map((a) => a.hireId));
+  const available = (hires.data ?? []).filter((h) => h.status === "active" && !authorized.has(h.hireId));
+  return (
+    <div className="flex flex-col gap-2">
+      <Label>Agentes neste projeto</Label>
+      {error && <InlineAlert>{error}</InlineAlert>}
+      {project.authorizedAgents.length === 0 ? (
+        <p className="text-sm text-fg-subtle">Nenhum agente autorizado. O Sigma só distribui tarefas para agentes contratados e autorizados aqui.</p>
+      ) : (
+        <ul className="flex flex-col gap-1.5">
+          {project.authorizedAgents.map((a) => (
+            <li key={a.hireId} className="flex items-center justify-between gap-2 rounded-md border border-line bg-ink-850 px-3 py-2 text-sm">
+              <span className="truncate">{a.name}</span>
+              <Button variant="ghost" size="sm" loading={busy === a.hireId} onClick={() => void run(a.hireId, () => sigmaApi.unauthorize(a.hireId, project.id))}>Remover</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {available.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {available.map((h) => (
+            <Button key={h.hireId} variant="secondary" size="sm" leftIcon={<Plus size={14} />} loading={busy === h.hireId} onClick={() => void run(h.hireId, () => sigmaApi.authorize(h.hireId, project.id))}>
+              {h.agent.name}
+            </Button>
+          ))}
+        </div>
+      )}
+      <p className="text-xs text-fg-subtle">Contrate novos especialistas no Marketplace (gratuito). Remover não apaga o histórico do agente.</p>
+    </div>
+  );
+}
+
 export function SettingsPanel({ project, agents, onChange }: { project: SigmaProjectDetailDTO; agents: AgentInfoDTO[]; onChange: (patch: Partial<ProjectSettings>) => Promise<unknown> }) {
   const s = project.settings;
+  const authorizedSlugs = new Set(project.authorizedAgents.map((a) => a.slug));
+  const teamOptions = agents.filter((a) => authorizedSlugs.has(a.slug));
   const [error, setError] = useState<string | null>(null);
   const [budget, setBudget] = useState(String(s.tokenBudget));
   const apply = (patch: Partial<ProjectSettings>) => {
@@ -144,6 +198,7 @@ export function SettingsPanel({ project, agents, onChange }: { project: SigmaPro
     <div className="h-full overflow-y-auto px-5 py-5">
       <div className="flex flex-col gap-6">
         {error && <InlineAlert>{error}</InlineAlert>}
+        <ProjectAgents project={project} />
         <SegmentedControl
           label="Seleção de agentes"
           value={s.selectionMode}
@@ -156,7 +211,8 @@ export function SettingsPanel({ project, agents, onChange }: { project: SigmaPro
         {s.selectionMode === "manual" && (
           <fieldset className="flex flex-col gap-1.5">
             <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-fg-subtle">Equipe</legend>
-            {agents.map((a) => {
+            {teamOptions.length === 0 && <p className="text-sm text-fg-subtle">Autorize agentes neste projeto para montar a equipe.</p>}
+            {teamOptions.map((a) => {
               const on = s.manualAgents.includes(a.slug);
               return (
                 <label key={a.slug} className={cn("flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5", on ? "border-brand-line bg-ink-800" : "border-line bg-ink-850")}>
@@ -212,9 +268,9 @@ export function SettingsPanel({ project, agents, onChange }: { project: SigmaPro
           <Label>Consumo real</Label>
           <div className="grid grid-cols-3 gap-2 text-center">
             {[
-              ["Tokens usados", fmtTokens(used)],
+              ["Créditos usados", project.cost.credits.toLocaleString("pt-BR")],
+              ["Tokens", fmtTokens(used)],
               ["Chamadas de IA", String(project.cost.aiCalls)],
-              ["Custo (estim.)", `US$ ${project.cost.estimatedUsd.toFixed(2)}`],
             ].map(([k, v]) => (
               <div key={k} className="rounded-md border border-line bg-ink-850 px-2 py-2">
                 <div className="text-sm font-medium text-fg">{v}</div>

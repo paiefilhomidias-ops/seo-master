@@ -16,7 +16,7 @@ const none = {
   narrativeStyle: null, newReferences: [], newConstraints: [], newPreferences: [], newNotes: [], skippedTopics: [],
 };
 
-const ai = new FakeProvider()
+const ai = new FakeProvider({ inputTokens: 3_000, outputTokens: 800 }) // ≈ 3 créditos por chamada
   .on("ideas.interview_turn", () => ({
     reply: "[teste] Qual é o objetivo principal: ganhar inscritos, vender um produto ou outro?",
     title: "[teste] Série de finanças",
@@ -55,28 +55,29 @@ const plan = {
   objective: "[teste] Lançar a série Finanças em 60 segundos",
   summary: "[teste] Primeiro a estratégia; depois roteiro e SEO em paralelo.",
   team: [
-    { agentSlug: "content-strategist", justification: "Define episódios e ângulos" },
-    { agentSlug: "scriptwriter", justification: "Escreve o roteiro" },
-    { agentSlug: "youtube-seo", justification: "Cria títulos e tags" },
+    { agentSlug: "research-agent", justification: "Pesquisa dados confiáveis" },
+    { agentSlug: "script-agent", justification: "Escreve o roteiro" },
+    { agentSlug: "seo-agent", justification: "Cria títulos e tags" },
   ],
   stages: [
     { key: "s1", name: "Estratégia", description: "Definir a série" },
     { key: "s2", name: "Produção", description: "Roteiro e metadados" },
   ],
   tasks: [
-    { key: "t1", stageKey: "s1", title: "Estratégia da série", description: "Defina 5 episódios.", agentSlug: "content-strategist", dependsOn: [], priority: "high", expectedOutput: "Lista de episódios", qualityCriteria: ["5 episódios"] },
-    { key: "t2", stageKey: "s2", title: "Roteiro do episódio 1", description: "Roteiro de 30 s.", agentSlug: "scriptwriter", dependsOn: ["t1"], priority: "high", expectedOutput: "Roteiro", qualityCriteria: ["Até 30 s"] },
-    { key: "t3", stageKey: "s2", title: "Títulos e tags", description: "5 títulos e tags.", agentSlug: "youtube-seo", dependsOn: ["t1"], priority: "medium", expectedOutput: "Títulos e tags", qualityCriteria: ["5 títulos"] },
+    { key: "t1", stageKey: "s1", title: "Pesquisa e estratégia", description: "Pesquise e defina 5 episódios.", agentSlug: "research-agent", dependsOn: [], priority: "high", expectedOutput: "Lista de episódios", qualityCriteria: ["5 episódios"] },
+    { key: "t2", stageKey: "s2", title: "Roteiro do episódio 1", description: "Roteiro de 30 s.", agentSlug: "script-agent", dependsOn: ["t1"], priority: "high", expectedOutput: "Roteiro", qualityCriteria: ["Até 30 s"] },
+    { key: "t3", stageKey: "s2", title: "Títulos e tags", description: "5 títulos e tags.", agentSlug: "seo-agent", dependsOn: ["t1"], priority: "medium", expectedOutput: "Títulos e tags", qualityCriteria: ["5 títulos"] },
   ],
   qualityCriteria: ["Didático", "Sem indicar investimentos"],
   risks: ["[teste] Tema sensível: evitar recomendações financeiras"],
+  recommendedAgents: [{ agentSlug: "shorts-architect", reason: "[teste] Recortar o episódio em Shorts" }],
 };
 const out = (summary: string, body: string) => ({ summary, deliverable: `## ${summary}\n\n${body}\n\n- Item um\n- Item dois\n\n**Observação:** conteúdo de teste.`, assumptions: [], openQuestions: [] });
 let seoRound = 0;
 ai.on("sigma.plan", async () => (await wait(400), plan))
-  .on("agents.task.content-strategist", async () => (await wait(1200), out("[teste] 5 episódios definidos", "Episódios: orçamento, reserva, dívidas, metas, hábitos.")))
-  .on("agents.task.scriptwriter", async () => (await wait(1500), out("[teste] Roteiro do episódio 1", "Gancho: você sabe para onde vai seu dinheiro?")))
-  .on("agents.task.youtube-seo", async () => (await wait(900), out(`[teste] Títulos v${++seoRound}`, "1. Orçamento em 60 segundos")))
+  .on("agents.task.research-agent", async () => (await wait(1200), out("[teste] 5 episódios definidos", "Episódios: orçamento, reserva, dívidas, metas, hábitos.")))
+  .on("agents.task.script-agent", async () => (await wait(1500), out("[teste] Roteiro do episódio 1", "Gancho: você sabe para onde vai seu dinheiro?")))
+  .on("agents.task.seo-agent", async () => (await wait(900), out(`[teste] Títulos v${++seoRound}`, "1. Orçamento em 60 segundos")))
   .on("sigma.review", async (req) => {
     await wait(500);
     const first = JSON.stringify(req.messages).includes("Títulos v1");
@@ -96,6 +97,8 @@ ai.on("sigma.plan", async () => (await wait(400), plan))
     resolvedContradictions: [],
     pendingItems: ["Gravar o episódio 1", "Gerar a narração (bloco futuro)"],
   }))
+  .on("agents.chat.script-agent", async () => (await wait(300), { reply: "[teste] **Gancho:** você sabe para onde vai o seu dinheiro?\n\n- Variação 1\n- Variação 2" }))
+  .on("agents.chat.research-agent", async () => (await wait(300), { reply: "[teste] Descobertas da pesquisa." }))
   .on("sigma.chat", async () => (await wait(300), { reply: "[teste] O projeto está em andamento conforme o registro de atividades.", actions: [], memory: [], projectName: null }));
 
 const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")) }), { ai });

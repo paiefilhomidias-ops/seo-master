@@ -12,6 +12,25 @@ export type ContextScope =
   | "shared_knowledge" // conhecimento compartilhado do workspace
   | "project_files"; // trechos de arquivos anexados ao projeto
 
+/** Ferramenta de um agente. `planned` = anunciada para um bloco futuro, ainda indisponível. */
+export type AgentTool = { id: string; name: string; description: string; status: "available" | "planned" };
+
+/** Metadados de vitrine (Marketplace). */
+export type AgentListing = {
+  category: "Roteiro" | "SEO" | "Design" | "Pesquisa" | "Vídeos curtos" | "Personalizado";
+  specialty: string;
+  /** Ícone do conjunto curado (@seo-master/ui/icons). */
+  icon: string;
+  exampleTasks: string[];
+  integrations: string[];
+  models: { model: string; usage: string }[];
+  /** Faixa típica de créditos por tarefa (estimativa). */
+  creditsPerTask: [number, number];
+  publisher: string;
+  version: string;
+  pricing: { hire: "free"; usage: "credits" };
+};
+
 export type AgentDefinition = {
   slug: string;
   name: string;
@@ -28,8 +47,19 @@ export type AgentDefinition = {
   maxTokens: number;
   /** Ações externas (publicar, enviar, gastar). Nenhum agente atual executa ações externas. */
   externalActions: string[];
-  /** Origem: catálogo da plataforma, criado pelo usuário ou contratado (blocos futuros). */
-  origin: "builtin" | "custom" | "hired";
+  /** Origem: catálogo oficial do Marketplace ou criado pelo usuário no AI Agent Studio. */
+  origin: "marketplace" | "custom";
+  /** Ferramentas (disponíveis ou planejadas) exibidas e respeitadas na execução. */
+  tools: AgentTool[];
+  /** Realiza pesquisa real na web antes de entregar. */
+  webResearch?: { maxSearches: number };
+  listing?: AgentListing;
+};
+
+/** Configurações do usuário para um agente contratado. */
+export type HireSettings = {
+  /** Instruções adicionais do usuário (ex.: tom, idioma, regras do canal). */
+  extraInstructions?: string;
 };
 
 export type TaskContext = {
@@ -48,6 +78,8 @@ export type TaskContext = {
   agentMemory: string[];
   sharedKnowledge: string[];
   files: { name: string; excerpt: string }[];
+  /** Configurações do contratante para este agente. */
+  hireSettings?: HireSettings;
   /** Feedback do Sigma ou do usuário para uma nova tentativa. */
   revision: { attempt: number; previousSummary: string; feedback: string } | null;
 };

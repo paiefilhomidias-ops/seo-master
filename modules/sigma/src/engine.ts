@@ -49,6 +49,15 @@ export class SigmaEngine {
     const plan = await this.core.approvedPlan(tx, projectId);
     if (!plan) return none;
 
+    try {
+      await this.core.deps.credits.assertCanSpend(tx, actor.workspaceId);
+    } catch {
+      await this.core.setStatus(tx, projectId, "needs_attention");
+      await this.core.addActivity(tx, actor, projectId, { type: "credits_exhausted", actor: "sigma", summary: "Créditos do workspace esgotados. Execução pausada." });
+      await this.core.addMessage(tx, actor, projectId, { role: "assistant", content: "Pausei a execução porque os créditos do workspace acabaram. Quando houver créditos novamente, use “Retomar”." });
+      return none;
+    }
+
     const cost = await this.core.costOf(tx, projectId, settings.tokenBudget);
     if (cost.inputTokens + cost.outputTokens >= settings.tokenBudget) {
       await this.core.setStatus(tx, projectId, "needs_attention");
@@ -133,6 +142,7 @@ export class SigmaEngine {
     const memory = await this.core.memoryOf(tx, actor, projectId);
     const fileRows = await this.core.projectFiles(tx, projectId);
     const last = [...results].reverse().find((r) => r.taskId === task.id);
+    const { resolved } = await this.core.agentsFor(tx, actor, projectId);
 
     return {
       projectName: project.name,
@@ -149,13 +159,14 @@ export class SigmaEngine {
         const r = this.core.acceptedOf(results, d.id);
         if (!r) return [];
         const out = AgentTaskOutput.parse(r.output);
-        return [{ taskKey: d.key, title: d.title, agentName: this.core.deps.registry.get(d.agentSlug)?.name ?? d.agentSlug, summary: out.summary, deliverable: out.deliverable }];
+        return [{ taskKey: d.key, title: d.title, agentName: this.core.agentName(d.agentSlug, resolved), summary: out.summary, deliverable: out.deliverable }];
       }),
       directives: memory
         .filter((m) => m.scope === "project" && ["objective", "decision", "preference", "constraint", "change"].includes(m.kind))
         .map((m) => ({ kind: m.kind, content: m.content })),
       agentMemory: memory.filter((m) => m.scope === "agent" && m.agentSlug === task.agentSlug).map((m) => m.content),
       sharedKnowledge: memory.filter((m) => m.scope === "shared").map((m) => m.content),
+      hireSettings: resolved.get(task.agentSlug)?.settings,
       files: fileRows.filter((f) => f.textExcerpt).map((f) => ({ name: f.name, excerpt: truncate(f.textExcerpt!, 20_000) })),
       revision:
         task.pendingFeedback && last
@@ -167,30 +178,42 @@ export class SigmaEngine {
   }
 
   private async runTask(actor: Actor, projectId: string, taskId: string) {
-    const { task, ctx } = await this.core.tx(actor, async (tx) => {
+    const { task, ctx, agent } = await this.core.tx(actor, async (tx) => {
       const [task] = await tx.select().from(projectTasks).where(eq(projectTasks.id, taskId));
       if (!task) throw new SigmaError("not_found", "Tarefa não encontrada.");
       const ctx = await this.buildContext(tx, actor, projectId, task);
-      const agent = this.core.deps.registry.get(task.agentSlug);
+      const { resolved } = await this.core.agentsFor(tx, actor, projectId);
+      const agent = resolved.get(task.agentSlug);
+      if (!agent) return { task, ctx, agent: undefined };
       await this.core.addActivity(tx, actor, projectId, {
         type: "task_started",
         actor: task.agentSlug,
-        summary: `${agent?.name ?? task.agentSlug} iniciou ${task.key} — ${task.title}${task.attempts > 1 ? ` (tentativa ${task.attempts})` : ""}.`,
+        summary: `${agent.def.name} iniciou ${task.key} — ${task.title}${task.attempts > 1 ? ` (tentativa ${task.attempts})` : ""}.`,
         taskKey: task.key,
       });
-      return { task, ctx };
+      return { task, ctx, agent };
     });
 
-    const def = this.core.deps.registry.get(task.agentSlug);
+    // Autorização verificada no momento da execução: agente desativado ou removido do projeto não executa.
+    if (!agent) {
+      await this.core.tx(actor, async (tx) => {
+        await tx
+          .update(projectTasks)
+          .set({ status: "needs_user", lastError: `O agente "${this.core.agentName(task.agentSlug)}" não está ativo ou autorizado neste projeto. Reative-o, adicione-o ao projeto ou escolha outro agente.`, updatedAt: new Date() })
+          .where(eq(projectTasks.id, taskId));
+        await this.core.addActivity(tx, actor, projectId, { type: "agent_unavailable", actor: "sigma", summary: `${task.key}: agente ${task.agentSlug} indisponível no projeto.`, taskKey: task.key });
+      });
+      return;
+    }
+    const def = agent.def;
     let output: AgentTaskOutputT;
     try {
-      if (!def) throw new SigmaError("validation_error", `Agente "${task.agentSlug}" não está disponível.`);
-      const res = await this.callWithErrors(() => executeAgentTask(this.core.deps.ai, def, ctx));
+      const res = await this.callWithErrors(actor, () => executeAgentTask(this.core.deps.ai, def, ctx));
       output = res.data;
       await this.core.tx(actor, async (tx) => {
         await tx.insert(taskResults).values({ taskId, projectId, workspaceId: actor.workspaceId, attempt: task.attempts, agentSlug: task.agentSlug, output });
         await tx.update(projectTasks).set({ status: "reviewing", pendingFeedback: null, lastError: null, updatedAt: new Date() }).where(eq(projectTasks.id, taskId));
-        await this.core.recordUsage(tx, actor, res.usage, `agents.task.${task.agentSlug}`, projectId);
+        await this.core.recordUsage(tx, actor, res.usage, `agents.task.${task.agentSlug}`, projectId, { slug: task.agentSlug, hireId: agent.hireId });
         await this.core.addActivity(tx, actor, projectId, { type: "result_submitted", actor: task.agentSlug, summary: `${def.name} entregou ${task.key}: ${output.summary}`, taskKey: task.key });
       });
     } catch (e) {
@@ -237,8 +260,8 @@ export class SigmaEngine {
           .join("\n\n");
       });
       try {
-        const res = await this.callWithErrors(() =>
-          this.core.callAI({ purpose: "sigma.review", system: REVIEW_SYSTEM, messages: [{ role: "user", content: context }], schema: TaskReview, effort: "medium", maxTokens: 6_000 }),
+        const res = await this.callWithErrors(actor, () =>
+          this.core.callAI(actor, { purpose: "sigma.review", system: REVIEW_SYSTEM, messages: [{ role: "user", content: context }], schema: TaskReview, effort: "medium", maxTokens: 6_000 }),
         );
         review = res.data;
         await this.core.tx(actor, (tx) => this.core.recordUsage(tx, actor, res.usage, "sigma.review", projectId));
@@ -257,7 +280,7 @@ export class SigmaEngine {
       const [fresh] = await tx.select().from(projectTasks).where(eq(projectTasks.id, task.id));
       if (!latest || !fresh) return;
       if (fresh.status === "cancelled") return; // cancelada pelo usuário durante a execução
-      const agentName = this.core.deps.registry.get(task.agentSlug)?.name ?? task.agentSlug;
+      const agentName = this.core.agentName(task.agentSlug);
 
       if (review.verdict === "accept") {
         await tx.update(taskResults).set({ status: "accepted", review }).where(eq(taskResults.id, latest.id));
@@ -302,8 +325,9 @@ export class SigmaEngine {
   }
 
   /** Traduz erros do provedor de IA para o domínio (mesma regra de core.callAI). */
-  private async callWithErrors<T>(fn: () => Promise<T>): Promise<T> {
+  private async callWithErrors<T>(actor: Actor, fn: () => Promise<T>): Promise<T> {
     if (!this.core.deps.ai.available) throw new SigmaError("ai_unavailable", "A IA ainda não está configurada neste ambiente (chave da API ausente).");
+    await this.core.assertCredits(actor);
     try {
       return await fn();
     } catch (e) {
@@ -316,6 +340,15 @@ export class SigmaEngine {
   /** Falha técnica: nova tentativa automática limitada; depois, marca como falha. */
   private async handleFailure(actor: Actor, projectId: string, task: TaskRow, error: unknown, stage: string) {
     const message = error instanceof Error ? error.message : "Erro desconhecido";
+    if (error instanceof SigmaError && error.code === "insufficient_credits") {
+      // Falta de créditos não é falha do agente: a tarefa volta para a fila e o projeto pausa.
+      await this.core.tx(actor, async (tx) => {
+        await tx.update(projectTasks).set({ status: "queued", updatedAt: new Date() }).where(eq(projectTasks.id, task.id));
+        await this.core.setStatus(tx, projectId, "needs_attention");
+        await this.core.addActivity(tx, actor, projectId, { type: "credits_exhausted", actor: "sigma", summary: `Créditos esgotados durante ${task.key}. Execução pausada.`, taskKey: task.key });
+      });
+      return;
+    }
     const retryable = !(error instanceof SigmaError && (error.code === "ai_refused" || error.code === "validation_error"));
     await this.core.tx(actor, async (tx) => {
       const [fresh] = await tx.select().from(projectTasks).where(eq(projectTasks.id, task.id));
@@ -365,13 +398,18 @@ export class SigmaEngine {
 
     let delivery: Delivery;
     try {
-      const res = await this.core.callAI({ purpose: "sigma.consolidation", system: CONSOLIDATION_SYSTEM, messages: [{ role: "user", content: prompt }], schema: Delivery, effort: "medium", maxTokens: 32_000 });
+      const res = await this.core.callAI(actor, { purpose: "sigma.consolidation", system: CONSOLIDATION_SYSTEM, messages: [{ role: "user", content: prompt }], schema: Delivery, effort: "medium", maxTokens: 32_000 });
       delivery = res.data;
       await this.core.tx(actor, (tx) => this.core.recordUsage(tx, actor, res.usage, "sigma.consolidation", projectId));
     } catch (e) {
+      const noCredits = e instanceof SigmaError && e.code === "insufficient_credits";
       await this.core.tx(actor, async (tx) => {
         await this.core.setStatus(tx, projectId, "needs_attention");
-        await this.core.addActivity(tx, actor, projectId, { type: "consolidation_failed", actor: "system", summary: `Falha ao consolidar: ${(e as Error).message}` });
+        await this.core.addActivity(tx, actor, projectId, {
+          type: noCredits ? "credits_exhausted" : "consolidation_failed",
+          actor: noCredits ? "sigma" : "system",
+          summary: noCredits ? "Créditos esgotados antes da consolidação. Execução pausada." : `Falha ao consolidar: ${(e as Error).message}`,
+        });
         await this.core.addMessage(tx, actor, projectId, { role: "assistant", content: "Todas as tarefas foram concluídas, mas não consegui consolidar a entrega agora. Use “Retomar” para tentar novamente." });
       });
       return;

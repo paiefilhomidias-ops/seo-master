@@ -14,6 +14,7 @@
   "dependencies": {
     "@seo-master/agents": "workspace:*",
     "@seo-master/ai": "workspace:*",
+    "@seo-master/billing": "workspace:*",
     "@seo-master/contracts": "workspace:*",
     "@seo-master/db": "workspace:*",
     "@seo-master/ui": "workspace:*",
@@ -28,6 +29,7 @@
   "devDependencies": {
     "@seo-master/config": "workspace:*",
     "@seo-master/events": "workspace:*",
+    "@seo-master/module-agents": "workspace:*",
     "@seo-master/module-ideas": "workspace:*",
     "@types/node": "22.20.7",
     "@types/react": "19.3.3",

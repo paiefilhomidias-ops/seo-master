@@ -166,3 +166,23 @@ export function Tooltip({
     </span>
   );
 }
+
+/* ---------------- AgentAvatar ---------------- */
+
+/** Avatar de agente: ícone minimalista sobre superfície grafite com filete de destaque. */
+export function AgentAvatar({ icon, size = 40, className, active = true }: { icon: ReactNode; size?: number; className?: string; active?: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "relative inline-grid shrink-0 place-items-center rounded-lg border bg-graphite text-fg",
+        active ? "border-line-strong" : "border-line text-fg-subtle opacity-70",
+        className,
+      )}
+      style={{ width: size, height: size }}
+    >
+      {icon}
+      {active && <span className="absolute -bottom-px left-1/2 h-px w-1/2 -translate-x-1/2 bg-brand" />}
+    </span>
+  );
+}

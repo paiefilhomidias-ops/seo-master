@@ -12,6 +12,7 @@ import {
   type InterviewFacts,
 } from "@seo-master/contracts";
 import { AIError, type AIContentPart, type AIMessage, type AIProvider, type AIUsage } from "@seo-master/ai";
+import { InsufficientCreditsError, type CreditGate } from "@seo-master/billing";
 import {
   domainEvents,
   files,
@@ -46,7 +47,7 @@ export type Actor = { userId: string; workspaceId: string };
 
 export class DomainError extends Error {
   constructor(
-    readonly code: "not_found" | "conflict" | "validation_error" | "ai_unavailable" | "ai_refused",
+    readonly code: "not_found" | "conflict" | "validation_error" | "ai_unavailable" | "ai_refused" | "insufficient_credits",
     message: string,
   ) {
     super(message);
@@ -87,7 +88,8 @@ const toBriefing = (b: BriefingRow): BriefingVersion => ({
 
 export class IdeaService {
   constructor(
-    private readonly deps: { db: Database; ai: AIProvider; files: FileReader },
+    /** `credits`: medição e cobrança do uso de IA (opcional apenas em testes isolados). */
+    private readonly deps: { db: Database; ai: AIProvider; files: FileReader; credits?: CreditGate },
   ) {}
 
   private tx<T>(actor: Actor, fn: (tx: Tx) => Promise<T>) {
@@ -224,7 +226,7 @@ export class IdeaService {
   private async interviewTurn(actor: Actor, ctx: { idea: IdeaRow; msgs: MessageRow[]; fileRows: FileRow[] }) {
     const facts = parseFacts(ctx.idea.facts);
     const conversation = await this.buildConversation(ctx.msgs, ctx.fileRows, interviewStateBlock(facts, missingTopics(facts)));
-    const turn = await this.callAI({
+    const turn = await this.callAI(actor, {
       purpose: "ideas.interview_turn",
       system: INTERVIEW_SYSTEM,
       messages: conversation,
@@ -258,7 +260,7 @@ export class IdeaService {
   private async revisionTurn(actor: Actor, ctx: { idea: IdeaRow; msgs: MessageRow[]; fileRows: FileRow[]; briefing: BriefingRow }) {
     const current = Briefing.parse(ctx.briefing.data);
     const conversation = await this.buildConversation(ctx.msgs, ctx.fileRows, briefingBlock(current));
-    const turn = await this.callAI({
+    const turn = await this.callAI(actor, {
       purpose: "ideas.briefing_revision",
       system: REVISION_SYSTEM,
       messages: conversation,
@@ -312,7 +314,7 @@ ${attachments.length ? attachments.map((a) => `- id=${a.id} | ${a.name} (${a.mim
 Organize agora o briefing completo do projeto com base em toda a entrevista acima.`;
     const conversation = await this.buildConversation(ctx.msgs, ctx.fileRows, instruction, { forceUserTail: true });
 
-    const result = await this.callAI({
+    const result = await this.callAI(actor, {
       purpose: "ideas.briefing",
       system: BRIEFING_SYSTEM,
       messages: conversation,
@@ -572,9 +574,17 @@ Organize agora o briefing completo do projeto com base em toda a entrevista acim
 
   /* ---------------- Infra ---------------- */
 
-  private async callAI<T>(req: Parameters<AIProvider["generateStructured"]>[0] & { schema: import("zod").ZodType<T> }) {
+  private async callAI<T>(actor: Actor, req: Parameters<AIProvider["generateStructured"]>[0] & { schema: import("zod").ZodType<T> }) {
     if (!this.deps.ai.available) {
       throw new DomainError("ai_unavailable", "A IA ainda não está configurada neste ambiente (chave da API ausente).");
+    }
+    if (this.deps.credits) {
+      try {
+        await this.tx(actor, (tx) => this.deps.credits!.assertCanSpend(tx, actor.workspaceId));
+      } catch (e) {
+        if (e instanceof InsufficientCreditsError) throw new DomainError("insufficient_credits", e.message);
+        throw e;
+      }
     }
     try {
       return await this.deps.ai.generateStructured(req);
@@ -586,6 +596,10 @@ Organize agora o briefing completo do projeto com base em toda a entrevista acim
   }
 
   private async recordUsage(tx: Tx, actor: Actor, usage: AIUsage, purpose: string, ideaId: string) {
+    if (this.deps.credits) {
+      await this.deps.credits.charge(tx, actor, usage, { purpose, refType: "idea", refId: ideaId });
+      return;
+    }
     await tx.insert(usageEvents).values({
       workspaceId: actor.workspaceId,
       userId: actor.userId,

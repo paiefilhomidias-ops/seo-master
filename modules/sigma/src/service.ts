@@ -54,8 +54,9 @@ export class SigmaService {
     return this.core.tx(actor, fn);
   }
 
-  agents() {
-    return this.core.deps.registry.info();
+  /** Agentes conhecidos pelo workspace (catálogo do Marketplace + próprios), para exibição. */
+  agents(actor: Actor) {
+    return this.tx(actor, (tx) => this.core.deps.directory.infoForWorkspace(tx, actor.workspaceId));
   }
 
   /* ---------------- Consultas ---------------- */
@@ -129,6 +130,7 @@ export class SigmaService {
       const p = await this.core.loadProject(tx, actor, projectId);
       if (p.status !== "awaiting_sigma") return false;
       await tx.update(projects).set({ status: "planning", settings: p.settings ?? DEFAULT_SETTINGS, updatedAt: new Date() }).where(eq(projects.id, projectId));
+      await this.core.deps.directory.authorizeDefaults(tx, actor, projectId);
       const b = handoff.briefing;
       const mem = (kind: string, content: string) => this.core.addMemory(tx, actor, { projectId, scope: "project", kind, content, source: "briefing do Idea Studio" });
       await mem("objective", `${b.objective} — ${b.coreIdea}`);
@@ -166,7 +168,8 @@ export class SigmaService {
         .insert(projects)
         .values({ workspaceId: actor.workspaceId, name: defaultName(input.text ?? ""), status: "draft", settings: DEFAULT_SETTINGS, createdBy: actor.userId })
         .returning();
-      await this.core.addActivity(tx, actor, p!.id, { type: "project_created", actor: "user", summary: "Projeto criado na conversa com o Sigma." });
+      const n = await this.core.deps.directory.authorizeDefaults(tx, actor, p!.id);
+      await this.core.addActivity(tx, actor, p!.id, { type: "project_created", actor: "user", summary: `Projeto criado na conversa com o Sigma. ${n} agente(s) contratado(s) autorizado(s).` });
       return p!.id;
     });
     if (input.text || input.attachmentIds?.length) return this.send(actor, id, { text: input.text ?? "", attachmentIds: input.attachmentIds ?? [] });
@@ -215,7 +218,8 @@ export class SigmaService {
       memoria: d.memory.map((m) => `[${m.scope}/${m.kind}${m.agentSlug ? `/${m.agentSlug}` : ""}] ${m.content}`),
       registro_recente: d.activity.slice(0, 40).map((a) => `${a.createdAt} ${a.actor}: ${a.summary}`),
       custo: d.cost,
-      agentes_disponiveis: this.agents().map((a) => `${a.slug}: ${a.name} — ${a.role}`),
+      agentes_autorizados_no_projeto: d.authorizedAgents.map((a) => `${a.slug}: ${a.name}`),
+      agentes_do_marketplace: this.core.deps.directory.catalog().map((a) => `${a.slug}: ${a.name} — ${a.role}`),
       pendencias_do_usuario: d.pending.map((p) => p.label),
     };
     const fileMap = new Map(state.fileRows.map((f) => [f.id, f]));
@@ -240,7 +244,7 @@ export class SigmaService {
     if (merged[0]?.role === "assistant") merged.unshift({ role: "user", content: "(início da conversa)" });
     merged[merged.length - 1]!.content += `\n\n<estado_atual_do_projeto>\n${JSON.stringify(snapshot, null, 2)}\n</estado_atual_do_projeto>`;
 
-    const res = await this.core.callAI({ purpose: "sigma.chat", system: CHAT_SYSTEM, messages: merged, schema: SigmaChatOutput, effort: "medium", maxTokens: 8_000 });
+    const res = await this.core.callAI(actor, { purpose: "sigma.chat", system: CHAT_SYSTEM, messages: merged, schema: SigmaChatOutput, effort: "medium", maxTokens: 8_000 });
     await this.tx(actor, async (tx) => {
       await this.core.addMessage(tx, actor, projectId, { role: "assistant", content: res.data.reply });
       for (const m of res.data.memory) await this.core.addMemory(tx, actor, { projectId, scope: "project", kind: m.kind, content: m.content, source: "conversa com o usuário" });
@@ -291,16 +295,23 @@ export class SigmaService {
       const memory = await this.core.memoryOf(tx, actor, projectId);
       const msgs = await tx.select().from(sigmaMessages).where(and(eq(sigmaMessages.projectId, projectId), eq(sigmaMessages.kind, "chat"))).orderBy(asc(sigmaMessages.seq));
       const current = await this.core.latestPlan(tx, projectId);
+      const { registry } = await this.core.agentsFor(tx, actor, projectId);
+      if (!registry.list().length) {
+        throw new SigmaError("conflict", "Nenhum agente está autorizado neste projeto. Contrate agentes no Marketplace e adicione-os ao projeto para que eu possa planejar.");
+      }
       await this.core.setStatus(tx, projectId, "planning");
-      return { p, settings, handoff, memory, msgs, current };
+      return { p, settings, handoff, memory, msgs, current, registry };
     });
+    const authorizedSlugs = new Set(input.registry.list().map((a) => a.slug));
+    const notAuthorized = this.core.deps.directory.catalog().filter((a) => !authorizedSlugs.has(a.slug));
 
     const base = {
       projectName: input.p.name,
       briefing: input.handoff ? Briefing.parse(input.handoff.briefing) : null,
       conversation: input.msgs.slice(-30).map((m) => `${m.role === "user" ? "Usuário" : "Sigma"}: ${m.content}`).join("\n"),
       directives: input.memory.filter((m) => m.scope !== "agent").map((m) => `[${m.kind}] ${m.content}`),
-      agents: this.agents(),
+      agents: input.registry.info(),
+      recommendable: notAuthorized.map((a) => ({ slug: a.slug, name: a.name, role: a.role })),
       settings: input.settings,
       currentPlan: instructions && input.current ? ExecutionPlan.parse(input.current.data) : undefined,
       instructions,
@@ -310,7 +321,7 @@ export class SigmaService {
     let problems: string[] = [];
     try {
       for (let round = 0; round <= LIMITS.maxPlanRepairs && !plan; round++) {
-        const res = await this.core.callAI({
+        const res = await this.core.callAI(actor, {
           purpose: "sigma.plan",
           system: PLANNER_SYSTEM,
           messages: [{ role: "user", content: plannerPrompt({ ...base, validationProblems: problems }) }],
@@ -319,8 +330,12 @@ export class SigmaService {
           maxTokens: 24_000,
         });
         await this.tx(actor, (tx) => this.core.recordUsage(tx, actor, res.usage, "sigma.plan", projectId));
-        problems = validatePlan(res.data, this.core.deps.registry, input.settings);
-        if (!problems.length) plan = normalizeTeam(res.data, this.core.deps.registry);
+        problems = validatePlan(res.data, input.registry, input.settings);
+        if (!problems.length) {
+          plan = normalizeTeam(res.data, input.registry);
+          // Recomendações só podem citar agentes reais do Marketplace ainda não autorizados.
+          plan.recommendedAgents = plan.recommendedAgents.filter((r) => notAuthorized.some((a) => a.slug === r.agentSlug));
+        }
       }
     } catch (e) {
       await this.tx(actor, (tx) => this.core.setStatus(tx, projectId, input.current ? "awaiting_plan_approval" : "draft"));
@@ -342,17 +357,21 @@ export class SigmaService {
       const p = await this.core.loadProject(tx, actor, projectId);
       const settings = this.core.settingsOf(p);
       const prev = await this.core.latestPlan(tx, projectId);
+      const { registry } = await this.core.agentsFor(tx, actor, projectId);
       if (prev?.status === "draft") await tx.update(executionPlans).set({ status: "superseded" }).where(eq(executionPlans.id, prev.id));
       const version = (prev?.version ?? 0) + 1;
-      const estimate = estimatePlan(plan, this.core.deps.registry);
+      const estimate = estimatePlan(plan, registry);
       await tx.insert(executionPlans).values({ projectId, workspaceId: actor.workspaceId, version, source, data: plan, estimate, createdBy: actor.userId });
       const needs = requiresApproval(settings.autonomyLevel, "plan");
-      const team = plan.team.map((m) => `${this.core.deps.registry.get(m.agentSlug)?.name ?? m.agentSlug} (${m.justification})`).join("; ");
+      const team = plan.team.map((m) => `${this.core.agentName(m.agentSlug)} (${m.justification})`).join("; ");
+      const recs = plan.recommendedAgents.length
+        ? ` Recomendo também contratar: ${plan.recommendedAgents.map((r) => `${this.core.agentName(r.agentSlug)} (${r.reason})`).join("; ")}.`
+        : "";
       await this.core.addMessage(tx, actor, projectId, {
         role: "assistant",
         kind: "plan",
         ref: version,
-        content: `${source === "user_edit" ? "Registrei sua edição do plano" : source === "ai_revision" ? "Revisei o plano" : "Elaborei o plano"} (v${version}): ${plan.tasks.length} tarefas em ${plan.stages.length} etapas. Equipe: ${team}. Estimativa: cerca de ${(estimate.inputTokens + estimate.outputTokens).toLocaleString("pt-BR")} tokens (≈ US$ ${estimate.estimatedUsd.toFixed(2)}).${needs ? " Revise e aprove para eu iniciar." : ""}`,
+        content: `${source === "user_edit" ? "Registrei sua edição do plano" : source === "ai_revision" ? "Revisei o plano" : "Elaborei o plano"} (v${version}): ${plan.tasks.length} tarefas em ${plan.stages.length} etapas. Equipe: ${team}. Estimativa: cerca de ${(estimate.inputTokens + estimate.outputTokens).toLocaleString("pt-BR")} tokens (≈ ${Math.ceil(estimate.estimatedUsd * 100).toLocaleString("pt-BR")} créditos).${recs}${needs ? " Revise e aprove para eu iniciar." : ""}`,
       });
       await this.core.addActivity(tx, actor, projectId, { type: "plan_created", actor: source === "user_edit" ? "user" : "sigma", summary: `Plano v${version} (${source}).` });
       await this.core.setStatus(tx, projectId, "awaiting_plan_approval");
@@ -364,16 +383,16 @@ export class SigmaService {
 
   /** Edição manual do plano pelo usuário (com controle de versão). */
   async updatePlan(actor: Actor, projectId: string, data: ExecutionPlan, baseVersion: number) {
-    const settings = await this.tx(actor, async (tx) => {
+    const { settings, registry } = await this.tx(actor, async (tx) => {
       const p = await this.core.loadProject(tx, actor, projectId);
       if (p.status === "running") throw new SigmaError("conflict", "Pause a execução antes de editar o plano.");
       const latest = await this.core.latestPlan(tx, projectId);
       if (!latest || latest.version !== baseVersion) throw new SigmaError("conflict", "O plano foi atualizado enquanto você editava. Recarregue para continuar.");
-      return this.core.settingsOf(p);
+      return { settings: this.core.settingsOf(p), registry: (await this.core.agentsFor(tx, actor, projectId)).registry };
     });
-    const problems = validatePlan(data, this.core.deps.registry, settings);
+    const problems = validatePlan(data, registry, settings);
     if (problems.length) throw new SigmaError("validation_error", `Plano inválido: ${problems.join("; ")}`, problems);
-    return this.savePlan(actor, projectId, normalizeTeam(data, this.core.deps.registry), "user_edit");
+    return this.savePlan(actor, projectId, normalizeTeam(data, registry), "user_edit");
   }
 
   /**
@@ -464,8 +483,9 @@ export class SigmaService {
     return this.tx(actor, async (tx) => {
       const p = await this.core.loadProject(tx, actor, projectId);
       const next = ProjectSettings.parse({ ...this.core.settingsOf(p), ...patch });
-      const unknown = next.manualAgents.filter((s) => !this.core.deps.registry.get(s));
-      if (unknown.length) throw new SigmaError("validation_error", `Agentes inexistentes: ${unknown.join(", ")}`);
+      const { registry } = await this.core.agentsFor(tx, actor, projectId);
+      const unknown = next.manualAgents.filter((s) => !registry.get(s));
+      if (unknown.length) throw new SigmaError("validation_error", `Agentes não autorizados neste projeto: ${unknown.join(", ")}`);
       await tx.update(projects).set({ settings: next, updatedAt: new Date() }).where(eq(projects.id, projectId));
       const labels = {
         selectionMode: { auto: "automática", manual: "manual" },
@@ -473,7 +493,7 @@ export class SigmaService {
       };
       const changes = [
         patch.selectionMode && `seleção de agentes ${labels.selectionMode[patch.selectionMode]}`,
-        patch.manualAgents && `equipe: ${patch.manualAgents.map((s) => this.core.deps.registry.get(s)?.name ?? s).join(", ") || "nenhum agente"}`,
+        patch.manualAgents && `equipe: ${patch.manualAgents.map((s) => this.core.agentName(s)).join(", ") || "nenhum agente"}`,
         patch.autonomyLevel && `autonomia ${labels.autonomyLevel[patch.autonomyLevel]}`,
         patch.tokenBudget && `orçamento de ${patch.tokenBudget.toLocaleString("pt-BR")} tokens`,
       ].filter(Boolean);
@@ -549,7 +569,9 @@ export class SigmaService {
       if (t.status === "running" || t.status === "reviewing") throw new SigmaError("conflict", `A tarefa ${key} está em execução.`);
       if (input.agentSlug) {
         const settings = this.core.settingsOf(p);
-        if (!this.core.deps.registry.get(input.agentSlug)) throw new SigmaError("validation_error", "Agente inexistente.");
+        if (!(await this.core.agentsFor(tx, actor, projectId)).registry.get(input.agentSlug)) {
+          throw new SigmaError("validation_error", "Este agente não está ativo ou autorizado neste projeto.");
+        }
         if (settings.selectionMode === "manual" && !settings.manualAgents.includes(input.agentSlug)) {
           throw new SigmaError("validation_error", "Este agente não faz parte da equipe escolhida.");
         }

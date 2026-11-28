@@ -1,15 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { AIError, FakeProvider, type StructuredRequest } from "@seo-master/ai";
-import { AgentRegistry, BUILTIN_AGENTS } from "@seo-master/agents";
+import { CreditService } from "@seo-master/billing";
+import { MarketplaceService } from "@seo-master/module-agents";
 import type { Briefing, ExecutionPlan, SigmaChatOutput } from "@seo-master/contracts";
-import { asSystem, createDb, projectTasks, users, withUser, workspaceMembers, workspaces, type DbHandle } from "@seo-master/db";
+import { asSystem, createDb, projectTasks, usageEvents, users, withUser, workspaceMembers, workspaces, type DbHandle } from "@seo-master/db";
 import { OutboxDispatcher } from "@seo-master/events";
 import { IdeaService } from "@seo-master/module-ideas";
 import { SigmaService, registerSigmaSubscribers, type Actor } from "../src";
 
 let h: DbHandle;
-const registry = new AgentRegistry(BUILTIN_AGENTS);
+const ALL = ["research-agent", "script-agent", "seo-agent", "thumbnail-architect", "shorts-architect"];
 
 async function makeActor(name: string): Promise<Actor> {
   const userId = randomUUID();
@@ -19,7 +20,15 @@ async function makeActor(name: string): Promise<Actor> {
     await tx.insert(workspaceMembers).values({ workspaceId: ws!.id, userId, role: "owner" });
     return ws!.id;
   });
+  await new CreditService(h.db).ensureMonthlyGrant(workspaceId);
   return { userId, workspaceId };
+}
+
+/** Contrata agentes do Marketplace (gratuito) para o workspace. */
+async function hire(actor: Actor, slugs: string[] = ALL) {
+  const m = new MarketplaceService({ db: h.db, ai: new FakeProvider(), credits: new CreditService(h.db) });
+  for (const s of slugs) await m.hire(actor, s);
+  return m;
 }
 
 const text = (req: StructuredRequest<unknown>) => JSON.stringify(req.messages);
@@ -28,18 +37,19 @@ const long = (s: string) => `${s}\n\n${"Conteúdo completo e detalhado da entreg
 const PLAN: ExecutionPlan = {
   objective: "Lançar série de Shorts de finanças",
   summary: "Estratégia, depois roteiro e SEO em paralelo.",
-  team: [{ agentSlug: "content-strategist", justification: "Define a estratégia" }],
+  team: [{ agentSlug: "research-agent", justification: "Pesquisa o tema" }],
   stages: [
     { key: "s1", name: "Estratégia", description: "Definir a série" },
     { key: "s2", name: "Produção", description: "Roteiro e metadados" },
   ],
   tasks: [
-    { key: "t1", stageKey: "s1", title: "Estratégia da série", description: "Defina episódios", agentSlug: "content-strategist", dependsOn: [], priority: "high", expectedOutput: "Lista de episódios", qualityCriteria: ["5 episódios"] },
-    { key: "t2", stageKey: "s2", title: "Roteiro do episódio 1", description: "Escreva o roteiro", agentSlug: "scriptwriter", dependsOn: ["t1"], priority: "high", expectedOutput: "Roteiro", qualityCriteria: ["Até 60 s"] },
-    { key: "t3", stageKey: "s2", title: "Títulos e tags", description: "Crie metadados", agentSlug: "youtube-seo", dependsOn: ["t1"], priority: "medium", expectedOutput: "Títulos", qualityCriteria: ["5 títulos"] },
+    { key: "t1", stageKey: "s1", title: "Estratégia da série", description: "Defina episódios", agentSlug: "research-agent", dependsOn: [], priority: "high", expectedOutput: "Lista de episódios", qualityCriteria: ["5 episódios"] },
+    { key: "t2", stageKey: "s2", title: "Roteiro do episódio 1", description: "Escreva o roteiro", agentSlug: "script-agent", dependsOn: ["t1"], priority: "high", expectedOutput: "Roteiro", qualityCriteria: ["Até 60 s"] },
+    { key: "t3", stageKey: "s2", title: "Títulos e tags", description: "Crie metadados", agentSlug: "seo-agent", dependsOn: ["t1"], priority: "medium", expectedOutput: "Títulos", qualityCriteria: ["5 títulos"] },
   ],
   qualityCriteria: ["Didático"],
   risks: [],
+  recommendedAgents: [{ agentSlug: "shorts-architect", reason: "Recortes em Shorts" }, { agentSlug: "inventado", reason: "x" }],
 };
 
 const BRIEFING: Briefing = {
@@ -55,11 +65,11 @@ function scriptedAI(opts: { usage?: number } = {}) {
   ai.on("ideas.interview_turn", () => ({ reply: "Ok", title: "Finanças", updates: { ...NO_UPDATES, idea: "Shorts", goal: "Inscritos", audience: "Jovens", format: "Shorts" }, readyForBriefing: true }));
   ai.on("ideas.briefing", () => BRIEFING);
   ai.on("sigma.plan", () => PLAN);
-  ai.on("agents.task.content-strategist", () => ({ summary: "Estratégia pronta", deliverable: long("MARCADOR_ESTRATEGIA: 5 episódios"), assumptions: [], openQuestions: [] }));
-  ai.on("agents.task.scriptwriter", () => ({ summary: "curto", deliverable: "curto", assumptions: [], openQuestions: [] })); // falha de integridade
-  ai.on("agents.task.scriptwriter", () => ({ summary: "Roteiro pronto", deliverable: long("MARCADOR_ROTEIRO"), assumptions: [], openQuestions: [] }));
-  ai.on("agents.task.youtube-seo", () => ({ summary: "SEO v1", deliverable: long("REVISAR_ME títulos ruins"), assumptions: [], openQuestions: [] }));
-  ai.on("agents.task.youtube-seo", () => ({ summary: "SEO v2", deliverable: long("MARCADOR_SEO títulos bons"), assumptions: [], openQuestions: [] }));
+  ai.on("agents.task.research-agent", () => ({ summary: "Estratégia pronta", deliverable: long("MARCADOR_ESTRATEGIA: 5 episódios"), assumptions: [], openQuestions: [] }));
+  ai.on("agents.task.script-agent", () => ({ summary: "curto", deliverable: "curto", assumptions: [], openQuestions: [] })); // falha de integridade
+  ai.on("agents.task.script-agent", () => ({ summary: "Roteiro pronto", deliverable: long("MARCADOR_ROTEIRO"), assumptions: [], openQuestions: [] }));
+  ai.on("agents.task.seo-agent", () => ({ summary: "SEO v1", deliverable: long("REVISAR_ME títulos ruins"), assumptions: [], openQuestions: [] }));
+  ai.on("agents.task.seo-agent", () => ({ summary: "SEO v2", deliverable: long("MARCADOR_SEO títulos bons"), assumptions: [], openQuestions: [] }));
   ai.on("sigma.review", (req) => {
     const t = text(req);
     const result = t.slice(t.indexOf("resultado_entregue"));
@@ -79,8 +89,9 @@ function scriptedAI(opts: { usage?: number } = {}) {
 }
 
 function setup(ai: FakeProvider | ConstructorParameters<typeof SigmaService>[0]["ai"]) {
-  const sigma = new SigmaService({ db: h.db, ai, registry }, { error: () => {} });
-  const ideas = new IdeaService({ db: h.db, ai, files: { read: async () => Buffer.from("") } });
+  const credits = new CreditService(h.db);
+  const sigma = new SigmaService({ db: h.db, ai, directory: new MarketplaceService({ db: h.db, ai, credits }).directory, credits }, { error: () => {} });
+  const ideas = new IdeaService({ db: h.db, ai, files: { read: async () => Buffer.from("") }, credits });
   const bus = new OutboxDispatcher(h.db, { error: () => {} });
   registerSigmaSubscribers(bus, sigma);
   return { sigma, ideas, bus };
@@ -100,6 +111,7 @@ afterAll(() => h.close());
 describe("Sigma Agent", () => {
   it("do briefing à entrega: planeja, executa, revisa, consolida", async () => {
     const A = await makeActor("a");
+    await hire(A, ["research-agent", "script-agent", "seo-agent"]); // shorts-architect não contratado
     const ai = scriptedAI();
     const { sigma, ideas, bus } = setup(ai);
     const projectId = await handoff(ideas, A);
@@ -109,7 +121,10 @@ describe("Sigma Agent", () => {
     let p = await sigma.get(A, projectId);
     expect(p.status).toBe("awaiting_plan_approval");
     expect(p.plan?.version).toBe(1);
-    expect(p.plan?.data.team.map((m) => m.agentSlug).sort()).toEqual(["content-strategist", "scriptwriter", "youtube-seo"]);
+    expect(p.plan?.data.team.map((m) => m.agentSlug).sort()).toEqual(["research-agent", "script-agent", "seo-agent"]);
+    // Recomendação só de agente real do Marketplace ainda não autorizado
+    expect(p.plan?.data.recommendedAgents.map((r) => r.agentSlug)).toEqual(["shorts-architect"]);
+    expect(p.authorizedAgents.map((a) => a.slug).sort()).toEqual(["research-agent", "script-agent", "seo-agent"]);
     expect(p.plan?.estimate.estimatedUsd).toBeGreaterThan(0);
     expect(p.memory.some((m) => m.kind === "constraint" && m.content === "Não indicar investimentos")).toBe(true);
     expect(p.pending.map((x) => x.type)).toEqual(["plan"]);
@@ -130,7 +145,7 @@ describe("Sigma Agent", () => {
     expect(p.activity.some((a) => a.type === "revision_requested" && a.taskKey === "t3")).toBe(true);
 
     // Contexto: t2 recebeu o resultado de t1 e o feedback da revisão; nunca o de t3.
-    const t2Calls = ai.calls.filter((c) => c.purpose === "agents.task.scriptwriter").map(text);
+    const t2Calls = ai.calls.filter((c) => c.purpose === "agents.task.script-agent").map(text);
     expect(t2Calls[0]).toContain("MARCADOR_ESTRATEGIA");
     expect(t2Calls[0]).not.toContain("MARCADOR_SEO");
     expect(t2Calls[1]).toContain("revisao_solicitada");
@@ -150,33 +165,35 @@ describe("Sigma Agent", () => {
     expect(graph.edges).toEqual([{ from: "t1", to: "t2" }, { from: "t1", to: "t3" }]);
     expect(graph.deliverables).toHaveLength(3);
 
+    // Consumo atribuído ao agente contratado (créditos por agente)
+    const usage = await withUser(h.db, A.userId, (tx) => tx.select().from(usageEvents).where(eq(usageEvents.agentSlug, "seo-agent")));
+    expect(usage.length).toBe(2);
+    expect(usage.every((u) => u.hireId)).toBe(true);
+
     p = await sigma.acceptDelivery(A, projectId);
     expect(p.status).toBe("delivered");
     expect(p.memory.some((m) => m.kind === "decision" && m.content.includes("Entrega final aprovada"))).toBe(true);
   });
-
   it("modo manual: plano fora da equipe é corrigido; equipe respeitada", async () => {
     const A = await makeActor("m");
+    await hire(A);
     const ai = scriptedAI();
-    const badPlan = { ...PLAN, tasks: PLAN.tasks.map((t) => ({ ...t, agentSlug: "content-strategist" })) };
-    const goodPlan = { ...PLAN, tasks: PLAN.tasks.map((t) => ({ ...t, agentSlug: t.key === "t1" ? "content-strategist" : "scriptwriter" })) };
+    const badPlan = { ...PLAN, tasks: PLAN.tasks.map((t) => ({ ...t, agentSlug: "research-agent" })) };
     ai.on("sigma.chat", () => ({ reply: "Vou planejar.", actions: [{ type: "create_plan" }], memory: [], projectName: "Projeto manual" }) satisfies SigmaChatOutput);
     const { sigma } = setup(ai);
     // substitui as respostas de plano: primeiro inválido (agente fora da equipe), depois válido
     const calls: string[] = [];
     (ai as unknown as { responders: Map<string, unknown[]> }).responders.set("sigma.plan", [
       (req: StructuredRequest<unknown>) => (calls.push(text(req)), badPlan),
-      (req: StructuredRequest<unknown>) => (calls.push(text(req)), goodPlan),
     ]);
     let p = await sigma.create(A, {});
-    await sigma.updateSettings(A, p.id, { selectionMode: "manual", manualAgents: ["scriptwriter", "content-strategist"], autonomyLevel: "autonomous" });
+    await sigma.updateSettings(A, p.id, { selectionMode: "manual", manualAgents: ["script-agent", "research-agent"], autonomyLevel: "autonomous" });
     await expect(sigma.updateSettings(A, p.id, { manualAgents: ["inexistente"] })).rejects.toMatchObject({ code: "validation_error" });
-    await sigma.updateSettings(A, p.id, { manualAgents: ["scriptwriter"] });
-
-    // badPlan usa content-strategist (fora da equipe) -> correção pedida ao planejador
+    await sigma.updateSettings(A, p.id, { manualAgents: ["script-agent"] });
+    // badPlan usa research-agent (fora da equipe) -> correção pedida ao planejador
     (ai as unknown as { responders: Map<string, unknown[]> }).responders.set("sigma.plan", [
       (req: StructuredRequest<unknown>) => (calls.push(text(req)), badPlan),
-      (req: StructuredRequest<unknown>) => (calls.push(text(req)), { ...PLAN, tasks: PLAN.tasks.map((t) => ({ ...t, agentSlug: "scriptwriter" })) }),
+      (req: StructuredRequest<unknown>) => (calls.push(text(req)), { ...PLAN, tasks: PLAN.tasks.map((t) => ({ ...t, agentSlug: "script-agent" })) }),
     ]);
     p = await sigma.send(A, p.id, { text: "Quero um roteiro sobre finanças", attachmentIds: [] });
     expect(calls[1]).toContain("fora da equipe escolhida");
@@ -185,13 +202,12 @@ describe("Sigma Agent", () => {
     await sigma.runner.idle(p.id);
     p = await sigma.get(A, p.id);
     expect(p.plan?.status).toBe("approved");
-    expect(new Set(p.tasks.map((t) => t.agentSlug))).toEqual(new Set(["scriptwriter"]));
+    expect(new Set(p.tasks.map((t) => t.agentSlug))).toEqual(new Set(["script-agent"]));
     expect(p.status).toBe("delivered"); // autônomo: entrega aceita sem aprovação
-    void goodPlan;
   });
-
   it("modo assistido: cada tarefa exige autorização", async () => {
     const A = await makeActor("as");
+    await hire(A);
     const { sigma, ideas, bus } = setup(scriptedAI());
     const projectId = await handoff(ideas, A);
     await bus.drain();
@@ -206,12 +222,12 @@ describe("Sigma Agent", () => {
     p = await sigma.get(A, projectId);
     expect(p.tasks.map((t) => t.status)).toEqual(["done", "awaiting_approval", "awaiting_approval"]);
   });
-
   it("falhas técnicas: novas tentativas, bloqueio de dependentes e retomada", async () => {
     const A = await makeActor("f");
+    await hire(A);
     const ai = scriptedAI();
     let failing = true;
-    (ai as unknown as { responders: Map<string, unknown[]> }).responders.set("agents.task.content-strategist", [
+    (ai as unknown as { responders: Map<string, unknown[]> }).responders.set("agents.task.research-agent", [
       () => {
         if (failing) throw new AIError("instável", "provider_error", true);
         return { summary: "ok", deliverable: long("MARCADOR_ESTRATEGIA"), assumptions: [], openQuestions: [] };
@@ -237,9 +253,9 @@ describe("Sigma Agent", () => {
     expect(p.tasks.every((t) => t.status === "done")).toBe(true);
     expect(p.status).toBe("awaiting_delivery_approval");
   });
-
   it("orçamento: pausa ao atingir o teto de tokens", async () => {
     const A = await makeActor("b");
+    await hire(A);
     const { sigma, ideas, bus } = setup(scriptedAI({ usage: 50_000 }));
     const projectId = await handoff(ideas, A);
     await bus.drain();
@@ -251,10 +267,10 @@ describe("Sigma Agent", () => {
     expect(p.activity.some((a) => a.type === "budget_exceeded")).toBe(true);
     expect(p.cost.inputTokens + p.cost.outputTokens).toBeGreaterThanOrEqual(120_000);
   });
-
   it("pausa, isolamento e retomada após reinício", async () => {
     const A = await makeActor("p");
     const B = await makeActor("q");
+    await hire(A);
     const { sigma, ideas, bus } = setup(scriptedAI());
     const projectId = await handoff(ideas, A);
     await bus.drain();
@@ -274,5 +290,52 @@ describe("Sigma Agent", () => {
     await fresh.runner.idle();
     const p = await fresh.get(A, projectId);
     expect(p.tasks.find((t) => t.key === "t3")!.status).toBe("done");
+  });
+
+  it("marketplace: sem agentes contratados não planeja; agente desativado não executa", async () => {
+    const A = await makeActor("mk");
+    const { sigma, ideas, bus } = setup(scriptedAI());
+    const projectId = await handoff(ideas, A);
+    await bus.drain();
+    let p = await sigma.get(A, projectId);
+    expect(p.status).toBe("draft");
+    expect(p.messages.at(-1)!.content).toMatch(/Contrate agentes no Marketplace/);
+
+    const market = await hire(A);
+    for (const hireRow of await market.hires(A)) await market.addToProject(A, hireRow.hireId, projectId);
+    await sigma.generatePlan(A, projectId);
+    // Desativa o Script Agent antes da execução: a tarefa dele não roda
+    const scriptHire = (await market.hires(A)).find((x) => x.agent.slug === "script-agent")!;
+    await market.setStatus(A, scriptHire.hireId, "inactive");
+    p = await sigma.approvePlan(A, projectId);
+    await sigma.runner.idle(projectId);
+    p = await sigma.get(A, projectId);
+    const t2 = p.tasks.find((t) => t.key === "t2")!;
+    expect(t2.status).toBe("needs_user");
+    expect(t2.lastError).toMatch(/não está ativo ou autorizado/);
+    expect(t2.results).toHaveLength(0);
+    // Remover do projeto preserva contratação e histórico
+    const seoHire = (await market.hires(A)).find((x) => x.agent.slug === "seo-agent")!;
+    const before = await market.detail(A, seoHire.hireId);
+    await market.removeFromProject(A, seoHire.hireId, projectId);
+    const after = await market.detail(A, seoHire.hireId);
+    expect(after.status).toBe("active");
+    expect(after.usage.length).toBe(before.usage.length);
+    expect(after.projects.some((x) => x.id === projectId)).toBe(false);
+  });
+
+  it("créditos esgotados pausam a execução sem marcar falha", async () => {
+    const A = await makeActor("cr");
+    await hire(A);
+    const { sigma, ideas, bus } = setup(scriptedAI({ usage: 40_000 })); // ≈ 96 créditos por chamada; 1.000 de saldo
+    const projectId = await handoff(ideas, A);
+    await bus.drain();
+    await sigma.updateSettings(A, projectId, { tokenBudget: 10_000_000 }); // isola o teste do orçamento de tokens
+    await sigma.approvePlan(A, projectId);
+    await sigma.runner.idle(projectId);
+    const p = await sigma.get(A, projectId);
+    expect(p.status).toBe("needs_attention");
+    expect(p.activity.some((a) => a.type === "credits_exhausted")).toBe(true);
+    expect(p.tasks.some((t) => t.status === "failed")).toBe(false);
   });
 });

@@ -14,7 +14,7 @@ Regras do plano:
 - Cada tarefa deve ter instruções completas e autossuficientes em "description" (o agente só verá o que for necessário).
 - Use "dependsOn" quando uma tarefa precisar do resultado de outra; tarefas independentes podem rodar em paralelo.
 - Não crie trabalho duplicado: duas tarefas não devem produzir a mesma coisa.
-- Escolha apenas agentes do catálogo fornecido, usando o slug exato, e somente o necessário.
+- Atribua tarefas SOMENTE aos agentes listados em <selecao_de_agentes>, usando o slug exato, e somente o necessário. Respeite as capacidades, ferramentas e limites de cada um (ex.: pesquisa na web só para quem tem busca na web).
 - "team": cada agente usado com justificativa breve.
 - Critérios de qualidade objetivos e verificáveis por tarefa e para o projeto.
 - Respeite integralmente requisitos, restrições e preferências do usuário.
@@ -27,6 +27,8 @@ export function plannerPrompt(input: {
   conversation: string;
   directives: string[];
   agents: AgentInfoDTO[];
+  /** Agentes do Marketplace ainda não autorizados no projeto (para recomendação). */
+  recommendable?: { slug: string; name: string; role: string }[];
   settings: ProjectSettings;
   currentPlan?: ExecutionPlan;
   instructions?: string;
@@ -34,7 +36,10 @@ export function plannerPrompt(input: {
 }) {
   const catalog = input.agents
     .filter((a) => input.settings.selectionMode === "auto" || input.settings.manualAgents.includes(a.slug))
-    .map((a) => `- ${a.slug}: ${a.name} — ${a.role}. Capacidades: ${a.capabilities.join(", ")}. Limites: ${a.limitations.join("; ")}`)
+    .map(
+      (a) =>
+        `- ${a.slug}: ${a.name} — ${a.role}. Capacidades: ${a.capabilities.join(", ")}. Ferramentas disponíveis: ${a.tools.filter((t) => t.status === "available").map((t) => t.name).join(", ") || "nenhuma"}. Limites: ${a.limitations.join("; ")}`,
+    )
     .join("\n");
   const selection =
     input.settings.selectionMode === "manual"
@@ -46,6 +51,9 @@ export function plannerPrompt(input: {
     input.conversation ? `<conversa_com_usuario>\n${input.conversation}\n</conversa_com_usuario>` : "",
     input.directives.length ? `<diretivas_do_projeto>\n${input.directives.map((d) => `- ${d}`).join("\n")}\n</diretivas_do_projeto>` : "",
     `<selecao_de_agentes>\n${selection}\n${catalog}\n</selecao_de_agentes>`,
+    input.recommendable?.length
+      ? `<marketplace_nao_autorizados>\nAgentes do Marketplace que NÃO podem receber tarefas agora (não contratados ou não autorizados no projeto). Se algum deles melhoraria claramente o resultado, cite-o em recommendedAgents com o motivo:\n${input.recommendable.map((a) => `- ${a.slug}: ${a.name} — ${a.role}`).join("\n")}\n</marketplace_nao_autorizados>`
+      : "",
     input.currentPlan ? `<plano_atual>\n${JSON.stringify(input.currentPlan, null, 2)}\n</plano_atual>` : "",
     input.instructions ? `<alteracoes_pedidas>\n${input.instructions}\n</alteracoes_pedidas>\nRevise o plano atual aplicando as alterações pedidas e mantendo o restante.` : "Elabore o plano.",
     input.validationProblems?.length

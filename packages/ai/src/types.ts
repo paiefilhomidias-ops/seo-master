@@ -19,11 +19,18 @@ export type StructuredRequest<T> = {
   schema: z.ZodType<T>;
   effort?: Effort;
   maxTokens?: number;
+  /**
+   * Pesquisa real na web antes de responder (busca e leitura de páginas no
+   * servidor do provedor). As fontes retornadas vêm dos resultados reais.
+   */
+  webResearch?: { maxSearches?: number };
 };
 
 export type AIUsage = { provider: string; model: string; inputTokens: number; outputTokens: number };
 
-export type StructuredResult<T> = { data: T; usage: AIUsage };
+export type WebSource = { url: string; title: string };
+
+export type StructuredResult<T> = { data: T; usage: AIUsage; /** Fontes consultadas (somente com webResearch). */ sources?: WebSource[] };
 
 /**
  * Contrato de todo provedor de IA. Módulos dependem só desta interface;

@@ -94,7 +94,7 @@ describe("API do Sigma", () => {
     const ai = new FakeProvider().on("sigma.chat", () => ({ reply: "Qual é o objetivo?", actions: [], memory: [], projectName: "Canal de culinária" }));
     const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai, db: { kind: "pglite" }, background: false });
     const agents = await app.inject({ method: "GET", url: "/api/sigma/agents" });
-    expect(agents.json().length).toBeGreaterThanOrEqual(6);
+    expect(agents.json().length).toBe(5);
     const created = await app.inject({ method: "POST", url: "/api/sigma/projects", headers: { cookie: "sm_dev_user=demo-a" }, payload: { text: "Quero um canal de culinária" } });
     expect(created.statusCode).toBe(200);
     expect(created.json().name).toBe("Canal de culinária");
@@ -103,6 +103,27 @@ describe("API do Sigma", () => {
     expect(other.statusCode).toBe(404);
     const bad = await app.inject({ method: "POST", url: `/api/sigma/projects/${created.json().id}/plan/approve`, headers: { cookie: "sm_dev_user=demo-a" } });
     expect(bad.statusCode).toBe(409);
+    await app.close();
+  });
+});
+
+describe("API do Marketplace", () => {
+  it("créditos na sessão, contratação gratuita e isolamento", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sm-api-"));
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai: new FakeProvider(), db: { kind: "pglite" }, background: false });
+    const A = { cookie: "sm_dev_user=demo-a" };
+    const s = await app.inject({ method: "GET", url: "/api/session", headers: A });
+    expect(s.json().credits).toEqual({ balance: 1000, plan: "Gratuito" });
+    const ov = await app.inject({ method: "GET", url: "/api/agents/overview", headers: A });
+    expect(ov.json().firstVisit).toBe(true);
+    const hire = await app.inject({ method: "POST", url: "/api/agents/catalog/research-agent/hire", headers: A });
+    expect(hire.statusCode).toBe(200);
+    const hireId = hire.json().hireId;
+    expect((await app.inject({ method: "GET", url: "/api/session", headers: A })).json().credits.balance).toBe(1000);
+    expect((await app.inject({ method: "GET", url: `/api/agents/hires/${hireId}`, headers: { cookie: "sm_dev_user=demo-b" } })).statusCode).toBe(404);
+    expect((await app.inject({ method: "POST", url: "/api/agents/catalog/../hire", headers: A })).statusCode).toBe(404);
+    const off = await app.inject({ method: "PATCH", url: `/api/agents/hires/${hireId}`, headers: A, payload: { status: "inactive" } });
+    expect(off.json().status).toBe("inactive");
     await app.close();
   });
 });

@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { sigmaApi } from "./api";
 import { Badge, Button, Card, IconButton, InlineAlert, Input, Select, Textarea, cn, errorMessage } from "@seo-master/ui";
 import { Check, Pencil, Plus, Trash2, X } from "@seo-master/ui/icons";
 import type { AgentInfoDTO, ExecutionPlan, PlanTask, SigmaProjectDetailDTO } from "@seo-master/contracts";
@@ -91,6 +93,47 @@ function TaskEditor({
   );
 }
 
+/** Agentes do Marketplace que o Sigma recomenda contratar para este projeto. */
+function Recommendations({ project, recs, name }: { project: SigmaProjectDetailDTO; recs: ExecutionPlan["recommendedAgents"]; name: (s: string) => string }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const authorized = new Set(project.authorizedAgents.map((a) => a.slug));
+  const pending = recs.filter((r) => !authorized.has(r.agentSlug));
+  if (!pending.length) return null;
+  return (
+    <Card variant="highlight" padding="sm" className="mt-6 flex flex-col gap-2 px-4 py-3">
+      <Label>O Sigma recomenda</Label>
+      {error && <InlineAlert>{error}</InlineAlert>}
+      {pending.map((r) => (
+        <div key={r.agentSlug} className="flex items-start justify-between gap-3 text-sm">
+          <span><span className="font-medium text-fg">{name(r.agentSlug)}</span> <span className="text-fg-subtle">— {r.reason}</span></span>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={busy === r.agentSlug}
+            onClick={async () => {
+              setBusy(r.agentSlug);
+              setError(null);
+              try {
+                await sigmaApi.hireAndAuthorize(r.agentSlug, project.id);
+                await Promise.all([qc.invalidateQueries({ queryKey: ["sigma"] }), qc.invalidateQueries({ queryKey: ["agents"] })]);
+              } catch (e) {
+                setError(errorMessage(e));
+              } finally {
+                setBusy(null);
+              }
+            }}
+          >
+            Contratar e adicionar
+          </Button>
+        </div>
+      ))}
+      <p className="text-xs text-fg-subtle">Contratação gratuita. Depois, peça ao Sigma para revisar o plano incluindo o novo agente.</p>
+    </Card>
+  );
+}
+
 export function PlanPanel({
   project,
   agents,
@@ -157,7 +200,7 @@ export function PlanPanel({
           {[
             ["Tarefas", String(plan.estimate.tasks)],
             ["Tokens (estim.)", fmtTokens(plan.estimate.inputTokens + plan.estimate.outputTokens)],
-            ["Custo (estim.)", `US$ ${plan.estimate.estimatedUsd.toFixed(2)}`],
+            ["Créditos (estim.)", Math.ceil(plan.estimate.estimatedUsd * 100).toLocaleString("pt-BR")],
           ].map(([k, v]) => (
             <div key={k} className="rounded-md border border-line bg-ink-850 px-2 py-2">
               <div className="text-sm font-medium text-fg">{v}</div>
@@ -174,6 +217,10 @@ export function PlanPanel({
             </div>
           ))}
         </div>
+
+        {plan.data.recommendedAgents.length > 0 && (
+          <Recommendations project={project} recs={plan.data.recommendedAgents} name={name} />
+        )}
 
         <div className="mt-6 flex flex-col gap-5">
           {data.stages.map((s) => (

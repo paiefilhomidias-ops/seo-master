@@ -1,6 +1,6 @@
 import { AgentTaskOutput, type AgentInfoDTO } from "@seo-master/contracts";
 import type { AIProvider, StructuredResult } from "@seo-master/ai";
-import type { AgentDefinition, ContextScope, TaskContext } from "./types";
+import type { AgentDefinition, ContextScope, HireSettings, TaskContext } from "./types";
 
 /** Registro central de agentes. Módulos futuros registram novos agentes aqui. */
 export class AgentRegistry {
@@ -31,15 +31,22 @@ export class AgentRegistry {
   }
 
   info(): AgentInfoDTO[] {
-    return this.list().map(({ slug, name, role, description, capabilities, limitations }) => ({
-      slug,
-      name,
-      role,
-      description,
-      capabilities,
-      limitations,
-    }));
+    return this.list().map(agentInfo);
   }
+}
+
+export function agentInfo(d: AgentDefinition): AgentInfoDTO {
+  return {
+    slug: d.slug,
+    name: d.name,
+    role: d.role,
+    description: d.description,
+    capabilities: d.capabilities,
+    limitations: d.limitations,
+    tools: d.tools.map(({ name, description, status }) => ({ name, description, status })),
+    origin: d.origin,
+    icon: d.listing?.icon ?? "Bot",
+  };
 }
 
 /**
@@ -100,12 +107,33 @@ export async function executeAgentTask(
   ctx: TaskContext,
 ): Promise<StructuredResult<AgentTaskOutput>> {
   const scoped = scopeContext(def, ctx);
-  return ai.generateStructured({
+  const result = await ai.generateStructured({
     purpose: `agents.task.${def.slug}`,
-    system: `${def.instructions}\n\nVocê faz parte de uma equipe coordenada pelo Sigma Agent no SEO Master. Responda apenas com a entrega da sua tarefa.`,
+    system: systemPrompt(def, ctx.hireSettings) + "\n\nVocê faz parte de uma equipe coordenada pelo Sigma Agent no SEO Master. Responda apenas com a entrega da sua tarefa.",
     messages: [{ role: "user", content: renderTaskPrompt(scoped) }],
     schema: AgentTaskOutput,
     effort: def.effort,
     maxTokens: def.maxTokens,
+    webResearch: def.webResearch,
   });
+  return def.webResearch ? { ...result, data: withSources(result.data, result.sources ?? []) } : result;
+}
+
+/** Instruções do agente + instruções adicionais do contratante (sempre subordinadas às regras do agente). */
+export function systemPrompt(def: AgentDefinition, settings?: HireSettings) {
+  const extra = settings?.extraInstructions?.trim();
+  return extra
+    ? `${def.instructions}\n\nPreferências do usuário para este agente (siga-as quando não conflitarem com as regras acima):\n${extra}`
+    : def.instructions;
+}
+
+/**
+ * As referências de uma pesquisa vêm dos resultados reais da busca — anexadas
+ * pelo código, nunca escritas de memória pelo modelo.
+ */
+export function withSources(out: AgentTaskOutput, sources: { url: string; title: string }[]): AgentTaskOutput {
+  const list = sources.length
+    ? sources.map((s) => `- [${s.title.replace(/[[\]]/g, "")}](${s.url})`).join("\n")
+    : "- Nenhuma fonte web foi consultada nesta execução.";
+  return { ...out, deliverable: `${out.deliverable.trim()}\n\n## Fontes consultadas (verificadas pela busca)\n${list}` };
 }

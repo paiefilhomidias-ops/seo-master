@@ -7,7 +7,7 @@ reconstruir a coordenação.
 ## Peças
 | Peça | Onde | Papel |
 |---|---|---|
-| `AgentRegistry` + catálogo | `packages/agents` | Definição de agentes (papel, capacidades, **limites declarados**, escopos de contexto). Novos agentes = `registry.register(def)`. |
+| `AgentDirectoryPort` | `modules/sigma/src/core.ts` | Agentes vêm do Marketplace: só os contratados, ativos e autorizados no projeto (ver MARKETPLACE.md). |
 | `executeAgentTask` / `scopeContext` | `packages/agents` | Executa uma tarefa entregando **somente** os escopos que o agente declara (menor privilégio). |
 | `OutboxDispatcher` | `packages/events` | Entrega eventos de `domain_events` (ex.: handoff do Idea Studio) com retentativa; marca publicado só após sucesso. |
 | `SigmaService` | `modules/sigma/src/service.ts` | Operações do usuário: conversa, plano, aprovações, ajustes, controle da execução, memória. |

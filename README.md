@@ -7,6 +7,8 @@ apps/web        Next.js — central de comando (chat, módulos, design system)
 apps/api        Fastify — API, autenticação, arquivos e módulos
 modules/ideas   Idea Studio (entrevista → briefing → Sigma Agent)
 modules/sigma   Sigma Agent (planejamento, coordenação, revisão e entrega)
+modules/agents  Agent Marketplace, Meus Agentes e diretório de agentes
+packages/billing Planos, créditos e medição de uso de IA
 packages/agents Registro e execução de agentes especialistas
 packages/events Despacho de eventos de domínio (outbox)
 packages/db     Esquema Postgres (Drizzle), migrações e RLS
@@ -29,4 +31,4 @@ pnpm typecheck
 Sem `DATABASE_URL`, a API usa Postgres embarcado (PGlite) em `apps/api/.data/`. Em desenvolvimento há dois usuários
 de demonstração (troca no rodapé da barra lateral) para verificar o isolamento de dados.
 
-Documentação: [docs/ARQUITETURA.md](docs/ARQUITETURA.md) · [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) · [docs/modules/IDEA-STUDIO.md](docs/modules/IDEA-STUDIO.md) · [docs/modules/SIGMA.md](docs/modules/SIGMA.md) · [e2e/README.md](e2e/README.md)
+Documentação: [docs/ARQUITETURA.md](docs/ARQUITETURA.md) · [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) · [docs/modules/IDEA-STUDIO.md](docs/modules/IDEA-STUDIO.md) · [docs/modules/SIGMA.md](docs/modules/SIGMA.md) · [docs/modules/MARKETPLACE.md](docs/modules/MARKETPLACE.md) · [e2e/README.md](e2e/README.md)

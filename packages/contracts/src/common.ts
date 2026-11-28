@@ -21,5 +21,6 @@ export const SessionDTO = z.object({
   user: z.object({ id: z.string(), name: z.string(), email: z.string() }),
   workspace: z.object({ id: z.string(), name: z.string() }),
   aiConfigured: z.boolean(),
+  credits: z.object({ balance: z.number(), plan: z.string() }),
 });
 export type SessionDTO = z.infer<typeof SessionDTO>;

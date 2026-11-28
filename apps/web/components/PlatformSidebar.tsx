@@ -63,7 +63,10 @@ export function PlatformSidebar() {
             <>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm text-fg">{user}</div>
-                <div className="truncate text-xs text-fg-subtle">{workspace}</div>
+                <div className="truncate text-xs text-fg-subtle">
+                  {workspace}
+                  {session.data && ` · ${session.data.credits.balance.toLocaleString("pt-BR")} créditos`}
+                </div>
               </div>
               <ActionMenu
                 label="Trocar usuário de demonstração"

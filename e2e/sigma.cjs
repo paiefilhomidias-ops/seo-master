@@ -10,6 +10,13 @@ const B = 'http://localhost:3100';
   p.on('console', m => m.type() === 'error' && errors.push('console ' + m.text()));
   const step = async (name, fn) => { try { await fn(); console.log('ok   ' + name); } catch (e) { console.log('FAIL ' + name + ': ' + e.message.split('\n')[0]); await p.screenshot({ path: `${SP}/sfail-${name.replace(/\W+/g,'-')}.png` }); await b.close(); process.exit(1); } };
 
+  await step('contrata agentes (pré-condição)', async () => {
+    await p.goto(B + '/agentes', { waitUntil: 'networkidle' });
+    for (const slug of ['research-agent', 'script-agent', 'seo-agent']) {
+      const r = await p.request.post(B + '/api/agents/catalog/' + slug + '/hire');
+      if (!r.ok()) throw new Error('hire ' + slug + ' ' + r.status());
+    }
+  });
   await step('idea studio -> sigma', async () => {
     await p.goto(B + '/ideias', { waitUntil: 'networkidle' });
     await p.getByRole('textbox', { name: 'Mensagem' }).fill('Série de Shorts de finanças. Nada de indicar investimentos.');
@@ -29,6 +36,15 @@ const B = 'http://localhost:3100';
     await p.getByText('Aguardando você').waitFor();
     await p.waitForTimeout(400);
     await p.screenshot({ path: SP + '/sigma-1-plan.png' });
+  });
+  await step('recomendação do Sigma: contratar e adicionar', async () => {
+    await p.getByText('O Sigma recomenda').waitFor();
+    await p.getByText('Shorts Architect').first().waitFor();
+    await p.getByRole('button', { name: 'Contratar e adicionar' }).click();
+    await p.getByText('O Sigma recomenda').waitFor({ state: 'detached', timeout: 10000 });
+    const id = p.url().split('/').pop();
+    const d = await (await p.request.get(B + '/api/sigma/projects/' + id)).json();
+    if (!d.authorizedAgents.some((a) => a.slug === 'shorts-architect')) throw new Error('não autorizado');
   });
   await step('edita o plano (nova versão)', async () => {
     await p.getByRole('button', { name: 'Editar plano' }).click();

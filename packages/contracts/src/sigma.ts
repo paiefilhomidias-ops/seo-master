@@ -86,6 +86,10 @@ export const ExecutionPlan = z.object({
   tasks: z.array(PlanTask),
   qualityCriteria: z.array(z.string()).describe("Critérios de qualidade gerais do projeto"),
   risks: z.array(z.string()).describe("Riscos ou pontos de atenção"),
+  recommendedAgents: z
+    .array(z.object({ agentSlug: z.string(), reason: z.string() }))
+    .default([])
+    .describe("Agentes do Marketplace AINDA NÃO autorizados no projeto que melhorariam o resultado; [] se nenhum"),
 });
 export type ExecutionPlan = z.infer<typeof ExecutionPlan>;
 
@@ -275,6 +279,8 @@ export const CostDTO = z.object({
   estimatedUsd: z.number(),
   budgetTokens: z.number(),
   aiCalls: z.number(),
+  /** Créditos consumidos pelo projeto. */
+  credits: z.number(),
 });
 export type CostDTO = z.infer<typeof CostDTO>;
 
@@ -285,6 +291,9 @@ export const AgentInfoDTO = z.object({
   description: z.string(),
   capabilities: z.array(z.string()),
   limitations: z.array(z.string()),
+  tools: z.array(z.object({ name: z.string(), description: z.string(), status: z.enum(["available", "planned"]) })),
+  origin: z.enum(["marketplace", "custom"]),
+  icon: z.string(),
 });
 export type AgentInfoDTO = z.infer<typeof AgentInfoDTO>;
 
@@ -308,6 +317,8 @@ export const SigmaProjectDetailDTO = SigmaProjectSummaryDTO.extend({
   memory: z.array(MemoryEntryDTO),
   activity: z.array(ActivityDTO),
   cost: CostDTO,
+  /** Agentes contratados e autorizados neste projeto (Marketplace). */
+  authorizedAgents: z.array(z.object({ slug: z.string(), hireId: z.string(), name: z.string() })),
   /** Ações que aguardam o usuário (para destacar na interface). */
   pending: z.array(z.object({ type: z.enum(["plan", "task", "delivery", "attention"]), label: z.string(), taskKey: z.string().nullable() })),
 });

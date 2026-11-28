@@ -9,4 +9,5 @@ pnpm --filter @seo-master/api exec tsx test/e2e-server.ts &      # API de teste 
 pnpm --filter @seo-master/web exec next start -p 3100 &
 node e2e/idea-studio.cjs /tmp/e2e-out      # reinicie a API de teste entre as suítes
 node e2e/sigma.cjs /tmp/e2e-out
+node e2e/marketplace.cjs /tmp/e2e-out
 ```

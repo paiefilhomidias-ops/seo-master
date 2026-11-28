@@ -69,13 +69,18 @@ function defaultTab(p: SigmaProjectDetailDTO): Tab {
   return "plan";
 }
 
-export type SigmaWorkspaceProps = { projectId?: string; onOpen: (projectId: string | null) => void };
+export type SigmaWorkspaceProps = {
+  projectId?: string;
+  onOpen: (projectId: string | null) => void;
+  /** Navegação para outras áreas (ex.: Marketplace). */
+  onNavigate?: (href: string) => void;
+};
 
 /**
  * Centro de comando do Sigma: conversa, plano, execução, entrega,
  * memória e ajustes de cada projeto — no layout universal de chat.
  */
-export function SigmaWorkspace({ projectId, onOpen }: SigmaWorkspaceProps) {
+export function SigmaWorkspace({ projectId, onOpen, onNavigate }: SigmaWorkspaceProps) {
   const qc = useQueryClient();
   const projects = useSigmaProjects();
   const detail = useSigmaProject(projectId);
@@ -187,6 +192,12 @@ export function SigmaWorkspace({ projectId, onOpen }: SigmaWorkspaceProps) {
 
   const composerTop = (
     <div className="flex flex-col gap-2">
+      {p && p.authorizedAgents.length === 0 && (
+        <InlineAlert tone="warning" className="flex items-center justify-between gap-3">
+          <span>Nenhum agente está autorizado neste projeto. Contrate especialistas no Marketplace (gratuito) e adicione-os em Ajustes.</span>
+          {onNavigate && <Button size="sm" variant="outline" onClick={() => onNavigate("/agentes/marketplace")}>Abrir Marketplace</Button>}
+        </InlineAlert>
+      )}
       {p && p.pending.length > 0 && (
         <InlineAlert tone="warning" className="flex flex-col gap-1">
           <span className="font-medium">Aguardando você</span>
@@ -209,7 +220,7 @@ export function SigmaWorkspace({ projectId, onOpen }: SigmaWorkspaceProps) {
   const headerActions = p && (
     <>
       <span className="hidden text-xs text-fg-subtle sm:inline" title="Consumo real do projeto">
-        {fmtTokens(p.cost.inputTokens + p.cost.outputTokens)} tokens · US$ {p.cost.estimatedUsd.toFixed(2)}
+        {p.cost.credits.toLocaleString("pt-BR")} créditos · {fmtTokens(p.cost.inputTokens + p.cost.outputTokens)} tokens
       </span>
       {p.status === "running" && <Button variant="ghost" size="sm" leftIcon={<Pause size={16} />} loading={mutate.isPending} onClick={() => void run(() => sigmaApi.pause(p.id)).catch((e) => setError({ message: errorMessage(e), retry: false }))}>Pausar</Button>}
       {["paused", "needs_attention"].includes(p.status) && p.plan?.status === "approved" && (

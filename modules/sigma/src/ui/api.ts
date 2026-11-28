@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@seo-master/ui";
 import type {
+  HireSummaryDTO,
   AgentInfoDTO,
   AttachmentDTO,
   ExecutionPlan,
@@ -30,6 +31,14 @@ export const sigmaApi = {
   addShared: (id: string, content: string) => apiRequest<SigmaProjectDetailDTO>(`${P(id)}/memory/shared`, { method: "POST", body: json({ content }) }),
   task: (id: string, key: string, action: "approve" | "rerun" | "accept" | "cancel", body?: { feedback?: string; agentSlug?: string }) =>
     apiRequest<SigmaProjectDetailDTO>(`${P(id)}/tasks/${encodeURIComponent(key)}/${action}`, { method: "POST", body: json(body ?? {}) }),
+  /* Marketplace: agentes contratados e autorização no projeto */
+  hires: () => apiRequest<HireSummaryDTO[]>("/agents/hires"),
+  authorize: (hireId: string, projectId: string) => apiRequest(`/agents/hires/${hireId}/projects`, { method: "POST", body: json({ projectId }) }),
+  unauthorize: (hireId: string, projectId: string) => apiRequest(`/agents/hires/${hireId}/projects/${projectId}`, { method: "DELETE" }),
+  hireAndAuthorize: async (slug: string, projectId: string) => {
+    const h = await apiRequest<HireSummaryDTO>(`/agents/catalog/${slug}/hire`, { method: "POST" });
+    await apiRequest(`/agents/hires/${h.hireId}/projects`, { method: "POST", body: json({ projectId }) });
+  },
   upload: (file: File) => {
     const form = new FormData();
     form.append("file", file);
@@ -43,7 +52,8 @@ export const sigmaKeys = { list: ["sigma"] as const, agents: ["sigma", "agents"]
 const LIVE = new Set(["running", "consolidating", "planning", "awaiting_sigma"]);
 
 export const useSigmaProjects = () => useQuery({ queryKey: sigmaKeys.list, queryFn: sigmaApi.list, refetchInterval: 5_000 });
-export const useAgents = () => useQuery({ queryKey: sigmaKeys.agents, queryFn: sigmaApi.agents, staleTime: Infinity });
+export const useAgents = () => useQuery({ queryKey: sigmaKeys.agents, queryFn: sigmaApi.agents, staleTime: 60_000 });
+export const useHires = () => useQuery({ queryKey: ["agents", "hires"], queryFn: sigmaApi.hires });
 export const useSigmaProject = (id?: string) =>
   useQuery({
     queryKey: sigmaKeys.detail(id ?? ""),

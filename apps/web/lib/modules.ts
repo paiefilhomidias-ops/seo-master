@@ -22,7 +22,7 @@ export const modules: PlatformModule[] = [
   { slug: "projetos", label: "Projetos", description: "Projetos, tarefas e entregas por canal.", icon: FolderKanban, section: "Criar", ready: false },
   { slug: "shorts", label: "Shorts Studio", description: "Roteiro, cenas e narração de YouTube Shorts com IA.", icon: Clapperboard, section: "Criar", ready: false },
   { slug: "sigma", label: "Sigma Agent", description: "Coordene a equipe de agentes do plano à entrega.", icon: Sigma, section: "Agentes", ready: true },
-  { slug: "agentes", label: "Agentes", description: "Crie, contrate e configure agentes especializados.", icon: Bot, section: "Agentes", ready: false },
+  { slug: "agentes", label: "Agentes", description: "Contrate, crie e gerencie agentes especializados.", icon: Bot, section: "Agentes", ready: true },
   { slug: "equipes", label: "Equipes", description: "Monte equipes de agentes coordenadas pelo Sigma Agent.", icon: Users, section: "Agentes", ready: false },
   { slug: "canvas", label: "Agent Canvas", description: "Acompanhe visualmente o trabalho dos agentes.", icon: Workflow, section: "Agentes", ready: false },
   { slug: "metricas", label: "Métricas", description: "Desempenho dos seus canais em um só lugar.", icon: BarChart3, section: "Crescer", ready: false },

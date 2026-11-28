@@ -1,0 +1,54 @@
+import { z } from "zod";
+import { AnthropicProvider } from "../src";
+
+/** Respostas simuladas da API (sem rede): pause_turn, citações e saída estruturada. */
+function fakeFetch(responses: unknown[]) {
+  const bodies: Record<string, unknown>[] = [];
+  const fn = (async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    const body = responses.shift();
+    return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json", "request-id": "req_test" } });
+  }) as unknown as typeof fetch;
+  return { fn, bodies };
+}
+
+const msg = (content: unknown[], stop_reason: string, usage = { input_tokens: 100, output_tokens: 50 }) => ({
+  id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-5", content, stop_reason, stop_sequence: null, usage,
+});
+
+describe("AnthropicProvider — pesquisa na web", () => {
+  it("retoma pause_turn, coleta fontes citadas e estrutura o relatório", async () => {
+    const { fn, bodies } = fakeFetch([
+      msg(
+        [
+          { type: "server_tool_use", id: "srvtoolu_1", name: "web_search", input: { query: "x" } },
+          { type: "web_search_tool_result", tool_use_id: "srvtoolu_1", content: [
+            { type: "web_search_result", url: "https://a.org/1", title: "Fonte A", encrypted_content: "e", page_age: null },
+            { type: "web_search_result", url: "https://b.org/2", title: "Fonte B", encrypted_content: "e", page_age: null },
+          ] },
+        ],
+        "pause_turn",
+      ),
+      msg([{ type: "text", text: "Descoberta importante.", citations: [{ type: "web_search_result_location", url: "https://a.org/1", title: "Fonte A", cited_text: "c", encrypted_index: "i" }] }], "end_turn"),
+      msg([{ type: "text", text: JSON.stringify({ resumo: "ok" }) }], "end_turn", { input_tokens: 10, output_tokens: 5 }),
+    ]);
+    const ai = new AnthropicProvider({ apiKey: "sk-test", fetch: fn });
+    const res = await ai.generateStructured({
+      purpose: "t", system: "s", messages: [{ role: "user", content: "pesquise" }], schema: z.object({ resumo: z.string() }), webResearch: { maxSearches: 3 },
+    });
+    expect(res.data).toEqual({ resumo: "ok" });
+    expect(res.sources).toEqual([{ url: "https://a.org/1", title: "Fonte A" }]); // só as citadas
+    expect(res.usage.inputTokens).toBe(210);
+    expect(bodies).toHaveLength(3);
+    expect((bodies[0]!.tools as { type: string }[]).map((t) => t.type)).toEqual(["web_search_20260209", "web_fetch_20260209"]);
+    expect(bodies[1]!.messages).toHaveLength(2); // retomada com o conteúdo do assistente
+    expect(JSON.stringify(bodies[2]!.messages)).toContain("https://a.org/1");
+    expect(bodies[2]!.tools).toBeUndefined(); // fase de estruturação sem ferramentas
+  });
+
+  it("recusa vira erro de domínio", async () => {
+    const { fn } = fakeFetch([msg([], "refusal")]);
+    const ai = new AnthropicProvider({ apiKey: "sk-test", fetch: fn });
+    await expect(ai.generateStructured({ purpose: "t", system: "s", messages: [{ role: "user", content: "x" }], schema: z.object({}), webResearch: {} })).rejects.toMatchObject({ code: "refused" });
+  });
+});

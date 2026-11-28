@@ -4,7 +4,7 @@ import { AddSharedKnowledgeInput, SigmaSendInput, TaskActionInput, UpdatePlanInp
 import { SigmaError, type Actor } from "./core";
 import type { SigmaService } from "./service";
 
-const STATUS: Record<SigmaError["code"], number> = { not_found: 404, conflict: 409, validation_error: 400, ai_unavailable: 503, ai_refused: 422 };
+const STATUS: Record<SigmaError["code"], number> = { not_found: 404, conflict: 409, validation_error: 400, ai_unavailable: 503, ai_refused: 422, insufficient_credits: 402 };
 const Params = z.object({ id: z.uuid() });
 const TaskParams = z.object({ id: z.uuid(), key: z.string().min(1).max(40) });
 
@@ -25,7 +25,7 @@ export function registerSigmaRoutes(app: FastifyInstance, deps: { service: Sigma
   const id = (req: FastifyRequest) => Params.parse(req.params).id;
   const task = (req: FastifyRequest) => TaskParams.parse(req.params);
 
-  app.get("/sigma/agents", handle(async () => service.agents()));
+  app.get("/sigma/agents", handle((_r, a) => service.agents(a)));
   app.get("/sigma/projects", handle((_r, a) => service.list(a)));
   app.post("/sigma/projects", handle((r, a) => service.create(a, SigmaSendInput.parse(r.body ?? {}))));
   app.get("/sigma/projects/:id", handle((r, a) => service.get(a, id(r))));

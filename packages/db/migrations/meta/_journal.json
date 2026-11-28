@@ -36,6 +36,20 @@
       "when": 1795822493489,
       "tag": "0004_task_failures",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795824002586,
+      "tag": "0005_marketplace",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795824003254,
+      "tag": "0006_marketplace_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,7 @@ const STATUS: Record<DomainError["code"], number> = {
   validation_error: 400,
   ai_unavailable: 503,
   ai_refused: 422,
+  insufficient_credits: 402,
 };
 
 /**

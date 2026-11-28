@@ -37,6 +37,8 @@ export const users = pgTable("users", {
 export const workspaces = pgTable("workspaces", {
   id: id(),
   name: text("name").notNull(),
+  /** Plano do workspace (limites e créditos mensais definidos em @seo-master/billing). */
+  plan: text("plan").notNull().default("free"),
   createdBy: uuid("created_by").notNull().references(() => users.id),
   createdAt: createdAt(),
 });
@@ -223,9 +225,13 @@ export const usageEvents = pgTable(
     outputTokens: integer("output_tokens").notNull().default(0),
     refType: text("ref_type"),
     refId: uuid("ref_id"),
+    /** Agente que gerou o consumo (quando aplicável). */
+    agentSlug: text("agent_slug"),
+    hireId: uuid("hire_id"),
+    credits: integer("credits").notNull().default(0),
     createdAt: createdAt(),
   },
-  (t) => [index("usage_events_ws_idx").on(t.workspaceId, t.createdAt)],
+  (t) => [index("usage_events_ws_idx").on(t.workspaceId, t.createdAt), index("usage_events_hire_idx").on(t.hireId, t.createdAt)],
 );
 
 /* ---------------- Sigma Agent ---------------- */
@@ -385,4 +391,116 @@ export const projectActivity = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("project_activity_project_seq_idx").on(t.projectId, t.seq)],
+);
+
+/* ---------------- Créditos ---------------- */
+
+/** Livro-razão imutável de créditos: saldo = soma de `delta`. */
+export const creditLedger = pgTable(
+  "credit_ledger",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    delta: integer("delta").notNull(),
+    reason: text("reason", { enum: ["grant", "usage", "adjustment"] }).notNull(),
+    description: text("description").notNull(),
+    /** Evita lançamentos duplicados (ex.: concessão mensal "grant:2026-11"). */
+    idempotencyKey: text("idempotency_key"),
+    usageEventId: uuid("usage_event_id"),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("credit_ledger_ws_idx").on(t.workspaceId, t.createdAt), uniqueIndex("credit_ledger_idem_uq").on(t.workspaceId, t.idempotencyKey)],
+);
+
+/* ---------------- Agentes: Marketplace e AI Agent Studio ---------------- */
+
+/** Agentes criados pelo usuário (AI Agent Studio). Publicação pública exige revisão. */
+export const customAgents = pgTable(
+  "custom_agents",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    name: text("name").notNull(),
+    role: text("role").notNull(),
+    description: text("description").notNull(),
+    instructions: text("instructions").notNull(),
+    capabilities: jsonb("capabilities").notNull(),
+    limitations: jsonb("limitations").notNull(),
+    contextScopes: text("context_scopes").array().notNull(),
+    icon: text("icon").notNull().default("Bot"),
+    visibility: text("visibility", { enum: ["private", "submitted", "published", "rejected"] }).notNull().default("private"),
+    reviewNotes: text("review_notes"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("custom_agents_ws_idx").on(t.workspaceId)],
+);
+
+/** Contratação de um agente pelo workspace (catálogo oficial ou agente próprio). */
+export const agentHires = pgTable(
+  "agent_hires",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    agentSlug: text("agent_slug"),
+    customAgentId: uuid("custom_agent_id").references(() => customAgents.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["active", "inactive"] }).notNull().default("active"),
+    settings: jsonb("settings").notNull().default(sql`'{}'::jsonb`),
+    hiredBy: uuid("hired_by").notNull().references(() => users.id),
+    hiredAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("agent_hires_ws_slug_uq").on(t.workspaceId, t.agentSlug),
+    uniqueIndex("agent_hires_ws_custom_uq").on(t.workspaceId, t.customAgentId),
+  ],
+);
+
+/** Autorização de um agente contratado em um projeto. Remover não apaga histórico. */
+export const projectAgents = pgTable(
+  "project_agents",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    projectId: projectRef(),
+    hireId: uuid("hire_id").notNull().references(() => agentHires.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["active", "removed"] }).notNull().default("active"),
+    addedBy: uuid("added_by").notNull().references(() => users.id),
+    addedAt: createdAt(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("project_agents_project_hire_uq").on(t.projectId, t.hireId)],
+);
+
+/** Conversas individuais com um agente contratado. */
+export const agentConversations = pgTable(
+  "agent_conversations",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    hireId: uuid("hire_id").notNull().references(() => agentHires.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("agent_conversations_hire_idx").on(t.hireId, t.updatedAt)],
+);
+
+export const agentMessages = pgTable(
+  "agent_messages",
+  {
+    id: id(),
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+    workspaceId: wsRef(),
+    conversationId: uuid("conversation_id").notNull().references(() => agentConversations.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    content: text("content").notNull(),
+    attachmentIds: uuid("attachment_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    metadata: jsonb("metadata").notNull().default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (t) => [index("agent_messages_conv_seq_idx").on(t.conversationId, t.seq)],
 );

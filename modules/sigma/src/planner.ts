@@ -41,7 +41,7 @@ export function validatePlan(plan: ExecutionPlan, registry: AgentRegistry, setti
   const allowed = settings.selectionMode === "manual" ? new Set(settings.manualAgents) : null;
   for (const t of plan.tasks) {
     if (!stages.has(t.stageKey)) problems.push(`tarefa ${t.key} usa etapa inexistente "${t.stageKey}"`);
-    if (!registry.get(t.agentSlug)) problems.push(`tarefa ${t.key} usa agente inexistente "${t.agentSlug}"`);
+    if (!registry.get(t.agentSlug)) problems.push(`tarefa ${t.key} usa "${t.agentSlug}", que não está contratado/autorizado neste projeto`);
     else if (allowed && !allowed.has(t.agentSlug)) problems.push(`tarefa ${t.key} usa "${t.agentSlug}", fora da equipe escolhida pelo usuário`);
     for (const d of t.dependsOn) {
       if (!keys.has(d)) problems.push(`tarefa ${t.key} depende de "${d}", que não existe`);
