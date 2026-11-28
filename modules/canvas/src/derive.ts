@@ -128,9 +128,10 @@ export type StateInput = {
   layout: { version: number; data: CanvasLayout };
   engineActive: boolean;
   approvedVersion: number | null;
+  teams?: CanvasStateDTO["teams"];
 };
 
-export function buildCanvasState({ detail: d, agentsInfo, hires, usage, layout, engineActive, approvedVersion }: StateInput): CanvasStateDTO {
+export function buildCanvasState({ detail: d, agentsInfo, hires, usage, layout, engineActive, approvedVersion, teams = [] }: StateInput): CanvasStateDTO {
   const info = new Map(agentsInfo.map((a) => [a.slug, a]));
   const authorized = new Set(d.authorizedAgents.map((a) => a.slug));
   const plan = d.plan?.data;
@@ -174,6 +175,7 @@ export function buildCanvasState({ detail: d, agentsInfo, hires, usage, layout, 
     usage: sumUsage(usage),
     layout,
     recentActivity: d.activity.slice(0, 30),
+    teams,
   };
 }
 

@@ -78,3 +78,8 @@ sinal `notify` do `SigmaCore` e o consumo por tarefa (`usage_events.task_key`).
   por fila/Realtime mantendo as interfaces.
 - Agentes produzem texto; mídia, pesquisa na web e publicação chegam como novos agentes/ferramentas.
 - Tela do Sigma: consulta periódica (1,5 s durante a execução). O Agent Canvas já recebe mudanças por SSE.
+
+## Equipes (AI Teams)
+`SigmaDeps.teams` (`TeamContextPort`) informa as equipes associadas ao projeto. O planejador recebe
+papéis, líder e acordos; cada agente recebe `<sua_equipe>`; `resume` recusa equipe pausada;
+`reassignAgent` redistribui tarefas após substituição. Detalhes em `AI-TEAMS.md`.

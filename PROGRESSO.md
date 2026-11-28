@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 28/11/2026 (Bloco 8 concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 28/11/2026 (Bloco 9 concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -14,9 +14,10 @@
 | 6 | Agent Marketplace | ✅ Concluído |
 | 7 | AI Agent Studio | ✅ Concluído |
 | 8 | Agent Canvas | ✅ Concluído |
-| 9 | AI Teams (equipes de agentes) | ⏭️ Próximo recomendado |
+| 9 | AI Teams (equipes de agentes) | ✅ Concluído |
+| 27 | Agent Core (infraestrutura central de agentes) | ⏭️ Próximo recomendado |
 
-**Testes:** 65 testes automatizados + 5 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas), todos passando após o Bloco 8.
+**Testes:** 69 testes automatizados + 6 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes), todos passando após o Bloco 9.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
@@ -80,6 +81,21 @@ Detalhes em `docs/modules/AGENT-CANVAS.md`.
 **Arquivos criados (Bloco 8):** `modules/canvas/**` (derive, service, routes, manifest, ui/: CanvasBoard, CanvasHome, DetailPanel, FlowEditor, HistoryPanel, nodes, api; test/canvas.test.ts), `packages/contracts/src/canvas.ts`, `packages/db/migrations/0010_canvas.sql`, `0011_canvas_rls.sql`, `apps/web/components/CanvasRoutes.tsx`, `apps/web/app/(platform)/canvas/**`, `e2e/canvas.cjs`, `docs/modules/AGENT-CANVAS.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/billing/src/index.ts`, `packages/events/src/index.ts`, `packages/contracts/src/index.ts`, `packages/ui/src/icons.ts`, `packages/ui/src/components/Overlay.tsx`, `modules/sigma/src/{core,engine}.ts`, `apps/api/src/app.ts`, `apps/api/test/api.test.ts`, `apps/api/package.json`, `apps/web/{package.json,next.config.ts,lib/modules.ts}`, `docs/modules/SIGMA.md`, `e2e/README.md`.
 
+### Bloco 9 — AI Teams (`modules/teams`, rotas `/equipes`, `/equipes/nova`, `/equipes/:id`)
+Detalhes em `docs/modules/AI-TEAMS.md`.
+- Equipes **compartilhadas** (vários projetos) e **exclusivas** (um projeto); nome, descrição, objetivo, acordos de trabalho, ícone e cor.
+- Membros do Marketplace e do AI Agent Studio (só contratados), responsabilidades, ordem, **líder**; **“Sugerir com o Sigma”** (IA real, consome créditos, filtra agentes inventados).
+- **Associação a projetos**: autoriza membros (Marketplace), põe o Sigma em seleção manual com a equipe e aplica a coordenação (automática / aprovar plano / aprovar cada etapa → autonomia).
+- **Sigma coordena**: planejador recebe papéis, líder e acordos (tarefa final de integração do líder); cada agente recebe `<sua_equipe>` (Agent Core). Fila, paralelismo, revisões, conflitos, falhas e custos são os do Sigma — nenhum sistema paralelo.
+- **Substituição com redistribuição** de tarefas; remoção bloqueada se houver trabalho sem substituto.
+- **Pausar** (pausa segura dos projetos; Sigma não retoma com equipe pausada), **reativar** (retoma o que a pausa interrompeu), **arquivar/restaurar**, **duplicar**.
+- Painel: agentes e responsabilidades, estado real agregado, progresso, consumo por agente, tarefas com dependências, pendências, projetos, contribuições e histórico; tempo real pelo SSE do Canvas.
+- **Agent Canvas**: moldura da equipe e selo de líder na visão de equipe.
+- Banco: `agent_teams`, `agent_team_members`, `project_teams`, `agent_team_events` (RLS) — migrações `0012_teams.sql`, `0013_teams_rls.sql`.
+
+**Arquivos criados (Bloco 9):** `modules/teams/**` (context, service, routes, manifest, ui/: TeamsPages, TeamForm, api; test/teams.test.ts), `packages/contracts/src/teams.ts`, `packages/db/migrations/0012_teams.sql`, `0013_teams_rls.sql`, `apps/web/components/TeamsRoutes.tsx`, `apps/web/app/(platform)/equipes/**`, `e2e/teams.cjs`, `docs/modules/AI-TEAMS.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/contracts/src/{index,canvas}.ts`, `packages/agents/src/{types,executor}.ts`, `packages/ui/src/icons.ts`, `modules/sigma/src/{core,service,engine,prompts}.ts`, `modules/canvas/src/{derive,service}.ts`, `modules/canvas/src/ui/{nodes,CanvasBoard}.tsx`, `apps/api/src/app.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/api/package.json`, `apps/web/{package.json,next.config.ts,lib/modules.ts}`, `docs/modules/{SIGMA,AGENT-CANVAS}.md`, `e2e/README.md`.
+
 ---
 
 ## Decisões importantes
@@ -130,38 +146,46 @@ seo-master/
 │  │  ├─ src/ (app.ts, server.ts, auth.ts, files.ts, storage.ts, config.ts)
 │  │  └─ test/ (api.test.ts, e2e-server.ts — servidor com IA de teste)
 │  └─ web/                      Next.js
-│     ├─ app/(platform)/        rotas: / (chat), ideias, sigma, agentes/*, canvas/*, design-system, [module] (em breve)
+│     ├─ app/(platform)/        rotas: / (chat), ideias, sigma, agentes/*, canvas/*, equipes/*, design-system, [module] (em breve)
 │     ├─ components/            sidebar, rotas cliente dos módulos, providers
 │     └─ lib/modules.ts         registro de navegação dos módulos
 ├─ modules/
 │  ├─ ideas/                    Idea Studio (service, routes, interview, prompts, ui/)
 │  ├─ sigma/                    Sigma Agent (core, engine, runner, service, planner, policy, prompts, routes, ui/)
 │  ├─ canvas/                   Agent Canvas (derive, service, routes com SSE, ui/)
+│  ├─ teams/                    AI Teams (context, service, routes, ui/)
 │  └─ agents/                   Marketplace + Studio + workflows (directory, service, studio, workflows, svg, ui/)
 ├─ packages/
 │  ├─ ui/                       Design System (tokens, componentes, chat, ícones, theme.css)
 │  ├─ contracts/                Schemas Zod compartilhados (ideas, sigma, agents, studio)
-│  ├─ db/                       Esquema Drizzle, migrações 0000–0011, RLS
+│  ├─ db/                       Esquema Drizzle, migrações 0000–0013, RLS
 │  ├─ ai/                       Provedores de IA, catálogo de modelos, provedor de teste
 │  ├─ agents/                   Catálogo de agentes, ferramentas, compilador de instruções, executor
 │  ├─ billing/                  Planos e créditos
 │  ├─ events/                   Despachante do outbox e ChangeHub (tempo real)
 │  └─ config/                   tsconfig base
-├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas)
+├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams)
 └─ docs/
    ├─ ARQUITETURA.md, DESIGN-SYSTEM.md
-   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS)
+   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS)
 ```
 
 ---
 
 ## O que ainda falta
 
-### Próximo bloco recomendado: Bloco 9 — AI Teams
-Segue a Fase 3 (Sistema de agentes). Os grupos visuais do Canvas são o ponto de partida: equipes reais
-(exclusivas de canal e compartilhadas), líderes, responsabilidades, permissões, memória de equipe,
-associação a projetos, modelos de equipe e coordenação pelo Sigma. Em seguida, formalizar o
-**Agent Core (Bloco 27)** — hoje distribuído em `packages/agents` + Sigma — e as memórias de canal/equipe.
+### Próximo bloco recomendado: Bloco 27 — Agent Core
+Conclui a Fase 3 (Sistema de agentes): formalizar a infraestrutura central hoje distribuída entre
+`packages/agents` e o Sigma — contrato único de execução, memória por escopo (individual, compartilhada,
+**de equipe**, de canal, de projeto, bibliotecas) com permissões, comunicação padronizada entre agentes,
+registro de falhas e custos por agente/tarefa/usuário/projeto. Depois, Fase 2 (Projects & AI Workspace,
+Bloco 20) para dar às equipes o contexto de projetos/canais.
+
+### Pendências do Bloco 9
+- [ ] Vínculo de equipes exclusivas a **canais** (depende do módulo Canais / Bloco 16).
+- [ ] Memória própria da equipe (Bloco 27).
+- [ ] Integração com Projects & AI Workspace, SEO Master Workspace, YouTube Analytics e SEO Knowledge Studio (módulos ainda não construídos).
+- [ ] Revisão por pares automática entre agentes (hoje: tarefa de integração do líder + revisão do Sigma).
 
 ### Pendências do Bloco 8 (melhorias futuras)
 - [ ] Tempo real com várias instâncias (Supabase Realtime/Redis no lugar do `ChangeHub` em processo).

@@ -12,4 +12,5 @@ node e2e/sigma.cjs /tmp/e2e-out
 node e2e/marketplace.cjs /tmp/e2e-out
 node e2e/studio.cjs /tmp/e2e-out
 node e2e/canvas.cjs /tmp/e2e-out
+node e2e/teams.cjs /tmp/e2e-out
 ```

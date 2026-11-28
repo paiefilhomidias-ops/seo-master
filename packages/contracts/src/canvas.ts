@@ -107,6 +107,8 @@ export const CanvasStateDTO = z.object({
   usage: UsageSummary,
   layout: z.object({ version: z.number(), data: CanvasLayout }),
   recentActivity: z.array(ActivityDTO),
+  /** Equipes (AI Teams) associadas ao projeto. */
+  teams: z.array(z.object({ id: z.string(), name: z.string(), color: CanvasGroupColor, status: z.enum(["active", "paused", "archived"]), leaderSlug: z.string().nullable(), members: z.array(z.string()) })),
 });
 export type CanvasStateDTO = z.infer<typeof CanvasStateDTO>;
 

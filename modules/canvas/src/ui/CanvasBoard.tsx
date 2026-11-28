@@ -119,7 +119,7 @@ export function CanvasBoard({ projectId, Link, onNavigate }: { projectId: string
       }));
     return [
       { id: "sigma", type: "sigma", position: posOf("sigma"), selected: selectedIds.includes("sigma"), data: { sigma: s.sigma, projectStatus: s.project.status } },
-      ...teamAgents.map((a) => ({ id: `agent:${a.slug}`, type: "agent", position: posOf(`agent:${a.slug}`), selected: selectedIds.includes(`agent:${a.slug}`), data: { agent: a, dim: !a.inTeam } })),
+      ...teamAgents.map((a) => ({ id: `agent:${a.slug}`, type: "agent", position: posOf(`agent:${a.slug}`), selected: selectedIds.includes(`agent:${a.slug}`), data: { agent: a, dim: !a.inTeam, leaderOf: s.teams.filter((t) => t.leaderSlug === a.slug).map((t) => t.name) } })),
     ];
   }, [s, view, flowTasks, teamAgents, posOf, selectedIds, agentName, agentMap, stageName]);
 
@@ -134,7 +134,18 @@ export function CanvasBoard({ projectId, Link, onNavigate }: { projectId: string
       }),
     [groups, visibleIds, allPos, groupSel, measured],
   );
-  const nodes = useMemo(() => [...groupNodes, ...measuredNodes], [groupNodes, measuredNodes]);
+  // Equipes reais (AI Teams) na visão de equipe: moldura calculada, não arrastável.
+  const teamFrames = useMemo<Node[]>(
+    () =>
+      view !== "team" || !s
+        ? []
+        : s.teams.flatMap((t) => {
+            const b = groupBounds({ id: t.id, name: t.name, color: t.color, members: t.members.map((m) => `agent:${m}`).filter((m) => visibleIds.has(m)) }, allPos, measured);
+            return b ? [{ id: `team:${t.id}`, type: "canvasGroup", position: { x: b.x - 10, y: b.y - 12 }, zIndex: -2, draggable: false, selectable: false, data: { group: { id: t.id, name: t.name, color: t.color, members: [] }, width: b.w + 20, height: b.h + 22, team: true, paused: t.status === "paused" }, style: { zIndex: -2 } }] : [];
+          }),
+    [view, s, visibleIds, allPos, measured],
+  );
+  const nodes = useMemo(() => [...teamFrames, ...groupNodes, ...measuredNodes], [teamFrames, groupNodes, measuredNodes]);
 
   const edges = useMemo<Edge[]>(() => {
     if (!s) return [];
@@ -161,6 +172,7 @@ export function CanvasBoard({ projectId, Link, onNavigate }: { projectId: string
   const onNodesChange = useCallback(
     (changes: NodeChangeset<Node>) => {
       for (const c of changes.toArray()) {
+        if (c.id.startsWith("team:")) continue;
         if (c.type === "position" && c.position) {
           if (c.id.startsWith("group:")) {
             // Mover o grupo move seus membros (só organização visual).
@@ -195,6 +207,7 @@ export function CanvasBoard({ projectId, Link, onNavigate }: { projectId: string
   );
 
   const onNodeClick = (_: unknown, n: Node) => {
+    if (n.id.startsWith("team:")) return;
     if (n.id.startsWith("group:")) {
       setGroupSel(n.id.slice(6));
       setSelection(null);

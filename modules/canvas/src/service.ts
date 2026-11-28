@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import {
   CanvasLayout,
   Delivery,
@@ -15,7 +15,10 @@ import {
 } from "@seo-master/contracts";
 import {
   agentHires,
+  agentTeamMembers,
+  agentTeams,
   canvasLayouts,
+  projectTeams,
   executionPlans,
   flowTemplates,
   projectActivity,
@@ -62,7 +65,22 @@ export class CanvasService {
         .where(and(eq(executionPlans.projectId, projectId), eq(executionPlans.status, "approved")))
         .orderBy(desc(executionPlans.version))
         .limit(1);
-      return { hires, usage, layoutRow, approvedVersion: approved?.version ?? null };
+      // Equipes (AI Teams) associadas: leitura direta das tabelas, sem depender do módulo.
+      const teamRows = await tx
+        .select({ team: agentTeams })
+        .from(projectTeams)
+        .innerJoin(agentTeams, eq(agentTeams.id, projectTeams.teamId))
+        .where(and(eq(projectTeams.projectId, projectId), eq(projectTeams.status, "active"), ne(agentTeams.status, "archived")));
+      const teamMembers = teamRows.length ? await tx.select().from(agentTeamMembers).where(inArray(agentTeamMembers.teamId, teamRows.map((r) => r.team.id))) : [];
+      const teams = teamRows.map(({ team }) => ({
+        id: team.id,
+        name: team.name,
+        color: (["neutral", "red", "green", "amber"].includes(team.color) ? team.color : "neutral") as "neutral",
+        status: team.status,
+        leaderSlug: team.leaderSlug,
+        members: teamMembers.filter((m) => m.teamId === team.id).map((m) => m.agentSlug),
+      }));
+      return { hires, usage, layoutRow, approvedVersion: approved?.version ?? null, teams };
     });
     return { detail, agentsInfo, ...data };
   }
@@ -94,6 +112,7 @@ export class CanvasService {
       layout,
       engineActive: this.deps.sigma.runner.isActive(c.detail.id),
       approvedVersion: c.approvedVersion,
+      teams: c.teams,
     });
   }
 

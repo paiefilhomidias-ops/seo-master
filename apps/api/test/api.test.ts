@@ -187,3 +187,33 @@ describe("API do Agent Canvas", () => {
     await app.close();
   });
 });
+
+describe("API de Equipes", () => {
+  it("cria, valida, associa e isola por usuário", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sm-api-"));
+    const ai = new FakeProvider()
+      .on("sigma.chat", () => ({ reply: "Certo.", actions: [], memory: [], projectName: "Canal" }))
+      .on("teams.suggest", () => ({ members: [{ agentSlug: "script-agent", responsibility: "Roteiros" }, { agentSlug: "seo-agent", responsibility: "SEO" }], leaderSlug: null, recommendedHires: [], rationale: "ok" }));
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai, db: { kind: "pglite" }, background: false });
+    const A = { cookie: "sm_dev_user=demo-a" };
+    const B = { cookie: "sm_dev_user=demo-b" };
+    await app.inject({ method: "POST", url: "/api/agents/catalog/script-agent/hire", headers: A });
+    const pid = (await app.inject({ method: "POST", url: "/api/sigma/projects", headers: A, payload: { text: "Quero um canal" } })).json().id;
+    expect((await app.inject({ method: "POST", url: "/api/teams", headers: A, payload: { name: "X", members: [{ agentSlug: "seo-agent" }] } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url: "/api/teams", headers: A, payload: { name: "X", color: "roxo" } })).statusCode).toBe(400);
+    const created = await app.inject({ method: "POST", url: "/api/teams", headers: A, payload: { name: "Roteiro", members: [{ agentSlug: "script-agent", responsibility: "Roteiros" }], leaderSlug: "script-agent" } });
+    expect(created.statusCode).toBe(200);
+    const id = created.json().id;
+    const att = await app.inject({ method: "POST", url: `/api/teams/${id}/projects`, headers: A, payload: { projectId: pid } });
+    expect(att.json().linkedProjects).toHaveLength(1);
+    const canvas = (await app.inject({ method: "GET", url: `/api/canvas/projects/${pid}`, headers: A })).json();
+    expect(canvas.teams).toEqual([{ id, name: "Roteiro", color: "neutral", status: "active", leaderSlug: "script-agent", members: ["script-agent"] }]);
+    expect((await app.inject({ method: "GET", url: `/api/teams/${id}`, headers: B })).statusCode).toBe(404);
+    expect((await app.inject({ method: "POST", url: `/api/teams/${id}/pause`, headers: B })).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: "/api/teams", headers: B })).json()).toEqual([]);
+    // Sugestão do Sigma: só agentes contratados entram como membros.
+    const sug = await app.inject({ method: "POST", url: "/api/teams/suggest", headers: A, payload: { objective: "Canal de finanças" } });
+    expect(sug.json().members.map((m: { agentSlug: string }) => m.agentSlug)).toEqual(["script-agent"]);
+    await app.close();
+  });
+});

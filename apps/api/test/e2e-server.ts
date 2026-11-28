@@ -99,6 +99,16 @@ ai.on("sigma.plan", async () => (await wait(400), plan))
   }))
   .on("agents.chat.script-agent", async () => (await wait(300), { reply: "[teste] **Gancho:** você sabe para onde vai o seu dinheiro?\n\n- Variação 1\n- Variação 2" }))
   .on("agents.chat.research-agent", async () => (await wait(300), { reply: "[teste] Descobertas da pesquisa." }))
+  .on("teams.suggest", async () => (await wait(300), {
+    members: [
+      { agentSlug: "research-agent", responsibility: "[teste] Pesquisa e dados confiáveis" },
+      { agentSlug: "script-agent", responsibility: "[teste] Roteiros e integração final" },
+      { agentSlug: "seo-agent", responsibility: "[teste] Títulos, descrições e tags" },
+    ],
+    leaderSlug: "script-agent",
+    recommendedHires: [{ agentSlug: "shorts-architect", reason: "[teste] Cortes verticais" }],
+    rationale: "[teste] Pesquisa alimenta roteiro e SEO; o roteirista integra.",
+  }))
   .on("sigma.chat", async () => (await wait(300), { reply: "[teste] O projeto está em andamento conforme o registro de atividades.", actions: [], memory: [], projectName: null }));
 
 /* ---------------- AI Agent Studio (respostas roteirizadas de teste) ---------------- */

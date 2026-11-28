@@ -47,7 +47,7 @@ const workingPulse = "motion-safe:animate-pulse";
 /* ---------------- Nós ---------------- */
 
 export type SigmaNodeData = { sigma: CanvasStateDTO["sigma"]; projectStatus: string };
-export type AgentNodeData = { agent: CanvasAgentDTO; dim?: boolean };
+export type AgentNodeData = { agent: CanvasAgentDTO; dim?: boolean; leaderOf?: string[] };
 export type TaskNodeData = {
   task: Pick<CanvasTaskDTO, "key" | "title" | "agentSlug" | "priority" | "condition" | "dueDate"> & Partial<Pick<CanvasTaskDTO, "status" | "attempts" | "issue" | "conditionResult">>;
   agentName: string;
@@ -57,7 +57,7 @@ export type TaskNodeData = {
   dim?: boolean;
   changed?: boolean;
 };
-export type GroupNodeData = { group: CanvasGroup; width: number; height: number };
+export type GroupNodeData = { group: CanvasGroup; width: number; height: number; team?: boolean; paused?: boolean };
 
 function StateLine({ state, detail }: { state: CanvasAgentState; detail: string }) {
   const s = AGENT_STATE[state];
@@ -101,6 +101,7 @@ export function AgentNode({ data, selected }: NodeProps<Node<AgentNodeData>>) {
           <div className="truncate text-xs text-fg-subtle">{a.specialty || a.role}</div>
         </div>
       </div>
+      {!!data.leaderOf?.length && <Badge tone="brand" className="mt-2">Líder · {data.leaderOf.join(", ")}</Badge>}
       <StateLine state={a.state} detail={a.stateDetail} />
       {a.currentTask && (
         <div className="mt-2 truncate rounded-md bg-ink-800 px-2 py-1 text-[11px] text-fg-muted">
@@ -184,8 +185,10 @@ export function TaskNode({ data, selected }: NodeProps<Node<TaskNodeData>>) {
 export function GroupNode({ data, selected }: NodeProps<Node<GroupNodeData>>) {
   const c = GROUP_COLOR[data.group.color];
   return (
-    <div className={cn("rounded-2xl border-2 border-dashed", c.frame, selected && "ring-2 ring-brand-line")} style={{ width: data.width, height: data.height }} data-testid={`canvas-group-${data.group.id}`}>
-      <div className={cn("px-3 pt-1.5 text-xs font-semibold uppercase tracking-wide", c.label)}>{data.group.name}</div>
+    <div className={cn("rounded-2xl border-2", data.team ? "border-solid" : "border-dashed", c.frame, selected && "ring-2 ring-brand-line")} style={{ width: data.width, height: data.height }} data-testid={`canvas-group-${data.group.id}`}>
+      <div className={cn("px-3 pt-1.5 text-xs font-semibold uppercase tracking-wide", c.label)}>
+        {data.team ? `Equipe · ${data.group.name}${data.paused ? " (pausada)" : ""}` : data.group.name}
+      </div>
     </div>
   );
 }

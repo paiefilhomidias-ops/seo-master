@@ -37,6 +37,9 @@ A animação de pulso e as arestas animadas só aparecem com trabalho realmente 
 - **Equipe**: Sigma + agentes (avatar, especialidade, estado, tarefa atual, progresso). Arestas
   tracejadas entre agentes vêm das dependências entre as tarefas deles (ex.: `t1→t2`).
 
+- **Equipes reais** (Bloco 9): na visão de equipe, cada equipe associada aparece como moldura
+  “Equipe · nome” (não arrastável) e o líder recebe o selo “Líder”.
+
 ## Painel de detalhes
 Tarefa e agente mostram: objetivo, instruções recebidas, etapas concluídas e pendentes, resultados,
 decisões, problemas e próximas ações — todos derivados de dados reais. Ações executáveis chamam as
