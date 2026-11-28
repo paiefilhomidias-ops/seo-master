@@ -22,7 +22,8 @@ import {
   type ShortSummaryDTO,
 } from "@seo-master/contracts";
 import { AIError, type AIContentPart, type AIProvider, type StructuredRequest } from "@seo-master/ai";
-import { runOptions, systemPrompt, type AgentDefinition, type HireSettings } from "@seo-master/agents";
+import { runOptions, type AgentDefinition, type HireSettings } from "@seo-master/agents";
+import { AgentCore, CoreError } from "@seo-master/agent-core";
 import { InsufficientCreditsError, type CreditGate } from "@seo-master/billing";
 import { captionStyles, files, shortsEvents, shortsJobs, shortsMedia, shortsProjects, shortsResearch, shortsVersions, usageEvents, withUser, type Database, type Tx } from "@seo-master/db";
 import type { AgentDirectory } from "@seo-master/module-agents";
@@ -60,6 +61,7 @@ export type ShortsDeps = {
   workDir: string;
   notify?: (shortId: string) => void;
   log?: { error: (obj: unknown, msg?: string) => void };
+  agentCore?: AgentCore;
 };
 
 const iso = (d: Date | string) => new Date(d).toISOString();
@@ -79,8 +81,10 @@ const ROLE_FOR: Record<"video" | "audio" | "image", ("source" | "narration" | "m
  */
 export class ShortsService {
   readonly runner: ShortsJobRunner;
+  private readonly core: AgentCore;
 
   constructor(private readonly deps: ShortsDeps) {
+    this.core = deps.agentCore ?? new AgentCore({ db: deps.db, ai: deps.ai, credits: deps.credits });
     this.runner = new ShortsJobRunner(deps.db, (job, signal, progress) => this.execute(job, signal, progress), deps.log, deps.notify);
   }
 
@@ -153,33 +157,25 @@ export class ShortsService {
     agent: { def: AgentDefinition; hireId: string; settings: HireSettings },
     req: { purpose: string; task: string; content: string | AIContentPart[]; schema: StructuredRequest<T>["schema"]; webResearch?: { maxSearches: number }; ref: { type: string; id: string } },
   ) {
-    if (!this.deps.ai.available) throw new ShortsError("ai_unavailable", "A IA ainda não está configurada neste ambiente (chave da API ausente).");
-    try {
-      await this.tx(actor, (tx) => this.deps.credits.assertCanSpend(tx, actor.workspaceId));
-    } catch (e) {
-      if (e instanceof InsufficientCreditsError) throw new ShortsError("insufficient_credits", e.message);
-      throw e;
-    }
-    const opts = runOptions(agent.def);
-    let res;
-    try {
-      res = await this.deps.ai.generateStructured({
+    // Pelo Agent Core: identidade e permissões do agente, modelo, limites, custos e registro.
+    return this.core
+      .execute(actor, {
+        agent: { kind: "hired", def: agent.def, hireId: agent.hireId, settings: agent.settings },
+        module: "shorts",
         purpose: req.purpose,
-        system: `${systemPrompt(agent.def, agent.settings)}\n\nVocê está trabalhando no módulo Shorts Architect do SEO Master.\n${req.task}`,
+        ref: req.ref,
+        system: `Você está trabalhando no módulo Shorts Architect do SEO Master.\n${req.task}`,
         messages: [{ role: "user", content: req.content }],
         schema: req.schema,
-        model: opts.model,
-        fallbackModel: opts.fallbackModel,
-        effort: opts.effort,
-        maxTokens: Math.max(opts.maxTokens, 4_000),
-        webResearch: req.webResearch ?? opts.webResearch,
+        maxTokens: Math.max(runOptions(agent.def).maxTokens, 4_000),
+        webResearch: req.webResearch,
+        tools: [...(req.webResearch ? (["web_research"] as const) : []), ...(Array.isArray(req.content) && req.content.some((c) => c.type === "image") ? (["vision"] as const) : [])],
+      })
+      .catch((e) => {
+        if (!(e instanceof CoreError)) throw e;
+        const code = e.code === "insufficient_credits" ? "insufficient_credits" : e.code === "ai_refused" ? "ai_refused" : e.code === "permission_denied" ? "agent_required" : "ai_unavailable";
+        throw new ShortsError(code, e.message);
       });
-    } catch (e) {
-      if (e instanceof AIError) throw new ShortsError(e.code === "refused" ? "ai_refused" : "ai_unavailable", e.message);
-      throw e;
-    }
-    await this.tx(actor, (tx) => this.deps.credits.charge(tx, actor, res.usage, { purpose: req.purpose, refType: req.ref.type, refId: req.ref.id, agentSlug: agent.def.slug, hireId: agent.hireId }));
-    return res;
   }
 
   /* ---------------- Projetos ---------------- */

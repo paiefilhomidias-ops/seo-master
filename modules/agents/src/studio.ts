@@ -13,7 +13,8 @@ import {
   type StudioAgentSummaryDTO,
   type TestRunDTO,
 } from "@seo-master/contracts";
-import { TOOL_CATALOG, compileInstructions, executeAgentTask, runOptions, systemPrompt, usableTools, withSources, type AgentDefinition } from "@seo-master/agents";
+import { TASK_NOTE, TOOL_CATALOG, compileInstructions, renderTaskPrompt, scopeContext, usableTools, withSources, type AgentDefinition } from "@seo-master/agents";
+import { AgentCore, type AgentRef } from "@seo-master/agent-core";
 import { AIError, modelSpec, modelsInfo, type AIProvider, type StructuredRequest } from "@seo-master/ai";
 import { InsufficientCreditsError, type CreditService } from "@seo-master/billing";
 import {
@@ -31,7 +32,7 @@ import {
   type Tx,
 } from "@seo-master/db";
 import { AgentDirectory, customSlug, type CustomAgentRow } from "./directory";
-import { MarketplaceError, type Actor } from "./service";
+import { MarketplaceError, toMarketplaceError, type Actor } from "./service";
 import { sanitizeSvg, SvgRejectedError } from "./svg";
 
 export interface AvatarStorage {
@@ -83,8 +84,12 @@ export class StudioService {
       directory: AgentDirectory;
       storage: AvatarStorage;
       anthropicConfigured: boolean;
+      agentCore?: AgentCore;
     },
-  ) {}
+  ) {
+    this.core = deps.agentCore ?? new AgentCore({ db: deps.db, ai: deps.ai, credits: deps.credits });
+  }
+  private readonly core: AgentCore;
 
   private tx<T>(actor: Actor, fn: (tx: Tx) => Promise<T>) {
     return withUser(this.deps.db, actor.userId, fn);
@@ -125,25 +130,29 @@ export class StudioService {
     if (rows.length !== new Set(ids).size) throw new MarketplaceError("validation_error", "Arquivo de conhecimento ou avatar inválido.");
   }
 
-  private async callAI<T>(actor: Actor, req: StructuredRequest<T>, charge: { purpose: string; refType: string; refId?: string; agentSlug?: string; hireId?: string | null }) {
-    if (!this.deps.ai.available) throw new MarketplaceError("ai_unavailable", "A IA ainda não está configurada neste ambiente (chave da API ausente).");
-    await this.tx(actor, async (tx) => {
-      try {
-        await this.deps.credits.assertCanSpend(tx, actor.workspaceId);
-      } catch (e) {
-        if (e instanceof InsufficientCreditsError) throw new MarketplaceError("insufficient_credits", e.message);
-        throw e;
-      }
-    });
-    let res;
-    try {
-      res = await this.deps.ai.generateStructured(req);
-    } catch (e) {
-      if (e instanceof AIError) throw new MarketplaceError(e.code === "refused" ? "ai_refused" : "ai_unavailable", e.message);
-      throw e;
-    }
-    const credits = await this.tx(actor, (tx) => this.deps.credits.charge(tx, actor, res.usage, charge));
-    return { ...res, credits };
+  /**
+   * Chamadas do Studio pelo Agent Core: o assistente do Studio (agente de
+   * sistema) ou o próprio agente em teste (configuração em rascunho).
+   */
+  private async callAI<T>(actor: Actor, req: StructuredRequest<T>, charge: { purpose: string; refType: string; refId?: string; agentSlug?: string; hireId?: string | null }, agent: AgentRef = { kind: "system", slug: "studio-assistant" }) {
+    const res = await this.core
+      .execute(actor, {
+        agent,
+        module: "studio",
+        purpose: req.purpose,
+        ref: charge.refId ? { type: charge.refType, id: charge.refId } : { type: charge.refType, id: actor.workspaceId },
+        system: req.system,
+        messages: req.messages,
+        schema: req.schema,
+        effort: req.effort,
+        maxTokens: req.maxTokens,
+        model: agent.kind === "system" ? req.model : undefined,
+        webResearch: req.webResearch ? { maxSearches: req.webResearch.maxSearches ?? 5 } : agent.kind === "system" ? undefined : false,
+      })
+      .catch((e) => {
+        throw toMarketplaceError(e);
+      });
+    return { ...res, credits: res.credits };
   }
 
   /* ---------------- Leitura ---------------- */
@@ -462,38 +471,49 @@ export class StudioService {
           actor,
           {
             purpose: "studio.test.chat",
-            system: systemPrompt(sandboxDef) + "\n\nAmbiente de testes: responda normalmente ao usuário.",
+            system: "Ambiente de testes: responda normalmente ao usuário.",
             messages: [{ role: "user", content: input.sampleContext ? `<contexto>\n${input.sampleContext}\n</contexto>\n\n${input.input}` : input.input }],
             schema: AgentChatOutput,
-            ...runOptions(sandboxDef),
+            webResearch: sandboxDef.webResearch,
           },
           { purpose: "studio.test.chat", refType: "custom_agent", refId: id, agentSlug: def.slug },
+          { kind: "sandbox", def: sandboxDef },
         );
         output = sandboxDef.webResearch ? withSources({ summary: "", deliverable: res.data.reply, assumptions: [], openQuestions: [] }, res.sources ?? []).deliverable : res.data.reply;
         sources = res.sources ?? [];
         credits += res.credits;
       } else {
-        if (!this.deps.ai.available) throw new MarketplaceError("ai_unavailable", "A IA ainda não está configurada neste ambiente (chave da API ausente).");
-        await this.tx(actor, (tx) => this.deps.credits.assertCanSpend(tx, actor.workspaceId)).catch((e) => {
-          if (e instanceof InsufficientCreditsError) throw new MarketplaceError("insufficient_credits", e.message);
-          throw e;
-        });
-        const res = await executeAgentTask(this.deps.ai, sandboxDef, {
-          projectName: "Projeto de teste",
-          objective: "Teste controlado do agente",
-          briefing: null,
-          task: { key: "teste", title: "Tarefa de teste", description: input.input, expectedOutput: "Entrega completa conforme a tarefa", qualityCriteria: [] },
-          dependencyOutputs: [],
-          directives: input.sampleContext ? [{ kind: "contexto de teste", content: input.sampleContext }] : [],
-          agentMemory: [],
-          sharedKnowledge: [],
-          files: [],
-          revision: null,
-        }).catch((e) => {
-          if (e instanceof AIError) throw new MarketplaceError(e.code === "refused" ? "ai_refused" : "ai_unavailable", e.message);
-          throw e;
-        });
-        credits += await this.tx(actor, (tx) => this.deps.credits.charge(tx, actor, res.usage, { purpose: "studio.test.task", refType: "custom_agent", refId: id, agentSlug: def.slug }));
+        const res = await this.callAI(
+          actor,
+          {
+            purpose: "studio.test.task",
+            system: TASK_NOTE,
+            messages: [
+              {
+                role: "user",
+                content: renderTaskPrompt(
+                  scopeContext(sandboxDef, {
+                    projectName: "Projeto de teste",
+                    objective: "Teste controlado do agente",
+                    briefing: null,
+                    task: { key: "teste", title: "Tarefa de teste", description: input.input, expectedOutput: "Entrega completa conforme a tarefa", qualityCriteria: [] },
+                    dependencyOutputs: [],
+                    directives: input.sampleContext ? [{ kind: "contexto de teste", content: input.sampleContext }] : [],
+                    agentMemory: [],
+                    sharedKnowledge: [],
+                    files: [],
+                    revision: null,
+                  }),
+                ),
+              },
+            ],
+            schema: AgentTaskOutput,
+            webResearch: sandboxDef.webResearch,
+          },
+          { purpose: "studio.test.task", refType: "custom_agent", refId: id, agentSlug: def.slug },
+          { kind: "sandbox", def: sandboxDef },
+        );
+        credits += res.credits;
         const out = AgentTaskOutput.parse(res.data);
         output = `${out.summary}\n\n${out.deliverable}${out.openQuestions.length ? `\n\nDúvidas: ${out.openQuestions.join("; ")}` : ""}`;
         sources = res.sources ?? [];

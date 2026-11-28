@@ -244,7 +244,7 @@ export class SigmaService {
     if (merged[0]?.role === "assistant") merged.unshift({ role: "user", content: "(início da conversa)" });
     merged[merged.length - 1]!.content += `\n\n<estado_atual_do_projeto>\n${JSON.stringify(snapshot, null, 2)}\n</estado_atual_do_projeto>`;
 
-    const res = await this.core.callAI(actor, { purpose: "sigma.chat", system: CHAT_SYSTEM, messages: merged, schema: SigmaChatOutput, effort: "medium", maxTokens: 8_000 });
+    const res = await this.core.callAI(actor, { purpose: "sigma.chat", system: CHAT_SYSTEM, messages: merged, schema: SigmaChatOutput, effort: "medium", maxTokens: 8_000 }, { projectId });
     await this.tx(actor, async (tx) => {
       await this.core.addMessage(tx, actor, projectId, { role: "assistant", content: res.data.reply });
       for (const m of res.data.memory) await this.core.addMemory(tx, actor, { projectId, scope: "project", kind: m.kind, content: m.content, source: "conversa com o usuário" });
@@ -253,7 +253,6 @@ export class SigmaService {
       if (res.data.projectName && autoNamed && !d.sourceIdeaId) {
         await tx.update(projects).set({ name: res.data.projectName }).where(eq(projects.id, projectId));
       }
-      await this.core.recordUsage(tx, actor, res.usage, "sigma.chat", projectId);
     });
 
     for (const action of res.data.actions) await this.applyAction(actor, projectId, action);
@@ -344,8 +343,7 @@ export class SigmaService {
           schema: ExecutionPlan,
           effort: "high",
           maxTokens: 24_000,
-        });
-        await this.tx(actor, (tx) => this.core.recordUsage(tx, actor, res.usage, "sigma.plan", projectId));
+        }, { projectId });
         problems = validatePlan(res.data, input.registry, input.settings);
         if (!problems.length) {
           plan = normalizeTeam(res.data, input.registry);

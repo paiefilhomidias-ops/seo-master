@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@seo-master/agent-core": "workspace:*",
     "@seo-master/ai": "workspace:*",
     "@seo-master/billing": "workspace:*",
     "@seo-master/contracts": "workspace:*",

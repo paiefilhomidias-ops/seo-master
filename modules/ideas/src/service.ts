@@ -12,6 +12,7 @@ import {
   type InterviewFacts,
 } from "@seo-master/contracts";
 import { AIError, type AIContentPart, type AIMessage, type AIProvider, type AIUsage } from "@seo-master/ai";
+import { AgentCore, CoreError } from "@seo-master/agent-core";
 import { InsufficientCreditsError, type CreditGate } from "@seo-master/billing";
 import {
   domainEvents,
@@ -89,8 +90,12 @@ const toBriefing = (b: BriefingRow): BriefingVersion => ({
 export class IdeaService {
   constructor(
     /** `credits`: medição e cobrança do uso de IA (opcional apenas em testes isolados). */
-    private readonly deps: { db: Database; ai: AIProvider; files: FileReader; credits?: CreditGate },
-  ) {}
+    private readonly deps: { db: Database; ai: AIProvider; files: FileReader; credits?: CreditGate; agentCore?: AgentCore },
+  ) {
+    this.core = deps.agentCore ?? (deps.credits ? new AgentCore({ db: deps.db, ai: deps.ai, credits: deps.credits }) : null);
+  }
+  /** Agent Core (identidade de sistema "idea-studio"); ausente só em testes isolados sem cobrança. */
+  private readonly core: AgentCore | null;
 
   private tx<T>(actor: Actor, fn: (tx: Tx) => Promise<T>) {
     return withUser(this.deps.db, actor.userId, fn);
@@ -233,7 +238,7 @@ export class IdeaService {
       schema: InterviewTurnOutput,
       effort: "low",
       maxTokens: 4_000,
-    });
+    }, ctx.idea.id);
 
     const nextFacts = applyUpdates(facts, turn.data.updates);
     const ready = turn.data.readyForBriefing && hasMinimum(nextFacts);
@@ -266,7 +271,7 @@ export class IdeaService {
       messages: conversation,
       schema: RevisionTurnOutput,
       effort: "medium",
-    });
+    }, ctx.idea.id);
 
     const attachments = ctx.fileRows.map(toAttachment);
     const facts = parseFacts(ctx.idea.facts);
@@ -320,7 +325,7 @@ Organize agora o briefing completo do projeto com base em toda a entrevista acim
       messages: conversation,
       schema: Briefing,
       effort: "medium",
-    });
+    }, ideaId);
     const data = reconcileBriefing(result.data, facts, attachments);
 
     await this.tx(actor, async (tx) => {
@@ -574,17 +579,18 @@ Organize agora o briefing completo do projeto com base em toda a entrevista acim
 
   /* ---------------- Infra ---------------- */
 
-  private async callAI<T>(actor: Actor, req: Parameters<AIProvider["generateStructured"]>[0] & { schema: import("zod").ZodType<T> }) {
+  private async callAI<T>(actor: Actor, req: Parameters<AIProvider["generateStructured"]>[0] & { schema: import("zod").ZodType<T> }, ideaId?: string) {
+    if (this.core) {
+      // Pelo Agent Core: execução registrada, custos e saúde do provedor centralizados.
+      return this.core
+        .execute(actor, { agent: { kind: "system", slug: "idea-studio" }, module: "ideas", purpose: req.purpose, ref: ideaId ? { type: "idea", id: ideaId } : undefined, system: req.system, messages: req.messages, schema: req.schema, effort: req.effort, maxTokens: req.maxTokens, model: req.model })
+        .catch((e) => {
+          if (!(e instanceof CoreError)) throw e;
+          throw new DomainError(e.code === "insufficient_credits" ? "insufficient_credits" : e.code === "ai_refused" ? "ai_refused" : "ai_unavailable", e.message);
+        });
+    }
     if (!this.deps.ai.available) {
       throw new DomainError("ai_unavailable", "A IA ainda não está configurada neste ambiente (chave da API ausente).");
-    }
-    if (this.deps.credits) {
-      try {
-        await this.tx(actor, (tx) => this.deps.credits!.assertCanSpend(tx, actor.workspaceId));
-      } catch (e) {
-        if (e instanceof InsufficientCreditsError) throw new DomainError("insufficient_credits", e.message);
-        throw e;
-      }
     }
     try {
       return await this.deps.ai.generateStructured(req);
@@ -595,11 +601,9 @@ Organize agora o briefing completo do projeto com base em toda a entrevista acim
     }
   }
 
+  /** Sem Agent Core (testes isolados): só mede o uso. Com o Core, a cobrança já foi feita na execução. */
   private async recordUsage(tx: Tx, actor: Actor, usage: AIUsage, purpose: string, ideaId: string) {
-    if (this.deps.credits) {
-      await this.deps.credits.charge(tx, actor, usage, { purpose, refType: "idea", refId: ideaId });
-      return;
-    }
+    if (this.core) return;
     await tx.insert(usageEvents).values({
       workspaceId: actor.workspaceId,
       userId: actor.userId,

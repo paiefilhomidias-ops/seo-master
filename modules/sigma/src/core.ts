@@ -40,6 +40,7 @@ import {
   type Tx,
 } from "@seo-master/db";
 import { costUsd } from "./planner";
+import { AgentCore, CommsBus, CoreError, MemoryService } from "@seo-master/agent-core";
 
 export type Actor = { userId: string; workspaceId: string };
 
@@ -51,6 +52,13 @@ export class SigmaError extends Error {
   ) {
     super(message);
   }
+}
+
+/** CoreError → erro do domínio do Sigma. */
+export function toSigmaError(e: unknown) {
+  if (!(e instanceof CoreError)) return e;
+  const code = e.code === "insufficient_credits" ? "insufficient_credits" : e.code === "ai_refused" ? "ai_refused" : e.code === "validation_error" || e.code === "permission_denied" ? "validation_error" : "ai_unavailable";
+  return new SigmaError(code, e.message);
 }
 
 export type ProjectRow = typeof projects.$inferSelect;
@@ -83,6 +91,8 @@ export type SigmaDeps = {
   notify?: (projectId: string) => void;
   /** Equipes associadas ao projeto (módulo AI Teams): papéis, líder e acordos. */
   teams?: TeamContextPort;
+  /** Agent Core compartilhado (execução, custos, saúde dos provedores). */
+  agentCore?: AgentCore;
 };
 
 export interface TeamContextPort {
@@ -95,8 +105,14 @@ const isoNN = (d: Date | string) => new Date(d).toISOString();
 /** Acesso a dados e utilidades compartilhadas por serviço e motor de execução. */
 export class SigmaCore {
   private readonly catalogNames: Map<string, string>;
+  readonly agentCore: AgentCore;
+  readonly comms: CommsBus;
+  readonly memory: MemoryService;
   constructor(readonly deps: SigmaDeps) {
     this.catalogNames = new Map(deps.directory.catalog().map((a) => [a.slug, a.name]));
+    this.agentCore = deps.agentCore ?? new AgentCore({ db: deps.db, ai: deps.ai, credits: deps.credits });
+    this.comms = new CommsBus((slug) => this.agentName(slug));
+    this.memory = new MemoryService(deps.db, (slug) => this.agentName(slug));
   }
 
   private readonly pendingNotify = new Map<string, ReturnType<typeof setTimeout>>();
@@ -255,11 +271,6 @@ export class SigmaCore {
       .orderBy(asc(memoryEntries.createdAt));
   }
 
-  /** Registra o consumo e debita créditos (atribuídos ao agente, quando houver). */
-  async recordUsage(tx: Tx, actor: Actor, usage: AIUsage, purpose: string, projectId: string, agent?: { slug: string; hireId: string } | null, taskKey?: string) {
-    await this.deps.credits.charge(tx, actor, usage, { purpose, refType: "project", refId: projectId, agentSlug: agent?.slug ?? null, hireId: agent?.hireId ?? null, taskKey: taskKey ?? null });
-  }
-
   async assertCredits(actor: Actor) {
     try {
       await this.tx(actor, (tx) => this.deps.credits.assertCanSpend(tx, actor.workspaceId));
@@ -284,16 +295,27 @@ export class SigmaCore {
     return { inputTokens: input, outputTokens: output, estimatedUsd: costUsd(input, output), budgetTokens: budget, aiCalls: row?.calls ?? 0, credits: row?.credits ?? 0 };
   }
 
-  /** Chamada à IA com erros traduzidos para o domínio. */
-  async callAI<T>(actor: Actor, req: StructuredRequest<T>) {
-    if (!this.deps.ai.available) throw new SigmaError("ai_unavailable", "A IA ainda não está configurada neste ambiente (chave da API ausente).");
-    await this.assertCredits(actor);
+  /**
+   * Chamada do próprio Sigma (planejar, conversar, revisar, consolidar, avaliar
+   * condições) pelo Agent Core: agente de sistema "sigma", registro, custos e
+   * saúde do provedor centralizados. Erros traduzidos para o domínio.
+   */
+  async callAI<T>(actor: Actor, req: StructuredRequest<T>, ref: { projectId: string; taskKey?: string | null }) {
     try {
-      return await this.deps.ai.generateStructured(req);
+      return await this.agentCore.execute(actor, {
+        agent: { kind: "system", slug: "sigma" },
+        module: "sigma",
+        purpose: req.purpose,
+        ref: { type: "project", id: ref.projectId, taskKey: ref.taskKey ?? null },
+        system: req.system,
+        messages: req.messages,
+        schema: req.schema,
+        effort: req.effort,
+        maxTokens: req.maxTokens,
+        model: req.model,
+      });
     } catch (e) {
-      if (e instanceof AIError && e.code === "refused") throw new SigmaError("ai_refused", e.message);
-      if (e instanceof AIError) throw new SigmaError("ai_unavailable", e.message);
-      throw e;
+      throw toSigmaError(e);
     }
   }
 

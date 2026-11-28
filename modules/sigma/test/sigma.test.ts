@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { AIError, FakeProvider, type StructuredRequest } from "@seo-master/ai";
+import { AIError, FakeProvider, ProviderHealth, type StructuredRequest } from "@seo-master/ai";
+import { AgentCore } from "@seo-master/agent-core";
 import { CreditService } from "@seo-master/billing";
 import { MarketplaceService, StudioService, AgentDirectory } from "@seo-master/module-agents";
 import { defaultConfig } from "@seo-master/agents";
 import type { Briefing, ExecutionPlan, SigmaChatOutput } from "@seo-master/contracts";
-import { asSystem, createDb, projectTasks, usageEvents, users, withUser, workspaceMembers, workspaces, type DbHandle } from "@seo-master/db";
+import { agentComms, agentRuns, asSystem, createDb, projectTasks, usageEvents, users, withUser, workspaceMembers, workspaces, type DbHandle } from "@seo-master/db";
 import { OutboxDispatcher } from "@seo-master/events";
 import { IdeaService } from "@seo-master/module-ideas";
 import { SigmaService, registerSigmaSubscribers, type Actor } from "../src";
@@ -92,7 +93,9 @@ function scriptedAI(opts: { usage?: number } = {}) {
 
 function setup(ai: FakeProvider | ConstructorParameters<typeof SigmaService>[0]["ai"]) {
   const credits = new CreditService(h.db);
-  const sigma = new SigmaService({ db: h.db, ai, directory: new MarketplaceService({ db: h.db, ai, credits }).directory, credits }, { error: () => {} });
+  // Core sem novas tentativas internas e disjuntor folgado: aqui se testa a política de tentativas do próprio Sigma.
+  const agentCore = new AgentCore({ db: h.db, ai, credits, retry: { attempts: 1, baseDelayMs: 0 }, health: new ProviderHealth({ threshold: 1_000 }) });
+  const sigma = new SigmaService({ db: h.db, ai, directory: new MarketplaceService({ db: h.db, ai, credits }).directory, credits, agentCore }, { error: () => {} });
   const ideas = new IdeaService({ db: h.db, ai, files: { read: async () => Buffer.from("") }, credits });
   const bus = new OutboxDispatcher(h.db, { error: () => {} });
   registerSigmaSubscribers(bus, sigma);
@@ -175,6 +178,34 @@ describe("Sigma Agent", () => {
     p = await sigma.acceptDelivery(A, projectId);
     expect(p.status).toBe("delivered");
     expect(p.memory.some((m) => m.kind === "decision" && m.content.includes("Entrega final aprovada"))).toBe(true);
+  });
+  it("Agent Core: execuções registradas por agente e comunicação estruturada", async () => {
+    const A = await makeActor("core");
+    await hire(A, ["research-agent", "script-agent", "seo-agent"]);
+    const ai = scriptedAI();
+    (ai as unknown as { responders: Map<string, unknown[]> }).responders.set("agents.task.research-agent", [
+      () => ({ summary: "Estratégia", deliverable: long("MARCADOR_ESTRATEGIA"), assumptions: [], openQuestions: [], requests: [{ to: "script-agent", type: "request_info", message: "Use o episódio 1 como piloto" }, { to: "sigma", type: "report_problem", message: "Fonte X fora do ar" }] }),
+    ]);
+    const { sigma, ideas, bus } = setup(ai);
+    const projectId = await handoff(ideas, A);
+    await bus.drain();
+    await sigma.approvePlan(A, projectId);
+    await sigma.runner.idle(projectId);
+    const runs = await withUser(h.db, A.userId, (tx) => tx.select().from(agentRuns).where(eq(agentRuns.refId, projectId)));
+    const by = (slug: string) => runs.filter((r) => r.agentSlug === slug);
+    expect(by("sigma").map((r) => r.purpose).sort()).toEqual(expect.arrayContaining(["sigma.plan", "sigma.review", "sigma.consolidation"]));
+    expect(by("sigma").every((r) => r.agentKind === "system" && r.module === "sigma" && r.status === "succeeded")).toBe(true);
+    expect(by("research-agent")[0]).toMatchObject({ agentKind: "marketplace", taskKey: "t1", status: "succeeded" });
+    expect(by("research-agent")[0]!.idempotencyKey).toMatch(/^sigma-task:.+:1$/);
+    // O pedido ao Script Agent chega no contexto da tarefa dele (como dado externo) e é marcado como entregue.
+    const scriptCall = ai.calls.filter((c) => c.purpose === "agents.task.script-agent").map(text)[0]!;
+    expect(scriptCall).toContain("mensagens_recebidas");
+    expect(scriptCall).toContain("Use o episódio 1 como piloto");
+    const comms = await withUser(h.db, A.userId, (tx) => tx.select().from(agentComms).where(eq(agentComms.projectId, projectId)));
+    expect(comms.find((m) => m.type === "request_info")).toMatchObject({ fromSlug: "research-agent", toSlug: "script-agent", status: "delivered" });
+    expect(comms.find((m) => m.type === "report_problem")).toMatchObject({ toSlug: null, body: "Fonte X fora do ar" });
+    expect(comms.filter((m) => m.type === "share_result").length).toBe(3);
+    expect(comms.some((m) => m.type === "request_review" && m.fromKind === "sigma")).toBe(true); // revisões pedidas pelo Sigma
   });
   it("modo manual: plano fora da equipe é corrigido; equipe respeitada", async () => {
     const A = await makeActor("m");

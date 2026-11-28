@@ -11,7 +11,8 @@ import {
   type MarketplaceOverviewDTO,
 } from "@seo-master/contracts";
 import { agentInfo, runOptions, systemPrompt, withSources, type AgentDefinition, type HireSettings } from "@seo-master/agents";
-import { AIError, modelSpec, type AIContentPart, type AIProvider } from "@seo-master/ai";
+import { modelSpec, type AIContentPart, type AIProvider } from "@seo-master/ai";
+import { AgentCore, CoreError } from "@seo-master/agent-core";
 import { InsufficientCreditsError, type CreditService } from "@seo-master/billing";
 import {
   agentConversations,
@@ -30,6 +31,14 @@ import {
 import { AgentDirectory, customSlug, type HireRow, type ResolvedAgent } from "./directory";
 
 export type Actor = { userId: string; workspaceId: string };
+
+/** CoreError (Agent Core) → erro do domínio de agentes. */
+export function toMarketplaceError(e: unknown) {
+  if (!(e instanceof CoreError)) return e;
+  const code =
+    e.code === "insufficient_credits" ? "insufficient_credits" : e.code === "ai_refused" ? "ai_refused" : e.code === "agent_limit" ? "plan_limit" : e.code === "validation_error" || e.code === "permission_denied" ? "validation_error" : e.code === "conflict" || e.code === "agent_unavailable" ? "conflict" : "ai_unavailable";
+  return new MarketplaceError(code, e.message);
+}
 
 export class MarketplaceError extends Error {
   constructor(
@@ -74,8 +83,11 @@ Contexto: conversa individual com o usuário no SEO Master (fora de um projeto c
 export class MarketplaceService {
   readonly directory: AgentDirectory;
 
-  constructor(private readonly deps: { db: Database; ai: AIProvider; credits: CreditService; directory?: AgentDirectory }) {
+  readonly core: AgentCore;
+
+  constructor(private readonly deps: { db: Database; ai: AIProvider; credits: CreditService; directory?: AgentDirectory; agentCore?: AgentCore }) {
     this.directory = deps.directory ?? new AgentDirectory();
+    this.core = deps.agentCore ?? new AgentCore({ db: deps.db, ai: deps.ai, credits: deps.credits });
   }
 
   private tx<T>(actor: Actor, fn: (tx: Tx) => Promise<T>) {
@@ -436,29 +448,25 @@ export class MarketplaceService {
       return { role: m.role, content: parts };
     });
 
-    let reply: string;
-    let usage;
-    try {
-      const res = await this.deps.ai.generateStructured({
+    // Conversa individual pelo Agent Core: identidade, modelo, limites, custos e registro centralizados.
+    const res = await this.core
+      .execute(actor, {
+        agent: { kind: "hired", def: resolved.def, hireId: resolved.hireId, settings: resolved.settings },
+        module: "marketplace",
         purpose: `agents.chat.${resolved.def.slug}`,
-        system: systemPrompt(resolved.def, resolved.settings) + CHAT_RULES,
+        ref: { type: "agent_conversation", id: conversationId },
+        system: CHAT_RULES.trim(),
         messages: history,
         schema: AgentChatOutput,
-        ...runOptions(resolved.def),
+      })
+      .catch((e) => {
+        throw toMarketplaceError(e);
       });
-      reply = resolved.def.webResearch
-        ? withSources({ summary: "", deliverable: res.data.reply, assumptions: [], openQuestions: [] }, res.sources ?? []).deliverable
-        : res.data.reply;
-      usage = res.usage;
-    } catch (e) {
-      if (e instanceof AIError) throw new MarketplaceError(e.code === "refused" ? "ai_refused" : "ai_unavailable", e.message);
-      throw e;
-    }
+    const reply = resolved.def.webResearch ? withSources({ deliverable: res.data.reply }, res.sources ?? []).deliverable : res.data.reply;
 
     return this.tx(actor, async (tx) => {
-      await tx.insert(agentMessages).values({ workspaceId: actor.workspaceId, conversationId, role: "assistant", content: reply, metadata: { model: usage.model } });
+      await tx.insert(agentMessages).values({ workspaceId: actor.workspaceId, conversationId, role: "assistant", content: reply, metadata: { model: res.model, runId: res.runId } });
       await tx.update(agentConversations).set({ updatedAt: new Date() }).where(eq(agentConversations.id, conversationId));
-      await this.deps.credits.charge(tx, actor, usage, { purpose: `agents.chat.${resolved.def.slug}`, refType: "agent_conversation", refId: conversationId, agentSlug: resolved.def.slug, hireId: resolved.hireId });
       return this.conversationDTO(tx, conversationId);
     });
   }

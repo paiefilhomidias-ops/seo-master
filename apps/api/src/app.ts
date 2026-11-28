@@ -13,6 +13,7 @@ import { ChangeHub, OutboxDispatcher } from "@seo-master/events";
 import { CanvasService, registerCanvasRoutes } from "@seo-master/module-canvas";
 import { TeamService, registerTeamRoutes, teamContextPort } from "@seo-master/module-teams";
 import { ShortsService, registerShortsRoutes } from "@seo-master/module-shorts";
+import { AgentCoreService, registerCoreRoutes } from "@seo-master/agent-core";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
 import type { Config } from "./config";
@@ -62,17 +63,21 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   // Disponibilidade real de modelos: provedor implementado + credenciais configuradas.
   const models = modelsInfo({ anthropic: ai.available });
   const directory = new AgentDirectory({ isModelAvailable: (id) => models.some((m) => m.id === id && m.available) || !ai.available });
-  const marketplace = new MarketplaceService({ db: handle.db, ai, credits, directory });
-  const studio = new StudioService({ db: handle.db, ai, credits, directory, storage, anthropicConfigured: ai.available });
-  const workflowService = new WorkflowService({ db: handle.db, ai, credits, directory });
+  // Agent Core: núcleo único de execução de todos os agentes (identidade, modelo,
+  // limites, custos, falhas, memória, comunicação e tarefas). Credenciais ficam no servidor.
+  const agentCoreService = new AgentCoreService({ db: handle.db, ai, credits, resolver: directory, configured: { anthropic: ai.available }, log: app.log });
+  const agentCore = agentCoreService.core;
+  const marketplace = new MarketplaceService({ db: handle.db, ai, credits, directory, agentCore });
+  const studio = new StudioService({ db: handle.db, ai, credits, directory, storage, anthropicConfigured: ai.available, agentCore });
+  const workflowService = new WorkflowService({ db: handle.db, ai, credits, directory, agentCore });
   // Sinal de mudança por projeto: alimenta as atualizações em tempo real do Agent Canvas.
   const changes = new ChangeHub();
-  const sigma = new SigmaService({ db: handle.db, ai, directory: marketplace.directory, credits, notify: changes.publish, teams: teamContextPort }, app.log);
+  const sigma = new SigmaService({ db: handle.db, ai, directory: marketplace.directory, credits, notify: changes.publish, teams: teamContextPort, agentCore }, app.log);
   const canvas = new CanvasService({ db: handle.db, sigma });
-  const teams = new TeamService({ db: handle.db, ai, credits, sigma, directory: marketplace.directory });
+  const teams = new TeamService({ db: handle.db, ai, credits, sigma, directory: marketplace.directory, agentCore });
   // Shorts Architect: mídia pesada em streaming + render assíncrono com ffmpeg.
   const media: MediaStorage = "writeStream" in storage ? (storage as MediaStorage) : new LocalDiskStorage(join(config.DATA_DIR, "uploads"));
-  const shorts = new ShortsService({ db: handle.db, ai, credits, directory, sigma, storage: media, workDir: join(config.DATA_DIR, "work"), log: app.log });
+  const shorts = new ShortsService({ db: handle.db, ai, credits, directory, sigma, storage: media, workDir: join(config.DATA_DIR, "work"), log: app.log, agentCore });
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
   app.decorate("sigma", sigma);
@@ -82,6 +87,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       events.start();
       const resumed = await sigma.runner.resumeAll();
       const jobs = await shorts.runner.resumeAll();
+      const coreTasks = await agentCoreService.tasks.resumeAll();
+      if (coreTasks) app.log.info({ coreTasks }, "tarefas do Agent Core retomadas");
       if (jobs) app.log.info({ jobs }, "tarefas do Shorts retomadas");
       if (resumed) app.log.info({ resumed }, "projetos do Sigma retomados");
     });
@@ -92,6 +99,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     await sigma.runner.idle();
     await workflowService.idle();
     await shorts.runner.idle();
+    await agentCoreService.tasks.idle();
     await handle.close();
   });
 
@@ -117,13 +125,14 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
         return { user: { id: s.userId, name: s.name, email: s.email }, workspace: { id: s.workspaceId, name: s.workspaceName }, aiConfigured: ai.available, credits: { balance: c.balance, plan: c.plan.name } };
       });
       registerFileRoutes(api, { db: handle.db, storage, getSession });
-      registerIdeaRoutes(api, { service: new IdeaService({ db: handle.db, ai, files: storage, credits }), getActor: getSession });
+      registerIdeaRoutes(api, { service: new IdeaService({ db: handle.db, ai, files: storage, credits, agentCore }), getActor: getSession });
       registerMarketplaceRoutes(api, { service: marketplace, getActor: getSession });
       registerStudioRoutes(api, { studio, workflows: workflowService, getActor: getSession });
       registerSigmaRoutes(api, { service: sigma, getActor: getSession });
       registerCanvasRoutes(api, { service: canvas, hub: changes, getActor: getSession });
       registerTeamRoutes(api, { service: teams, getActor: getSession });
       registerShortsRoutes(api, { service: shorts, getActor: getSession });
+      registerCoreRoutes(api, { service: agentCoreService, db: handle.db, getActor: getSession });
     },
     { prefix: "/api" },
   );

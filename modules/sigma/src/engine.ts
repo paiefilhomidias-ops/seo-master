@@ -7,11 +7,11 @@ import {
   TaskReview,
   type AgentTaskOutput as AgentTaskOutputT,
 } from "@seo-master/contracts";
-import { executeAgentTask, type TaskContext } from "@seo-master/agents";
+import { TASK_NOTE, renderTaskPrompt, scopeContext, withSources, type TaskContext } from "@seo-master/agents";
 import { z } from "zod";
 import { AIError } from "@seo-master/ai";
 import { projectDeliveries, projectTasks, taskResults, type Tx } from "@seo-master/db";
-import { SigmaCore, SigmaError, type Actor, type TaskRow } from "./core";
+import { SigmaCore, SigmaError, toSigmaError, type Actor, type TaskRow } from "./core";
 import { LIMITS, requiresApproval } from "./policy";
 import { CONSOLIDATION_SYSTEM, REVIEW_SYSTEM } from "./prompts";
 
@@ -167,11 +167,13 @@ export class SigmaEngine {
     const tasks = plan ? await this.core.tasksOf(tx, projectId, plan.version) : [];
     const deps = tasks.filter((t) => task.dependsOn.includes(t.key));
     const results = await this.core.resultsOf(tx, [...deps.map((d) => d.id), task.id]);
-    const memory = await this.core.memoryOf(tx, actor, projectId);
     const fileRows = await this.core.projectFiles(tx, projectId);
     const last = [...results].reverse().find((r) => r.taskId === task.id);
     const { resolved } = await this.core.agentsFor(tx, actor, projectId);
     const teams = (await this.core.teamsOf(tx, actor, projectId)).filter((t) => t.members.some((m) => m.agentSlug === task.agentSlug));
+    // Memória pelo Agent Core: projeto, individual do agente (no projeto e global), equipe e compartilhada.
+    const mem = await this.core.memory.forAgent(tx, actor.workspaceId, { agentSlug: task.agentSlug, projectId, scopes: { agentMemory: true, shared: true, project: true } });
+    const inbox = await this.core.comms.inbox(tx, actor.workspaceId, task.agentSlug, projectId);
 
     return {
       teams: teams.map((t) => ({
@@ -199,11 +201,11 @@ export class SigmaEngine {
         const out = AgentTaskOutput.parse(r.output);
         return [{ taskKey: d.key, title: d.title, agentName: this.core.agentName(d.agentSlug, resolved), summary: out.summary, deliverable: out.deliverable }];
       }),
-      directives: memory
-        .filter((m) => m.scope === "project" && ["objective", "decision", "preference", "constraint", "change"].includes(m.kind))
-        .map((m) => ({ kind: m.kind, content: m.content })),
-      agentMemory: memory.filter((m) => m.scope === "agent" && m.agentSlug === task.agentSlug).map((m) => m.content),
-      sharedKnowledge: memory.filter((m) => m.scope === "shared").map((m) => m.content),
+      directives: mem.directives,
+      agentMemory: mem.agentMemory,
+      sharedKnowledge: [...mem.shared, ...mem.team],
+      messages: inbox.map((m) => ({ from: m.fromKind === "agent" ? this.core.agentName(m.fromSlug ?? "", resolved) : m.fromKind === "user" ? "Usuário" : "Sigma", type: m.type, body: m.body })),
+      messageIds: inbox.map((m) => m.id),
       hireSettings: resolved.get(task.agentSlug)?.settings,
       files: fileRows.filter((f) => f.textExcerpt).map((f) => ({ name: f.name, excerpt: truncate(f.textExcerpt!, 20_000) })),
       revision:
@@ -260,8 +262,25 @@ export class SigmaEngine {
     }
     let output: AgentTaskOutputT;
     try {
-      const res = await this.callWithErrors(actor, () => executeAgentTask(this.core.deps.ai, def, ctx));
-      output = res.data;
+      // Execução pelo Agent Core: permissões, modelo/alternativo, novas tentativas, custos e registro.
+      // A chave por tentativa evita repetir (e cobrar de novo) uma execução já concluída após reinício.
+      const scoped = scopeContext(def, ctx);
+      const res = await this.core.agentCore
+        .execute(actor, {
+          agent: { kind: "hired", def, hireId: agent.hireId, settings: agent.settings },
+          module: "sigma",
+          purpose: `agents.task.${def.slug}`,
+          ref: { type: "project", id: projectId, taskKey: task.key },
+          system: TASK_NOTE,
+          messages: [{ role: "user", content: renderTaskPrompt(scoped) }],
+          schema: AgentTaskOutput,
+          tools: scoped.files.length ? ["file_reading"] : [],
+          idempotencyKey: `sigma-task:${taskId}:${task.attempts}`,
+        })
+        .catch((e) => {
+          throw toSigmaError(e);
+        });
+      output = def.webResearch ? withSources(res.data, res.sources ?? []) : res.data;
       await this.core.tx(actor, async (tx) => {
         await tx.insert(taskResults).values({ taskId, projectId, workspaceId: actor.workspaceId, attempt: task.attempts, agentSlug: task.agentSlug, output });
         // Só avança se a tarefa ainda estiver em execução (pode ter sido cancelada no meio).
@@ -270,10 +289,13 @@ export class SigmaEngine {
           .set({ status: "reviewing", pendingFeedback: null, lastError: null, updatedAt: new Date() })
           .where(and(eq(projectTasks.id, taskId), eq(projectTasks.status, "running")))
           .returning();
-        // O consumo é real mesmo se a tarefa foi cancelada durante a execução.
-        await this.core.recordUsage(tx, actor, res.usage, `agents.task.${task.agentSlug}`, projectId, { slug: task.agentSlug, hireId: agent.hireId }, task.key);
+        // O consumo (registrado pelo Agent Core) é real mesmo se a tarefa foi cancelada durante a execução.
         if (!moved.length) return;
         await this.core.addActivity(tx, actor, projectId, { type: "result_submitted", actor: task.agentSlug, summary: `${def.name} entregou ${task.key}: ${output.summary}`, taskKey: task.key });
+        // Comunicação estruturada: mensagens lidas nesta tarefa e pedidos do agente a colegas/Sigma.
+        await this.core.comms.markDelivered(tx, ctx.messageIds ?? []);
+        const allowed = new Set((await this.core.agentsFor(tx, actor, projectId)).registry.list().map((a) => a.slug));
+        await this.core.comms.fromAgentOutput(tx, actor, { fromSlug: def.slug, projectId, taskKey: task.key, requests: output.requests ?? [], allowed });
       });
     } catch (e) {
       await this.handleFailure(actor, projectId, task, e, "execução");
@@ -319,11 +341,8 @@ export class SigmaEngine {
           .join("\n\n");
       });
       try {
-        const res = await this.callWithErrors(actor, () =>
-          this.core.callAI(actor, { purpose: "sigma.review", system: REVIEW_SYSTEM, messages: [{ role: "user", content: context }], schema: TaskReview, effort: "medium", maxTokens: 6_000 }),
-        );
+        const res = await this.core.callAI(actor, { purpose: "sigma.review", system: REVIEW_SYSTEM, messages: [{ role: "user", content: context }], schema: TaskReview, effort: "medium", maxTokens: 6_000 }, { projectId, taskKey: task.key });
         review = res.data;
-        await this.core.tx(actor, (tx) => this.core.recordUsage(tx, actor, res.usage, "sigma.review", projectId, null, task.key));
       } catch (e) {
         await this.handleFailure(actor, projectId, task, e, "revisão");
         return;
@@ -353,6 +372,8 @@ export class SigmaEngine {
         if (review.memoryNote) {
           await this.core.addMemory(tx, actor, { projectId, scope: "agent", agentSlug: task.agentSlug, kind: "lesson", content: review.memoryNote, source: `revisão de ${task.key}` });
         }
+        const shared = await this.core.comms.send(tx, actor, { projectId, taskKey: task.key, fromKind: "agent", fromSlug: task.agentSlug, toSlug: null, type: "share_result", subject: `Resultado aceito: ${task.key}`, body: AgentTaskOutput.parse(latest.output).summary });
+        if (shared) await this.core.comms.markDelivered(tx, [shared]);
         return;
       }
 
@@ -362,6 +383,9 @@ export class SigmaEngine {
           .update(projectTasks)
           .set({ status: "queued", revisions: fresh.revisions + 1, pendingFeedback: review.feedback, updatedAt: new Date() })
           .where(eq(projectTasks.id, task.id));
+        // Pedido de revisão registrado no barramento (o feedback já segue no contexto da nova tentativa).
+        const rq = await this.core.comms.send(tx, actor, { projectId, taskKey: task.key, fromKind: "sigma", toSlug: task.agentSlug, type: "request_review", subject: `Revisão de ${task.key}`, body: review.feedback });
+        if (rq) await this.core.comms.markDelivered(tx, [rq]);
         await this.core.addActivity(tx, actor, projectId, {
           type: "revision_requested",
           actor: "sigma",
@@ -381,19 +405,6 @@ export class SigmaEngine {
         });
       }
     });
-  }
-
-  /** Traduz erros do provedor de IA para o domínio (mesma regra de core.callAI). */
-  private async callWithErrors<T>(actor: Actor, fn: () => Promise<T>): Promise<T> {
-    if (!this.core.deps.ai.available) throw new SigmaError("ai_unavailable", "A IA ainda não está configurada neste ambiente (chave da API ausente).");
-    await this.core.assertCredits(actor);
-    try {
-      return await fn();
-    } catch (e) {
-      if (e instanceof SigmaError) throw e;
-      if (e instanceof AIError) throw new SigmaError(e.code === "refused" ? "ai_refused" : "ai_unavailable", e.message);
-      throw e;
-    }
   }
 
   /** Falha técnica: nova tentativa automática limitada; depois, marca como falha. */
@@ -457,9 +468,8 @@ export class SigmaEngine {
 
     let delivery: Delivery;
     try {
-      const res = await this.core.callAI(actor, { purpose: "sigma.consolidation", system: CONSOLIDATION_SYSTEM, messages: [{ role: "user", content: prompt }], schema: Delivery, effort: "medium", maxTokens: 32_000 });
+      const res = await this.core.callAI(actor, { purpose: "sigma.consolidation", system: CONSOLIDATION_SYSTEM, messages: [{ role: "user", content: prompt }], schema: Delivery, effort: "medium", maxTokens: 32_000 }, { projectId });
       delivery = res.data;
-      await this.core.tx(actor, (tx) => this.core.recordUsage(tx, actor, res.usage, "sigma.consolidation", projectId));
     } catch (e) {
       const noCredits = e instanceof SigmaError && e.code === "insufficient_credits";
       await this.core.tx(actor, async (tx) => {
@@ -536,9 +546,8 @@ export class SigmaEngine {
         effort: "low",
         maxTokens: 1_500,
         model: "claude-haiku-5-5",
-      });
+      }, { projectId, taskKey: input.task.key });
       decision = res.data;
-      await this.core.tx(actor, (tx) => this.core.recordUsage(tx, actor, res.usage, "sigma.condition", projectId, null, input.task.key));
     } catch (e) {
       await this.handleFailure(actor, projectId, input.task, e, "avaliação da condição");
       return;

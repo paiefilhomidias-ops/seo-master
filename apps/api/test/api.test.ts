@@ -262,3 +262,61 @@ describe("API do Shorts Architect", () => {
     await app.close();
   });
 });
+
+describe("API do Agent Core", () => {
+  it("execuções, custos, provedores, memória, comunicação, tarefas e isolamento", async () => {
+    const out = { summary: "Pesquisa feita", deliverable: "Fontes e achados da pesquisa. ".repeat(4), assumptions: [], openQuestions: [], requests: [] };
+    const ai = new FakeProvider({ inputTokens: 1_000, outputTokens: 500 })
+      .on("agents.chat.research-agent", () => ({ reply: "Resposta do agente." }))
+      .on("agents.task.research-agent", () => out);
+    const app = await setup(ai);
+    const A = { cookie: "sm_dev_user=demo-a" };
+    const B = { cookie: "sm_dev_user=demo-b" };
+    const hireId = (await app.inject({ method: "POST", url: "/api/agents/catalog/research-agent/hire", headers: A })).json().hireId;
+
+    // Chat do Marketplace passa pelo núcleo e fica registrado com custo.
+    expect((await app.inject({ method: "POST", url: `/api/agents/hires/${hireId}/chat`, headers: A, payload: { text: "oi", attachmentIds: [] } })).statusCode).toBe(200);
+    const runs = (await app.inject({ method: "GET", url: "/api/core/runs", headers: A })).json();
+    expect(runs[0]).toMatchObject({ agentSlug: "research-agent", module: "marketplace", status: "succeeded" });
+    expect((await app.inject({ method: "GET", url: "/api/core/runs", headers: B })).json()).toEqual([]);
+    const stats = (await app.inject({ method: "GET", url: "/api/core/stats?days=7", headers: A })).json();
+    expect(stats.byModule.some((m: { module: string }) => m.module === "marketplace")).toBe(true);
+
+    // Provedores: só o Claude é integrado; os demais aparecem como não integrados.
+    const providers = (await app.inject({ method: "GET", url: "/api/core/providers", headers: A })).json();
+    expect(providers.find((p: { id: string }) => p.id === "anthropic")).toMatchObject({ integrated: true });
+    for (const id of ["google", "elevenlabs", "manus", "notebooklm"]) expect(providers.find((p: { id: string }) => p.id === id)).toMatchObject({ integrated: false });
+    const agents = (await app.inject({ method: "GET", url: "/api/core/agents", headers: A })).json();
+    expect(agents.some((x: { slug: string; kind: string }) => x.slug === "sigma" && x.kind === "system")).toBe(true);
+
+    // Memória: criar, editar, remover; B não vê nem altera.
+    const mem = await app.inject({ method: "POST", url: "/api/core/memory", headers: A, payload: { scope: "agent", agentSlug: "research-agent", content: "Prefere fontes primárias." } });
+    expect(mem.statusCode).toBe(200);
+    const memId = mem.json().id;
+    expect((await app.inject({ method: "PUT", url: `/api/core/memory/${memId}`, headers: B, payload: { content: "x" } })).statusCode).toBe(404);
+    expect((await app.inject({ method: "PUT", url: `/api/core/memory/${memId}`, headers: A, payload: { content: "Prefere fontes oficiais." } })).json().content).toBe("Prefere fontes oficiais.");
+    expect((await app.inject({ method: "POST", url: "/api/core/memory", headers: A, payload: { scope: "agent", agentSlug: "nao-existe", content: "x" } })).statusCode).toBe(400);
+
+    // Instrução do usuário: só para agentes contratados; entregue na próxima tarefa.
+    expect((await app.inject({ method: "POST", url: "/api/core/comms/instruction", headers: A, payload: { toSlug: "seo-agent", body: "oi" } })).statusCode).toBe(409);
+    expect((await app.inject({ method: "POST", url: "/api/core/comms/instruction", headers: A, payload: { toSlug: "research-agent", body: "Cite as datas das fontes." } })).statusCode).toBe(200);
+
+    // Tarefa individual: executa pelo núcleo; o resultado aguarda aprovação (autonomia Assistido).
+    const t = await app.inject({ method: "POST", url: "/api/core/tasks", headers: A, payload: { agentSlug: "research-agent", title: "Pesquisar tendências", objective: "Levantar tendências do nicho" } });
+    expect(t.statusCode).toBe(200);
+    let task = t.json();
+    for (let i = 0; i < 50 && !["awaiting_approval", "done", "failed"].includes(task.status); i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      task = (await app.inject({ method: "GET", url: `/api/core/tasks/${task.id}`, headers: A })).json();
+    }
+    expect(task.status).toBe("awaiting_approval");
+    expect(ai.calls.at(-1)!.messages.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n")).toContain("Cite as datas das fontes.");
+    expect((await app.inject({ method: "GET", url: `/api/core/tasks/${task.id}`, headers: B })).statusCode).toBe(404);
+    expect((await app.inject({ method: "POST", url: `/api/core/tasks/${task.id}/approve`, headers: A })).json().status).toBe("done");
+    expect((await app.inject({ method: "POST", url: `/api/core/tasks/${task.id}/cancel`, headers: A })).statusCode).toBe(409);
+    const comms = (await app.inject({ method: "GET", url: "/api/core/comms", headers: A })).json();
+    expect(comms.some((c: { type: string; status: string }) => c.type === "instruction" && c.status === "delivered")).toBe(true);
+    expect((await app.inject({ method: "DELETE", url: `/api/core/memory/${memId}`, headers: A })).statusCode).toBe(204);
+    await app.close();
+  });
+});

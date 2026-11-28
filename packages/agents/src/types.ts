@@ -102,6 +102,8 @@ export type TaskContext = {
   revision: { attempt: number; previousSummary: string; feedback: string } | null;
   /** Mensagens estruturadas recebidas pelo Agent Core (pedidos, instruções, problemas). */
   messages?: { from: string; type: string; body: string }[];
+  /** IDs das mensagens incluídas (marcadas como entregues após a execução). */
+  messageIds?: string[];
   /** Equipes do projeto às quais o agente pertence (papel, líder, colegas, acordos). */
   teams?: { name: string; objective: string; norms: string; responsibility: string; isLeader: boolean; leaderName: string | null; teammates: { name: string; responsibility: string }[] }[];
 };

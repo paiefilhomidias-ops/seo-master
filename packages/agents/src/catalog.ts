@@ -206,6 +206,7 @@ ${RULES}`,
     tools: [
       { id: "briefing_context", name: "Contexto do projeto", description: "Lê briefing, roteiros e resultados autorizados.", status: "available" },
       { id: "captions", name: "Legendas SRT", description: "Gera legendas sincronizadas com a narração estimada.", status: "available" },
+      { id: "web_search", name: "Pesquisa de tendências", description: "Pesquisa na web temas e formatos públicos de Shorts, com fontes (quando pedida no módulo Shorts Architect).", status: "available" },
       { id: "voice_generation", name: "Geração de narração", description: "Gerar o áudio da narração.", status: "planned" },
       { id: "video_editing", name: "Montagem de vídeo", description: "Montar o Short automaticamente.", status: "planned" },
     ],

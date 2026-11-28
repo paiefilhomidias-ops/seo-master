@@ -13,13 +13,14 @@ import {
   type TeamTaskDTO,
   type UsageSummary,
 } from "@seo-master/contracts";
-import { AIError, type AIProvider } from "@seo-master/ai";
-import { InsufficientCreditsError, type CreditGate } from "@seo-master/billing";
+import type { AIProvider } from "@seo-master/ai";
+import { AgentCore, CoreError } from "@seo-master/agent-core";
+import type { CreditGate } from "@seo-master/billing";
 import { agentHires, agentTeamEvents, agentTeamMembers, agentTeams, projectTeams, usageEvents, withUser, type Database, type Tx } from "@seo-master/db";
 import { SigmaError, type Actor, type AgentDirectoryPort, type SigmaService } from "@seo-master/module-sigma";
 import { agentState, sumUsage, EMPTY_USAGE } from "@seo-master/module-canvas";
 
-export type TeamDeps = { db: Database; ai: AIProvider; credits: CreditGate; sigma: SigmaService; directory: AgentDirectoryPort };
+export type TeamDeps = { db: Database; ai: AIProvider; credits: CreditGate; sigma: SigmaService; directory: AgentDirectoryPort; agentCore?: AgentCore };
 
 type TeamRow = typeof agentTeams.$inferSelect;
 type MemberRow = typeof agentTeamMembers.$inferSelect;
@@ -37,7 +38,10 @@ const COORD_LABEL = { automatic: "coordenação automática", approve_plan: "apr
  * estado real da execução coordenada pelo Sigma.
  */
 export class TeamService {
-  constructor(private readonly deps: TeamDeps) {}
+  private readonly core: AgentCore;
+  constructor(private readonly deps: TeamDeps) {
+    this.core = deps.agentCore ?? new AgentCore({ db: deps.db, ai: deps.ai, credits: deps.credits });
+  }
 
   private tx<T>(actor: Actor, fn: (tx: Tx) => Promise<T>) {
     return withUser(this.deps.db, actor.userId, fn);
@@ -383,16 +387,12 @@ export class TeamService {
     const hires = await this.tx(actor, (tx) => this.hires(tx, actor));
     const hired = agents.filter((a) => hires.some((h) => h.slug === a.slug && h.status === "active") && a.available);
     const notHired = agents.filter((a) => a.origin === "marketplace" && !hires.some((h) => h.slug === a.slug));
-    try {
-      await this.tx(actor, (tx) => this.deps.credits.assertCanSpend(tx, actor.workspaceId));
-    } catch (e) {
-      if (e instanceof InsufficientCreditsError) throw new SigmaError("insufficient_credits", e.message);
-      throw e;
-    }
     const line = (a: AgentInfoDTO) => `- ${a.slug}: ${a.name} — ${a.role}. Capacidades: ${a.capabilities.join(", ")}`;
-    let res;
-    try {
-      res = await this.deps.ai.generateStructured({
+    // O Sigma (agente de sistema) monta a equipe pelo Agent Core.
+    const res = await this.core
+      .execute(actor, {
+        agent: { kind: "system", slug: "sigma" },
+        module: "teams",
         purpose: "teams.suggest",
         system:
           "Você é o Sigma Agent, coordenador do SEO Master. Monte a menor equipe de agentes capaz de cumprir o objetivo. Use SOMENTE agentes da lista de contratados em members. Defina uma responsabilidade clara e sem sobreposição para cada um. Escolha um líder entre os membros apenas se houver integração a fazer. Agentes não contratados só podem aparecer em recommendedHires.",
@@ -400,12 +400,11 @@ export class TeamService {
         schema: TeamSuggestionOutput,
         effort: "low",
         maxTokens: 3_000,
+      })
+      .catch((e) => {
+        if (!(e instanceof CoreError)) throw e;
+        throw new SigmaError(e.code === "insufficient_credits" ? "insufficient_credits" : e.code === "ai_refused" ? "ai_refused" : "ai_unavailable", e.message);
       });
-    } catch (e) {
-      if (e instanceof AIError) throw new SigmaError(e.code === "refused" ? "ai_refused" : "ai_unavailable", e.message);
-      throw e;
-    }
-    await this.tx(actor, (tx) => this.deps.credits.charge(tx, actor, res.usage, { purpose: "teams.suggest" }));
     // O código garante: só agentes contratados como membros; recomendações só do catálogo real.
     const members = res.data.members.filter((m, i, arr) => hired.some((a) => a.slug === m.agentSlug) && arr.findIndex((x) => x.agentSlug === m.agentSlug) === i);
     const name = (s: string) => agents.find((a) => a.slug === s)?.name ?? s;
