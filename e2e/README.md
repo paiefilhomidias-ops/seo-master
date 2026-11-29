@@ -15,4 +15,5 @@ node e2e/canvas.cjs /tmp/e2e-out
 node e2e/teams.cjs /tmp/e2e-out
 node e2e/shorts.cjs /tmp/e2e-out        # requer ffmpeg/ffprobe instalados
 node e2e/core.cjs /tmp/e2e-out          # Agent Core: painel, tarefas, memória, comunicação
+node e2e/workspace.cjs /tmp/e2e-out     # Projects & AI Workspace
 ```

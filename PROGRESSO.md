@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 28/11/2026 (Bloco 27 concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 29/11/2026 (Bloco 20 concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -17,9 +17,10 @@
 | 9 | AI Teams (equipes de agentes) | ✅ Concluído |
 | 10 | Shorts Architect | ✅ Concluído (com integrações externas pendentes) |
 | 27 | Agent Core (infraestrutura central de agentes) | ✅ Concluído (só o Claude integrado como provedor) |
-| 20 | Projects & AI Workspace | ⏭️ Próximo recomendado |
+| 20 | Projects & AI Workspace | ✅ Concluído (canais sem conexão com o YouTube) |
+| 16 | Canais (YouTube) | ⏭️ Próximo recomendado |
 
-**Testes:** 88 testes automatizados + 8 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core), todos passando após o Bloco 27.
+**Testes:** 91 testes automatizados + 9 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace), todos passando após o Bloco 20.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
@@ -134,6 +135,21 @@ Detalhes em `docs/modules/AGENT-CORE.md`.
 **Arquivos criados (Bloco 27):** `packages/agent-core/**` (errors, identity, execute, memory, comms, tasks, monitor, service, routes; test/core.test.ts), `packages/ai/src/registry.ts`, `packages/agents/src/{context,system}.ts`, `packages/contracts/src/core.ts`, `packages/db/migrations/0016_agent_core.sql`, `0017_agent_core_rls.sql`, `modules/agents/src/ui/core/{api.ts,CorePage.tsx,index.ts}`, `apps/web/app/(platform)/agentes/core/page.tsx`, `e2e/core.cjs`, `docs/modules/AGENT-CORE.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/contracts/src/{index,sigma,agents}.ts`, `packages/ai/src/{types,anthropic,fake,index}.ts`, `packages/agents/src/{executor,types,catalog,index}.ts`, `modules/agents/src/{directory,service,studio,workflows}.ts`, `modules/agents/src/ui/{shared,index}.tsx`, `modules/sigma/src/{core,service,engine}.ts`, `modules/sigma/test/sigma.test.ts`, `modules/ideas/src/service.ts`, `modules/shorts/src/service.ts`, `modules/teams/src/service.ts`, `apps/api/src/app.ts`, `apps/api/test/api.test.ts`, `apps/web/components/AgentsRoutes.tsx`, `package.json` dos módulos.
 
+### Bloco 20 — Projects & AI Workspace (`modules/workspace`, rotas `/`, `/chat/:id`, `/projetos`, `/projetos/:id`, `/busca`)
+Detalhes em `docs/modules/PROJECTS-WORKSPACE.md`.
+- **AI Workspace real no lugar do chat de demonstração** da página inicial: novo chat, escolha de modelo e agente (Assistente SEO Master, Sigma, agentes do Marketplace e próprios), colaboradores (agentes ou equipe inteira), anexos (texto, imagens e PDFs lidos pelo modelo), Markdown com blocos de código copiáveis, **geração assíncrona com indicador real e interrupção**, continuar resposta, tentar de novo, renomear, arquivar, busca no histórico e paginação.
+- **Conversas unificadas**: o mesmo armazenamento das conversas do Marketplace; um componente de conversa (`ConversationView`) para o AI Workspace e para os chats dos projetos, montado sobre os componentes de chat do Design System.
+- **Projetos** com espaço próprio e abas: Visão geral (com **análise do Sigma**: tarefas, agentes e equipes reais recomendados), Chats, Agentes (autorização de contexto), Equipes, Arquivos, Tarefas, Calendário, Histórico e Configurações (salvamento automático, acesso da IA ao contexto, modelo padrão, arquivar, excluir). Criar, editar, duplicar, arquivar, restaurar e excluir (com confirmação pelo nome).
+- **Transferência de contexto**: vincular/mover/desvincular conversas e **transformar conversa em projeto** (dados sugeridos pela IA) preservando a mesma conversa — histórico, anexos, modelo, agentes, resultados —, levando os anexos para o projeto, autorizando os agentes e, opcionalmente, gravando um resumo na memória do projeto.
+- **Arquivos**: envio em streaming até 500 MB com conferência de assinatura, visualização (imagem, PDF, vídeo/áudio com Range, texto), download, categorias, busca por nome e conteúdo, compartilhamento com agentes autorizados e **versões**.
+- **Tarefas e agenda (SEO Master Workspace)**: prazos e horários, prioridade, progresso, agente responsável; delegar cria a tarefa do Agent Core vinculada (sem duplicar); agenda mensal com tarefas, tarefas de agentes, plano do Sigma e prazos de projetos.
+- **Notificações** (sino na sidebar): aprovações e resultados de agentes, situação do Sigma, prazos de hoje/amanhã e atrasados.
+- **Pesquisa global** (projetos, conversas, arquivos; filtros por canal, data, agente e categoria), projetos recentes, chats em andamento, cadastro de canais.
+- Banco: `project_files`, `work_tasks`, `notifications`; `projects`, `agent_conversations`, `agent_messages` e `files` estendidos — migrações `0018`, `0019`.
+
+**Arquivos criados (Bloco 20):** `modules/workspace/**` (deps, errors, context, conversations, projects, files, tasks, notifications, search, service, routes; ui/: api, shared, ConversationView, ConversationDialogs, ProjectsHome, ProjectPage, FilesPanel, TasksPanel, SearchAndNotifications; test/workspace.test.ts), `packages/contracts/src/workspace.ts`, `packages/db/migrations/0018_workspace.sql`, `0019_workspace_rls.sql`, `packages/ui/src/components/CodeBlock.tsx`, `apps/web/components/WorkspaceRoutes.tsx`, `apps/web/app/(platform)/{chat/[id],projetos,projetos/[id],busca}/page.tsx`, `e2e/workspace.cjs`, `docs/modules/PROJECTS-WORKSPACE.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/contracts/src/{index,core}.ts`, `packages/agents/src/system.ts` (Assistente SEO Master), `packages/agent-core/src/{execute,tasks,service}.ts` (modelo do usuário, eventos de tarefas), `packages/ui/src/{components/Markdown.tsx,icons.ts}`, `modules/sigma/src/{core,service}.ts` (criação de projeto, arquivos do projeto, evento de situação), `modules/agents/src/service.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/{app,files}.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/web/{app/(platform)/page.tsx,components/PlatformSidebar.tsx,lib/modules.ts,next.config.ts,package.json}`. **Removido:** `apps/web/components/HomeChat.tsx` (chat de demonstração).
+
 ---
 
 ## Decisões importantes
@@ -184,7 +200,7 @@ seo-master/
 │  │  ├─ src/ (app.ts, server.ts, auth.ts, files.ts, storage.ts, config.ts)
 │  │  └─ test/ (api.test.ts, e2e-server.ts — servidor com IA de teste)
 │  └─ web/                      Next.js
-│     ├─ app/(platform)/        rotas: / (chat), ideias, sigma, agentes/* (inclui agentes/core), canvas/*, equipes/*, shorts/*, design-system, [module] (em breve)
+│     ├─ app/(platform)/        rotas: / e chat/:id (AI Workspace), projetos/*, busca, ideias, sigma, agentes/* (inclui agentes/core), canvas/*, equipes/*, shorts/*, design-system, [module] (em breve)
 │     ├─ components/            sidebar, rotas cliente dos módulos, providers
 │     └─ lib/modules.ts         registro de navegação dos módulos
 ├─ modules/
@@ -192,32 +208,40 @@ seo-master/
 │  ├─ sigma/                    Sigma Agent (core, engine, runner, service, planner, policy, prompts, routes, ui/)
 │  ├─ canvas/                   Agent Canvas (derive, service, routes com SSE, ui/)
 │  ├─ teams/                    AI Teams (context, service, routes, ui/)
+│  ├─ workspace/                Projects & AI Workspace (projetos, conversas, arquivos, tarefas, agenda, notificações, busca, ui/)
 │  ├─ shorts/                   Shorts Architect (media, captions, render ffmpeg, jobs, ai, service, routes, ui/)
 │  └─ agents/                   Marketplace + Studio + workflows (directory, service, studio, workflows, svg, ui/)
 ├─ packages/
 │  ├─ ui/                       Design System (tokens, componentes, chat, ícones, theme.css)
 │  ├─ contracts/                Schemas Zod compartilhados (ideas, sigma, agents, studio)
-│  ├─ db/                       Esquema Drizzle, migrações 0000–0017, RLS
+│  ├─ db/                       Esquema Drizzle, migrações 0000–0019, RLS
 │  ├─ ai/                       Provedores de IA, registro de provedores e saúde, catálogo de modelos, provedor de teste
 │  ├─ agent-core/               Agent Core: execução única, execuções, memória, comunicação, tarefas, monitor, rotas /api/core
 │  ├─ agents/                   Catálogo de agentes, agentes de sistema, contexto com orçamento, compilador de instruções, executor
 │  ├─ billing/                  Planos e créditos
 │  ├─ events/                   Despachante do outbox e ChangeHub (tempo real)
 │  └─ config/                   tsconfig base
-├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core) + fixtures de mídia
+├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core, workspace) + fixtures de mídia
 └─ docs/
    ├─ ARQUITETURA.md, DESIGN-SYSTEM.md
-   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE)
+   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE, PROJECTS-WORKSPACE)
 ```
 
 ---
 
 ## O que ainda falta
 
-### Próximo bloco recomendado: Bloco 20 — Projects & AI Workspace
-Com o núcleo de agentes pronto (Fase 3), o próximo passo é dar aos agentes e equipes o contexto de
-**projetos e canais**: projetos com tarefas e entregas, vínculo de equipes exclusivas, memória de
-projeto/canal já suportada pelo Agent Core e o calendário editorial que Shorts e Sigma consomem.
+### Próximo bloco recomendado: Bloco 16 — Canais (YouTube)
+Os projetos já se organizam por canal, mas os canais são só cadastro. Conectar os canais pela YouTube Data API
+(OAuth, vídeos, métricas) destrava: dados reais do canal no contexto dos agentes e do Sigma, vínculo de equipes
+exclusivas a canais, memória de canal, YouTube Analytics e, depois, publicação/agendamento (Blocos 19/29).
+
+### Pendências do Bloco 20
+- [ ] Respostas em streaming token a token (hoje: geração assíncrona com indicador real e interrupção).
+- [ ] Canais conectados ao YouTube (Bloco 16); módulos Agenda e Telegram para lembretes externos.
+- [ ] Extração de texto de DOCX/XLSX e transcrição de áudio/vídeo para o contexto dos agentes.
+- [ ] Papéis por pessoa dentro do workspace (hoje: membros compartilham projetos e conversas; escrita para owner/admin/editor).
+- [ ] Armazenamento em nuvem e fila distribuída para gerações com vários servidores.
 
 ### Pendências do Bloco 27
 - [ ] Adaptadores e testes reais de outros provedores (Gemini, ElevenLabs; Manus/NotebookLM dependem de API oficial).
@@ -229,7 +253,8 @@ projeto/canal já suportada pelo Agent Core e o calendário editorial que Shorts
 ### Pendências do Bloco 9
 - [ ] Vínculo de equipes exclusivas a **canais** (depende do módulo Canais / Bloco 16).
 - [x] Memória própria da equipe (Bloco 27: escopo `team` no Agent Core).
-- [ ] Integração com Projects & AI Workspace, SEO Master Workspace, YouTube Analytics e SEO Knowledge Studio (módulos ainda não construídos).
+- [x] Integração com Projects & AI Workspace (Bloco 20: equipes por projeto, membros em conversas).
+- [ ] Integração com YouTube Analytics e SEO Knowledge Studio (módulos ainda não construídos).
 - [ ] Revisão por pares automática entre agentes (hoje: tarefa de integração do líder + revisão do Sigma).
 
 ### Pendências do Bloco 10
@@ -252,6 +277,6 @@ projeto/canal já suportada pelo Agent Core e o calendário editorial que Shorts
 - [ ] Autenticação real (Supabase Auth) e banco/armazenamento no Supabase.
 - [ ] Definir valores reais de planos e créditos.
 - [ ] Provedores de imagem, voz e vídeo (avatares fotorrealistas, narração, Shorts).
-- [ ] Módulos ainda "em breve": Projetos, Shorts Studio, Equipes, Métricas, SpySEO, Canais (YouTube), Agenda, Telegram, Administração, SEO Knowledge Studio.
+- [ ] Módulos ainda "em breve": Shorts Studio, Métricas, SpySEO, Canais (YouTube), Agenda, Telegram, Administração, SEO Knowledge Studio.
 - [ ] Fila distribuída (BullMQ) e Supabase Realtime para rodar com vários servidores.
 - [ ] Leitura de PDF nos arquivos de conhecimento dos agentes.
