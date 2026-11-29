@@ -173,6 +173,8 @@ describe("Channel Architect", () => {
     let ch = await svc.generate(A, s.id, "positioning", "");
     expect(ch.draft?.manual.identity?.name).toBe("Bolso Cheio");
     expect(ch.draft?.preserved.sort()).toEqual(["name", "tone"]);
+    // Sem manual anterior, o tom atual identificado na análise é o que se preserva.
+    expect(ch.draft?.manual.identity?.tone).toBe("Formal");
     expect(text(ai.calls.at(-1)!)).toContain("PRESERVAR — não altere");
     for (const sec of ["visual", "strategy", "communication"] as const) ch = await svc.generate(A, s.id, sec, "");
     ch = await svc.approve(A, s.channelId);
@@ -185,7 +187,7 @@ describe("Channel Architect", () => {
     s = await svc.setDecisions(A, s.id, { name: "preserve", tone: "preserve", positioning: "replace" });
     ch = await svc.generate(A, s.id, "positioning", "mais ousado");
     expect(ch.draft?.manual.identity?.name).toBe("Bolso Cheio");
-    expect(ch.draft?.manual.identity?.tone).toBe("Leve e confiante");
+    expect(ch.draft?.manual.identity?.tone).toBe("Formal"); // tom aprovado na v1 (preservado do canal original)
     expect(text(ai.calls.at(-1)!)).toContain("Refaça esta etapa aplicando: mais ousado");
     // Nada é aplicado sem aprovação: a versão vigente continua a v1.
     expect(ch.currentVersion).toBe(1);

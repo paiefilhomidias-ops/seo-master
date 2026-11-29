@@ -373,3 +373,33 @@ describe("API do Projects & AI Workspace", () => {
     await app.close();
   });
 });
+
+describe("API do Channel Architect", () => {
+  it("entrevista com edição parcial das respostas, decisões parciais, exportação e isolamento", async () => {
+    const NO = { desiredName: null, nameIdeas: [], niche: null, subniche: null, mainTheme: null, audience: null, ageRange: null, audienceInterests: [], goals: null, differentiators: [], competitors: [], personality: null, positioning: null, communicationStyle: null, visualIdentity: null, contentTypes: [], videoFormats: [], frequency: null, growthGoals: null, preferences: [], constraints: [], notes: [], skippedTopics: [] };
+    const ai = new FakeProvider().on("channels.interview", () => ({ reply: "E o público?", updates: { ...NO, niche: "Culinária", mainTheme: "Receitas rápidas" }, readyToBuild: false }));
+    const app = await setup(ai);
+    const A = { cookie: "sm_dev_user=demo-a" };
+    const B = { cookie: "sm_dev_user=demo-b" };
+    expect((await app.inject({ method: "GET", url: "/api/channels/status", headers: A })).json()).toMatchObject({ dataApi: false, oauth: false });
+    const s0 = (await app.inject({ method: "POST", url: "/api/channels/start", headers: A, payload: { mode: "create" } })).json();
+    const s1 = (await app.inject({ method: "POST", url: `/api/channel-sessions/${s0.id}/messages`, headers: A, payload: { text: "Canal de receitas rápidas" } })).json();
+    expect(s1.facts).toMatchObject({ niche: "Culinária", mainTheme: "Receitas rápidas" });
+    // Editar UMA resposta não apaga as outras.
+    const s2 = (await app.inject({ method: "PATCH", url: `/api/channel-sessions/${s0.id}/facts`, headers: A, payload: { frequency: "2 por semana" } })).json();
+    expect(s2.facts).toMatchObject({ niche: "Culinária", mainTheme: "Receitas rápidas", frequency: "2 por semana" });
+    expect((await app.inject({ method: "GET", url: `/api/channel-sessions/${s0.id}`, headers: B })).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: `/api/channels/${s0.channelId}`, headers: B })).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: "/api/channels", headers: B })).json()).toEqual([]);
+    // Reformulação: decisões parciais aceitas; busca pública sem chave = erro claro (503).
+    const r0 = (await app.inject({ method: "POST", url: "/api/channels/start", headers: A, payload: { mode: "reformulate", name: "Canal Antigo" } })).json();
+    expect((await app.inject({ method: "POST", url: `/api/channel-sessions/${r0.id}/snapshot`, headers: A, payload: { handle: "@antigo", fetchPublic: true } })).statusCode).toBe(503);
+    expect((await app.inject({ method: "POST", url: `/api/channel-sessions/${r0.id}/snapshot`, headers: A, payload: { title: "Canal Antigo", description: "Receitas", recentTitles: ["Bolo de caneca"] } })).json().snapshot).toMatchObject({ source: "user_provided" });
+    const d = await app.inject({ method: "PUT", url: `/api/channel-sessions/${r0.id}/decisions`, headers: A, payload: { decisions: { name: "preserve" } } });
+    expect(d.statusCode).toBe(200);
+    expect(d.json().decisions).toEqual({ name: "preserve" });
+    // Sem manual ainda: exportação responde 404 com mensagem.
+    expect((await app.inject({ method: "GET", url: `/api/channels/${s0.channelId}/manual.md`, headers: A })).statusCode).toBe(404);
+    await app.close();
+  });
+});

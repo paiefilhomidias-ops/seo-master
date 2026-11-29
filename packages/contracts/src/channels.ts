@@ -167,7 +167,7 @@ export const ReformulationAnalysisOutput = z.object({
   elements: z.array(z.object({ key: ChannelElement, current: z.string().describe("Como está hoje (do snapshot/entrevista); 'não informado' se não houver"), assessment: z.string(), recommendation: ElementDecision, reason: z.string() })),
 });
 export type ReformulationAnalysis = z.infer<typeof ReformulationAnalysisOutput>;
-export const DecisionsInput = z.object({ decisions: z.record(ChannelElement, ElementDecision) });
+export const DecisionsInput = z.object({ decisions: z.partialRecord(ChannelElement, ElementDecision) });
 
 /* ---------------- DTOs ---------------- */
 

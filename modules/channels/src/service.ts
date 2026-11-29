@@ -384,7 +384,7 @@ export class ChannelService {
       if (draft) {
         const c = await this.load(tx, a, s.channelId);
         const preserved = preservedOf(merged);
-        const manual = enforcePreserved(ChannelManual.parse(draft.manual), preserved, await this.approvedManual(tx, c), s.snapshot ? ChannelSnapshot.parse(s.snapshot) : null, c.name);
+        const manual = enforcePreserved(ChannelManual.parse(draft.manual), preserved, await this.approvedManual(tx, c), s.snapshot ? ChannelSnapshot.parse(s.snapshot) : null, c.name, s.analysis ? ReformulationAnalysisOutput.parse(s.analysis) : null);
         await tx.update(channelVersions).set({ manual, preserved, updatedAt: new Date() }).where(eq(channelVersions.id, draft.id));
       }
       return this.sessionDTO(tx, (await this.loadSession(tx, a, sessionId)));
@@ -448,7 +448,7 @@ export class ChannelService {
     } else {
       next.communication = await this.ai(a, ctx.c.id, { purpose, system: COMMUNICATION_SYSTEM, content, schema: CommunicationOutput, maxTokens: 6_000 });
     }
-    const manual = enforcePreserved(next, preserved, ctx.current, snapshot, ctx.c.name);
+    const manual = enforcePreserved(next, preserved, ctx.current, snapshot, ctx.c.name, analysis);
     const label = { positioning: "posicionamento e identidade", visual: "direção visual", strategy: "estratégia de conteúdo", communication: "comunicação e roteiro" }[section];
     await this.tx(a, async (tx) => {
       const c = await this.load(tx, a, ctx.c.id);

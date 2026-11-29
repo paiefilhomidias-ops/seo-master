@@ -50,10 +50,15 @@ export const preservedOf = (decisions: Record<string, ElementDecision>) => Objec
  * Garante no código que elementos marcados para PRESERVAR não mudam: copia o
  * valor atual (manual aprovado; ou dados atuais do canal) por cima do que a IA propôs.
  */
-export function enforcePreserved(next: ChannelManual, preserved: ChannelElement[], current: ChannelManual | null, snapshot: ChannelSnapshot | null, channelName: string): ChannelManual {
+export function enforcePreserved(next: ChannelManual, preserved: ChannelElement[], current: ChannelManual | null, snapshot: ChannelSnapshot | null, channelName: string, analysis: ReformulationAnalysis | null = null): ChannelManual {
   const m: ChannelManual = structuredClone(next);
   const cur = current;
   const has = (k: ChannelElement) => preserved.includes(k);
+  // Sem manual aprovado (canal ainda não construído aqui): o valor atual identificado na análise vale como referência.
+  const known = (k: ChannelElement) => {
+    const v = analysis?.elements.find((e) => e.key === k)?.current?.trim();
+    return v && !/^n[aã]o informad/i.test(v) ? v : null;
+  };
   if (m.identity) {
     if (has("name")) m.identity.name = cur?.identity?.name ?? snapshot?.title ?? channelName;
     if (has("description") && (cur?.identity?.description || snapshot?.description)) m.identity.description = cur?.identity?.description ?? snapshot!.description;
@@ -62,6 +67,12 @@ export function enforcePreserved(next: ChannelManual, preserved: ChannelElement[
       if (has("audience")) m.identity.audience = cur.identity.audience;
       if (has("personality")) m.identity.personality = cur.identity.personality;
       if (has("tone")) m.identity.tone = cur.identity.tone;
+    } else {
+      if (has("positioning") && known("positioning")) m.identity.positioning = known("positioning")!;
+      if (has("audience") && known("audience")) m.identity.audience = { ...m.identity.audience, primary: known("audience")! };
+      if (has("personality") && known("personality")) m.identity.personality = [known("personality")!];
+      if (has("tone") && known("tone")) m.identity.tone = known("tone")!;
+      if (has("description") && !snapshot?.description && known("description")) m.identity.description = known("description")!;
     }
   }
   if (cur) {

@@ -92,7 +92,12 @@ export function registerChannelRoutes(app: FastifyInstance, deps: { service: Cha
   app.get("/channel-sessions/:id", handle((r, a) => s.session(a, id(r))));
   app.post("/channel-sessions/:id/messages", handle((r, a) => s.turn(a, id(r), ChannelTurnInput.parse(body(r)))));
   app.post("/channel-sessions/:id/respond", handle((r, a) => s.respond(a, id(r))));
-  app.patch("/channel-sessions/:id/facts", handle((r, a) => s.updateFacts(a, id(r), UpdateFactsInput.parse(body(r)))));
+  app.patch("/channel-sessions/:id/facts", handle((r, a) => {
+    // Só os campos enviados (o schema completo preencheria os demais com valores padrão e apagaria respostas).
+    const raw = body(r) as Record<string, unknown>;
+    const parsed = UpdateFactsInput.parse(raw) as Record<string, unknown>;
+    return s.updateFacts(a, id(r), Object.fromEntries(Object.keys(raw).filter((k) => k in parsed).map((k) => [k, parsed[k]])));
+  }));
   app.post("/channel-sessions/:id/stage", handle((r, a) => s.setStage(a, id(r), z.object({ stage: z.string().max(20) }).parse(body(r)).stage as Stage)));
   app.post("/channel-sessions/:id/snapshot", handle((r, a) => s.setSnapshot(a, id(r), SnapshotInput.parse(body(r)))));
   app.post("/channel-sessions/:id/analysis", handle((r, a) => s.analyze(a, id(r))));

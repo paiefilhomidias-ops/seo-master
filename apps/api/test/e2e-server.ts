@@ -210,5 +210,42 @@ ai.on("workspace.chat.*", async (r) => {
     risks: ["[teste] Evitar recomendações de investimento"],
   }));
 
+/* ---------------- Channel Architect (respostas roteirizadas de teste) ---------------- */
+const NOF = { desiredName: null, nameIdeas: [], niche: null, subniche: null, mainTheme: null, audience: null, ageRange: null, audienceInterests: [], goals: null, differentiators: [], competitors: [], personality: null, positioning: null, communicationStyle: null, visualIdentity: null, contentTypes: [], videoFormats: [], frequency: null, growthGoals: null, preferences: [], constraints: [], notes: [], skippedTopics: [] };
+ai.on("channels.interview", async (r) => {
+  await wait(500);
+  // A conversa vai inteira na mensagem; o teste reage só à última fala do criador.
+  const said = lastUser(r).split("Criador: ").at(-1)?.split("\n\n")[0] ?? "";
+  if (/finan/i.test(said) && !/jovens/i.test(said)) return { reply: "[teste] Finanças para quem está começando é um ótimo recorte. Quem você imagina assistindo — estudantes, jovens no primeiro emprego ou outro público?", updates: { ...NOF, niche: "Finanças pessoais", mainTheme: "Organização do dinheiro para iniciantes" }, readyToBuild: false };
+  if (/jovens/i.test(said)) return { reply: "[teste] Perfeito. E qual é o principal objetivo do canal: crescer audiência, vender um produto ou monetizar com afiliados?", updates: { ...NOF, audience: "Jovens no primeiro emprego", ageRange: "18–28", contentTypes: ["Shorts educativos", "Vídeos explicativos"] }, readyToBuild: false };
+  if (/afiliad|objetivo|monetiz/i.test(said)) return { reply: "[teste] Já tenho o suficiente para construir o posicionamento. Se quiser, siga para a próxima etapa.", updates: { ...NOF, goals: "Educar e monetizar com afiliados" }, readyToBuild: true };
+  if (/manter|mudar/i.test(said)) return { reply: "[teste] Entendi o que mudar e o que manter. Pode seguir para a análise.", updates: { ...NOF, niche: "Finanças pessoais", audience: "Iniciantes", goals: "Crescer audiência", contentTypes: ["Shorts"] }, readyToBuild: true };
+  return { reply: "[teste] Conte um pouco mais sobre o tema do canal.", updates: NOF, readyToBuild: false };
+})
+  .on("channels.analysis", async () => (await wait(500), {
+    summary: "[teste] Canal com nome forte, mas tom formal demais para o público.",
+    strengths: ["Nome memorável"], weaknesses: ["Thumbnails sem padrão"],
+    elements: [
+      { key: "name", current: "Bolso Cheio", assessment: "Reconhecido", recommendation: "preserve", reason: "Base de inscritos já associa o nome" },
+      { key: "tone", current: "Formal", assessment: "Distante do público", recommendation: "update", reason: "Público jovem" },
+      { key: "thumbnailStyle", current: "Sem padrão", assessment: "Inconsistente", recommendation: "replace", reason: "Falta identidade" },
+    ],
+  }))
+  .on("channels.positioning", async () => (await wait(700), {
+    identity: { name: "[teste] Grana Clara", alternatives: ["Bolso Claro", "Dinheiro Fácil de Entender"], description: "[teste] Finanças pessoais sem enrolação para quem está no primeiro emprego.", valueProposition: "Decisões de dinheiro explicadas em 60 segundos", positioning: "O amigo que explica finanças sem jargão", audience: { primary: "Jovens no primeiro emprego", ageRange: "18–28", interests: ["carreira", "primeiros investimentos"] }, personality: ["direto", "bem-humorado"], tone: "Leve e confiante", differentiators: ["Exemplos com valores reais do dia a dia"] },
+    contentPillars: [{ name: "Orçamento", description: "Organizar o mês", examples: ["Regra 50-30-20"] }, { name: "Dívidas", description: "Sair do vermelho", examples: [] }, { name: "Primeiros investimentos", description: "Começar com pouco", examples: [] }],
+    narrative: { guidelines: ["Um conceito por vídeo"], titleStyle: { rules: ["Número + benefício"], examples: ["3 erros com o cartão"] }, thumbnailStyle: { rules: ["Rosto + 3 palavras"], composition: "Rosto à esquerda", textUsage: "Máximo 3 palavras" } },
+  }))
+  .on("channels.visual", async () => (await wait(500), { palette: [{ name: "Vermelho", hex: "#E11D2A", usage: "Destaques" }, { name: "Grafite", hex: "#111111", usage: "Fundo" }, { name: "Branco", hex: "#FFFFFF", usage: "Texto" }], typography: { headings: "Inter Tight", body: "Inter", notes: "Pesos fortes nos títulos" }, graphicElements: ["Setas de destaque"], thumbnailStyle: "Alto contraste com rosto", references: ["Editorial minimalista"], logoConcept: "Monograma GC", bannerConcept: "Nome + promessa na área segura" }))
+  .on("channels.strategy", async () => (await wait(700), { series: [{ name: "[teste] 60s de Grana", format: "Short", description: "Um conceito por episódio", frequency: "3x/semana" }], categories: ["Orçamento", "Dívidas"], formats: [{ name: "Shorts", why: "Descoberta" }], initialIdeas: [1, 2, 3].map((i) => ({ title: `[teste] Ideia ${i}`, pillar: "Orçamento", format: "Short", hook: "Você sabia?" })), longForm: ["Guia mensal de orçamento"], shorts: ["Mitos sobre dinheiro"], frequency: "3 Shorts e 1 vídeo longo por semana", editorialPlan: [{ period: "Mês 1", focus: "Base", actions: ["Publicar 12 Shorts"] }], evolution: ["Lives mensais de dúvidas"] }))
+  .on("channels.communication", async () => (await wait(500), { narrationStyle: "[teste] Primeira pessoa, conversa", language: "Simples, sem jargão", pacing: "Rápido", structure: ["Gancho", "Conceito", "Exemplo", "CTA"], intros: ["Pergunta direta"], development: "Um exemplo com valores reais", endings: ["Resumo em uma frase"], ctas: ["Siga para o próximo"], doNot: ["Prometer enriquecimento"] }))
+  .on("channels.asset.*", async (r) => {
+    await wait(400);
+    const banner = r.purpose.endsWith("banner");
+    const vb = banner ? "0 0 2560 1440" : r.purpose.endsWith("thumbnail_template") ? "0 0 1280 720" : "0 0 1024 1024";
+    const [w, h] = vb.split(" ").slice(2).map(Number) as [number, number];
+    return { svg: `<svg viewBox="${vb}"><rect width="${w}" height="${h}" fill="#111111"/><circle cx="${w / 2}" cy="${h / 2}" r="${Math.min(w, h) / 3}" fill="#E11D2A"/><text x="${w / 2}" y="${h / 2 + 40}" font-family="Inter, Arial, sans-serif" font-size="${Math.min(w, h) / 8}" text-anchor="middle" fill="#FFFFFF">GC</text></svg>`, rationale: "[teste] Monograma em alto contraste" };
+  });
+
 const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")) }), { ai });
 await app.listen({ port: Number(process.env.PORT ?? 4000), host: "127.0.0.1" });
