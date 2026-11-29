@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 29/11/2026 (Bloco 20 concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 29/11/2026 (Bloco 16 concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -18,12 +18,14 @@
 | 10 | Shorts Architect | ✅ Concluído (com integrações externas pendentes) |
 | 27 | Agent Core (infraestrutura central de agentes) | ✅ Concluído (só o Claude integrado como provedor) |
 | 20 | Projects & AI Workspace | ✅ Concluído (canais sem conexão com o YouTube) |
-| 16 | Canais (YouTube) | ⏭️ Próximo recomendado |
+| 16 | Channel Architect (canais) | ✅ Concluído (YouTube Data API pronta para chave; Gemini/Analytics pendentes) |
+| 11 | Visual Production Studio | ⏭️ Próximo recomendado |
 
-**Testes:** 91 testes automatizados + 9 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace), todos passando após o Bloco 20.
+**Testes:** 95 testes automatizados + 10 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, Channel Architect), todos passando após o Bloco 16.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
+- **YouTube Data API:** opcional, variável `YOUTUBE_API_KEY` (dados públicos de canais na reformulação). Sem ela, o usuário informa os dados.
 - **Processamento de vídeo** usa `ffmpeg`/`ffprobe` (com libx264, aac, libass) e fontes Inter instalados no servidor — requisito de produção.
 - **Código no GitHub:** `paiefilhomidias-ops/seo-master`, branch `claude/kind-ritchie-pljtam` (ainda sem pull request para `main`).
 
@@ -150,6 +152,21 @@ Detalhes em `docs/modules/PROJECTS-WORKSPACE.md`.
 **Arquivos criados (Bloco 20):** `modules/workspace/**` (deps, errors, context, conversations, projects, files, tasks, notifications, search, service, routes; ui/: api, shared, ConversationView, ConversationDialogs, ProjectsHome, ProjectPage, FilesPanel, TasksPanel, SearchAndNotifications; test/workspace.test.ts), `packages/contracts/src/workspace.ts`, `packages/db/migrations/0018_workspace.sql`, `0019_workspace_rls.sql`, `packages/ui/src/components/CodeBlock.tsx`, `apps/web/components/WorkspaceRoutes.tsx`, `apps/web/app/(platform)/{chat/[id],projetos,projetos/[id],busca}/page.tsx`, `e2e/workspace.cjs`, `docs/modules/PROJECTS-WORKSPACE.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/contracts/src/{index,core}.ts`, `packages/agents/src/system.ts` (Assistente SEO Master), `packages/agent-core/src/{execute,tasks,service}.ts` (modelo do usuário, eventos de tarefas), `packages/ui/src/{components/Markdown.tsx,icons.ts}`, `modules/sigma/src/{core,service}.ts` (criação de projeto, arquivos do projeto, evento de situação), `modules/agents/src/service.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/{app,files}.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/web/{app/(platform)/page.tsx,components/PlatformSidebar.tsx,lib/modules.ts,next.config.ts,package.json}`. **Removido:** `apps/web/components/HomeChat.tsx` (chat de demonstração).
 
+### Bloco 16 — Channel Architect (`modules/channels`, rotas `/canais`, `/canais/:id`, `/canais/:id/arquiteto`, `/canais/:id/manual`)
+Detalhes em `docs/modules/CHANNEL-ARCHITECT.md`.
+- **Entrevista inteligente**: uma pergunta por vez, adaptada às respostas anteriores e ao que falta (14 tópicos); correções, respostas livres, pular tópicos, painel para editar respostas; salvamento a cada turno e retomada.
+- **Assistente em 8 etapas**: início → entrevista → posicionamento → identidade visual → conteúdo → manual → revisão/aprovação → salvo. Cada etapa refeita com pedido do usuário; campos, paleta e tipografia editáveis.
+- **Manual de Identidade do Canal** versionado (rascunho, aprovado, anteriores, descartados), exportação em Markdown e página para impressão/PDF; usar versão antiga como base.
+- **Identidade visual**: direção (paleta, tipografia, elementos, thumbnails, referências) e peças vetoriais geradas pela IA (logo, foto de perfil, banner com área segura, modelo de thumbnail), variações, comparação, aprovação, upload próprio, **PNG real** via ffmpeg. Gemini/Visual Production Studio informados como não integrados.
+- **Estratégia** (séries, categorias, formatos, ideias com gancho, longos, Shorts, frequência, plano editorial, evolução) e **comunicação/roteiro** (narração, linguagem, ritmo, estrutura, introduções, encerramentos, CTAs, o que evitar).
+- **Reformular canal**: dados públicos pela **YouTube Data API v3** (oficial, com chave) ou informados; análise por elemento; decisões preservar/atualizar/substituir; **preservação garantida no código**; proposta só vale após aprovação.
+- **Vários canais** isolados, troca de canal na página, agentes/equipes autorizados, projetos vinculados, histórico.
+- **Diretrizes aos agentes pelo Agent Core** (`channelGuidelinesFor`): Sigma (tarefas e planejamento), tarefas do Core, chats dos projetos e Shorts — só para agentes autorizados no canal.
+- Banco: `channel_sessions`, `channel_messages`, `channel_versions`, `channel_assets`, `channel_links`, `channel_events`; `channels` estendido — migrações `0020`, `0021`.
+
+**Arquivos criados (Bloco 16):** `modules/channels/**` (errors, youtube, manual, prompts, service, routes; ui/: api, shared, ArchitectWizard, ChannelPages; test/channels.test.ts), `packages/contracts/src/channels.ts`, `packages/agent-core/src/channels.ts`, `packages/db/migrations/0020_channel_architect.sql`, `0021_channel_architect_rls.sql`, `apps/web/components/ChannelRoutes.tsx`, `apps/web/app/(platform)/canais/**`, `e2e/channels.cjs`, `docs/modules/CHANNEL-ARCHITECT.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/contracts/src/index.ts`, `packages/agents/src/{system,types,executor}.ts` (agente de sistema e seção `diretrizes_do_canal`), `packages/agent-core/src/{execute,tasks,index}.ts`, `modules/agents/src/svg.ts` (texto seguro), `modules/sigma/src/{engine,service}.ts`, `modules/workspace/src/context.ts`, `modules/shorts/src/service.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/{app,config}.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/README.md`.
+
 ---
 
 ## Decisões importantes
@@ -200,7 +217,7 @@ seo-master/
 │  │  ├─ src/ (app.ts, server.ts, auth.ts, files.ts, storage.ts, config.ts)
 │  │  └─ test/ (api.test.ts, e2e-server.ts — servidor com IA de teste)
 │  └─ web/                      Next.js
-│     ├─ app/(platform)/        rotas: / e chat/:id (AI Workspace), projetos/*, busca, ideias, sigma, agentes/* (inclui agentes/core), canvas/*, equipes/*, shorts/*, design-system, [module] (em breve)
+│     ├─ app/(platform)/        rotas: / e chat/:id (AI Workspace), projetos/*, busca, canais/*, ideias, sigma, agentes/* (inclui agentes/core), canvas/*, equipes/*, shorts/*, design-system, [module] (em breve)
 │     ├─ components/            sidebar, rotas cliente dos módulos, providers
 │     └─ lib/modules.ts         registro de navegação dos módulos
 ├─ modules/
@@ -208,37 +225,48 @@ seo-master/
 │  ├─ sigma/                    Sigma Agent (core, engine, runner, service, planner, policy, prompts, routes, ui/)
 │  ├─ canvas/                   Agent Canvas (derive, service, routes com SSE, ui/)
 │  ├─ teams/                    AI Teams (context, service, routes, ui/)
+│  ├─ channels/                 Channel Architect (entrevista, manual versionado, reformulação, peças SVG/PNG, YouTube Data API, ui/)
 │  ├─ workspace/                Projects & AI Workspace (projetos, conversas, arquivos, tarefas, agenda, notificações, busca, ui/)
 │  ├─ shorts/                   Shorts Architect (media, captions, render ffmpeg, jobs, ai, service, routes, ui/)
 │  └─ agents/                   Marketplace + Studio + workflows (directory, service, studio, workflows, svg, ui/)
 ├─ packages/
 │  ├─ ui/                       Design System (tokens, componentes, chat, ícones, theme.css)
 │  ├─ contracts/                Schemas Zod compartilhados (ideas, sigma, agents, studio)
-│  ├─ db/                       Esquema Drizzle, migrações 0000–0019, RLS
+│  ├─ db/                       Esquema Drizzle, migrações 0000–0021, RLS
 │  ├─ ai/                       Provedores de IA, registro de provedores e saúde, catálogo de modelos, provedor de teste
 │  ├─ agent-core/               Agent Core: execução única, execuções, memória, comunicação, tarefas, monitor, rotas /api/core
 │  ├─ agents/                   Catálogo de agentes, agentes de sistema, contexto com orçamento, compilador de instruções, executor
 │  ├─ billing/                  Planos e créditos
 │  ├─ events/                   Despachante do outbox e ChangeHub (tempo real)
 │  └─ config/                   tsconfig base
-├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core, workspace) + fixtures de mídia
+├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core, workspace, channels) + fixtures de mídia
 └─ docs/
    ├─ ARQUITETURA.md, DESIGN-SYSTEM.md
-   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE, PROJECTS-WORKSPACE)
+   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE, PROJECTS-WORKSPACE, CHANNEL-ARCHITECT)
 ```
 
 ---
 
 ## O que ainda falta
 
-### Próximo bloco recomendado: Bloco 16 — Canais (YouTube)
-Os projetos já se organizam por canal, mas os canais são só cadastro. Conectar os canais pela YouTube Data API
-(OAuth, vídeos, métricas) destrava: dados reais do canal no contexto dos agentes e do Sigma, vínculo de equipes
-exclusivas a canais, memória de canal, YouTube Analytics e, depois, publicação/agendamento (Blocos 19/29).
+### Próximo bloco recomendado: Bloco 11 — Visual Production Studio
+O Channel Architect já define paleta, tipografia, estilo de thumbnails e peças vetoriais, mas a geração de imagens
+(logos raster, banners ilustrados, thumbnails com pessoas e cenas) depende do Visual Production Studio e de um provedor
+de imagem (ex.: Gemini). Com ele, o Thumbnail Architect, o Shorts Architect e o Channel Architect passam a produzir
+imagens reais seguindo o Manual de Identidade do canal. Alternativa: conectar o YouTube por OAuth (Analytics e publicação).
+
+### Pendências do Bloco 16
+- [ ] Geração de imagens raster (Gemini / Visual Production Studio) para logos, banners e thumbnails.
+- [ ] OAuth do YouTube para dados privados (YouTube Analytics) e aplicar nome/descrição/banner direto no canal (hoje: exportar e aplicar manualmente).
+- [ ] Configurar `YOUTUBE_API_KEY` e validar a busca pública com canais reais (implementada e testada com respostas simuladas da API).
+- [ ] Idea Studio escolher o canal da ideia (o campo existe) e usar as diretrizes na entrevista.
+- [ ] SpySEO, SEO Knowledge Studio e YouTube Analytics (módulos ainda não construídos) alimentando a análise do canal.
+- [ ] Fontes do Google nas peças (hoje: Inter/Arial no SVG e no PNG; a fonte escolhida fica registrada no manual).
 
 ### Pendências do Bloco 20
 - [ ] Respostas em streaming token a token (hoje: geração assíncrona com indicador real e interrupção).
-- [ ] Canais conectados ao YouTube (Bloco 16); módulos Agenda e Telegram para lembretes externos.
+- [x] Canais com identidade e diretrizes (Bloco 16); conexão OAuth com o YouTube ainda pendente.
+- [ ] Módulos Agenda e Telegram para lembretes externos.
 - [ ] Extração de texto de DOCX/XLSX e transcrição de áudio/vídeo para o contexto dos agentes.
 - [ ] Papéis por pessoa dentro do workspace (hoje: membros compartilham projetos e conversas; escrita para owner/admin/editor).
 - [ ] Armazenamento em nuvem e fila distribuída para gerações com vários servidores.
@@ -251,7 +279,7 @@ exclusivas a canais, memória de canal, YouTube Analytics e, depois, publicaçã
 - [ ] Avaliar com o Claude real (sem chave neste ambiente): retentativas, alternativo e custos estimados.
 
 ### Pendências do Bloco 9
-- [ ] Vínculo de equipes exclusivas a **canais** (depende do módulo Canais / Bloco 16).
+- [x] Equipes associadas a **canais** (Bloco 16: autorização para as diretrizes do canal).
 - [x] Memória própria da equipe (Bloco 27: escopo `team` no Agent Core).
 - [x] Integração com Projects & AI Workspace (Bloco 20: equipes por projeto, membros em conversas).
 - [ ] Integração com YouTube Analytics e SEO Knowledge Studio (módulos ainda não construídos).
@@ -277,6 +305,6 @@ exclusivas a canais, memória de canal, YouTube Analytics e, depois, publicaçã
 - [ ] Autenticação real (Supabase Auth) e banco/armazenamento no Supabase.
 - [ ] Definir valores reais de planos e créditos.
 - [ ] Provedores de imagem, voz e vídeo (avatares fotorrealistas, narração, Shorts).
-- [ ] Módulos ainda "em breve": Shorts Studio, Métricas, SpySEO, Canais (YouTube), Agenda, Telegram, Administração, SEO Knowledge Studio.
+- [ ] Módulos ainda "em breve": Métricas, SpySEO, Agenda, Telegram, Administração, SEO Knowledge Studio.
 - [ ] Fila distribuída (BullMQ) e Supabase Realtime para rodar com vários servidores.
 - [ ] Leitura de PDF nos arquivos de conhecimento dos agentes.
