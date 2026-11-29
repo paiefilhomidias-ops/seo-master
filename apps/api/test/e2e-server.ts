@@ -247,5 +247,31 @@ ai.on("channels.interview", async (r) => {
     return { svg: `<svg viewBox="${vb}"><rect width="${w}" height="${h}" fill="#111111"/><circle cx="${w / 2}" cy="${h / 2}" r="${Math.min(w, h) / 3}" fill="#E11D2A"/><text x="${w / 2}" y="${h / 2 + 40}" font-family="Inter, Arial, sans-serif" font-size="${Math.min(w, h) / 8}" text-anchor="middle" fill="#FFFFFF">GC</text></svg>`, rationale: "[teste] Monograma em alto contraste" };
   });
 
+// Visual Studio: o Gemini fica sem chave no E2E (a interface mostra o aviso real); vetorial, Scene Architect e Visual Director usam respostas determinísticas.
+let vecN = 0;
+const VEC_COLORS = ["#E11D2A", "#2563EB", "#16A34A", "#F59E0B"];
+ai.on("visual.vector", async () => {
+  await wait(300);
+  const c = VEC_COLORS[vecN++ % VEC_COLORS.length];
+  return { svg: `<svg viewBox="0 0 1024 1024"><circle cx="512" cy="512" r="360" fill="${c}"/><circle cx="400" cy="430" r="50" fill="#FFFFFF"/><circle cx="624" cy="430" r="50" fill="#FFFFFF"/></svg>`, rationale: "[teste] Personagem simples" };
+})
+  .on("visual.scene_plan", async () => (await wait(500), {
+    title: "[teste] Cofrinho na cidade",
+    scenes: [0, 1].map((i) => ({
+      title: i ? "Cofrinho encontra a moeda" : "Cidade ao amanhecer", summary: "[teste] Resumo da cena", durationSec: 5 + i,
+      environment: "Rua de cidade", atmosphere: "Otimista", lighting: "Luz dourada", composition: "Regra dos terços", framing: "Plano aberto", style: "Flat",
+      elements: [
+        { name: `Cidade ${i + 1}`, kind: "background", description: "Prédios ao fundo", plane: "background", separate: true, prompt: "prédios em flat" },
+        { name: `Cofrinho ${i + 1}`, kind: "character", description: "Porquinho sorridente", plane: "foreground", separate: true, prompt: "cofrinho porco sorrindo" },
+      ],
+      fullScenePrompt: "Cidade com cofrinho", alternatives: [{ name: "Noite", description: "Versão noturna" }],
+    })),
+  }))
+  .on("visual.direction", async () => (await wait(400), {
+    summary: "[teste] Conjunto coerente, com pequenas diferenças de saturação.", colors: "Paleta quente predominante", lighting: "Frontal e suave", atmosphere: "Otimista", style: "Flat consistente",
+    issues: [{ target: "Personagem", problem: "Saturação maior que o fundo", recommendation: "Reduzir saturação em 10%", severity: "média" }],
+    compositionTips: ["Deixar espaço para texto à direita"], references: [{ group: "Estilo", items: ["Ilustração flat editorial"] }],
+  }));
+
 const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")) }), { ai });
 await app.listen({ port: Number(process.env.PORT ?? 4000), host: "127.0.0.1" });

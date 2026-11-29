@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 29/11/2026 (Bloco 16 concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 29/11/2026 (Bloco 11 — MVP concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -19,12 +19,13 @@
 | 27 | Agent Core (infraestrutura central de agentes) | ✅ Concluído (só o Claude integrado como provedor) |
 | 20 | Projects & AI Workspace | ✅ Concluído (canais sem conexão com o YouTube) |
 | 16 | Channel Architect (canais) | ✅ Concluído (YouTube Data API pronta para chave; Gemini/Analytics pendentes) |
-| 11 | Visual Production Studio | ⏭️ Próximo recomendado |
+| 11 | Visual Production Studio | ✅ MVP concluído (edição visual de imagem); vídeo = Fase 2 pendente; Gemini pronto para chave |
 
-**Testes:** 95 testes automatizados + 10 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, Channel Architect), todos passando após o Bloco 16.
+**Testes:** 99 testes automatizados + 11 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, Channel Architect, Visual Studio), todos passando após o Bloco 11.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
+- **Gemini (imagens):** opcional, variável `GEMINI_API_KEY` (modelo `gemini-2.5-flash-image`). Sem ela, o Visual Studio usa só ilustração vetorial e envios, e mostra o Gemini como não configurado.
 - **YouTube Data API:** opcional, variável `YOUTUBE_API_KEY` (dados públicos de canais na reformulação). Sem ela, o usuário informa os dados.
 - **Processamento de vídeo** usa `ffmpeg`/`ffprobe` (com libx264, aac, libass) e fontes Inter instalados no servidor — requisito de produção.
 - **Código no GitHub:** `paiefilhomidias-ops/seo-master`, branch `claude/kind-ritchie-pljtam` (ainda sem pull request para `main`).
@@ -167,6 +168,19 @@ Detalhes em `docs/modules/CHANNEL-ARCHITECT.md`.
 **Arquivos criados (Bloco 16):** `modules/channels/**` (errors, youtube, manual, prompts, service, routes; ui/: api, shared, ArchitectWizard, ChannelPages; test/channels.test.ts), `packages/contracts/src/channels.ts`, `packages/agent-core/src/channels.ts`, `packages/db/migrations/0020_channel_architect.sql`, `0021_channel_architect_rls.sql`, `apps/web/components/ChannelRoutes.tsx`, `apps/web/app/(platform)/canais/**`, `e2e/channels.cjs`, `docs/modules/CHANNEL-ARCHITECT.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/contracts/src/index.ts`, `packages/agents/src/{system,types,executor}.ts` (agente de sistema e seção `diretrizes_do_canal`), `packages/agent-core/src/{execute,tasks,index}.ts`, `modules/agents/src/svg.ts` (texto seguro), `modules/sigma/src/{engine,service}.ts`, `modules/workspace/src/context.ts`, `modules/shorts/src/service.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/{app,config}.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/README.md`.
 
+### Bloco 11 — Visual Production Studio (`modules/visual`, rotas `/visual`, `/visual/recursos/:id`, `/visual/composicoes/:id`)
+Detalhes em `docs/modules/VISUAL-STUDIO.md`. **MVP definido = edição visual de imagem; edição de vídeo separada (Fase 2, não feita).**
+- **Geração**: Gemini oficial (`gemini-2.5-flash-image`, com chave) e ilustração vetorial (Claude → SVG → PNG) com fundo transparente nativo; várias versões, fila assíncrona, cancelar/tentar de novo, custo real cobrado; diretrizes visuais do canal no prompt.
+- **Asset Creator**: remover fundo por cor, recortar, escala, espelhar, pedir alterações à IA, histórico de versões (original preservado), exportar PNG/JPEG/WebP, enviar ao projeto.
+- **Biblioteca**: busca, filtros (tipo, projeto, canal, arquivados), envio de imagens, renomear/metadados, duplicar, arquivar, excluir (protegido se em uso).
+- **Scene Architect** (roteiro → cenas, reordenar, gerar elementos/cena, montar composição) e **Visual Director** (análise de consistência com as imagens reais).
+- **Editor de composição**: camadas (ordem, visibilidade, bloqueio), arrastar/redimensionar, rotação, opacidade, recorte, espelho, plano e profundidade; salvamento automático com revisão; versões e restauração; **render real** no servidor (mesma matemática da prévia).
+- **Profundidade/parallax**: pré-visualização animada e clipe MP4 real.
+- Banco: `visual_assets`, `visual_asset_versions`, `visual_jobs`, `visual_compositions`, `visual_composition_versions`, `visual_reports` — migrações `0022`, `0023`.
+
+**Arquivos criados (Bloco 11):** `modules/visual/**` (imaging, service, routes; ui/: api, VisualHome, CompositionEditor; test/visual.test.ts), `packages/ai/src/image.ts`, `packages/contracts/src/visual.ts`, `packages/db/migrations/0022_visual_studio.sql`, `0023_visual_studio_rls.sql`, `apps/web/components/VisualRoutes.tsx`, `apps/web/app/(platform)/visual/**`, `e2e/visual.cjs`, `e2e/fixtures/referencia.png`, `docs/modules/VISUAL-STUDIO.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/ai/src/{index,models,registry}.ts`, `packages/agents/src/system.ts`, `packages/agent-core/src/execute.ts`, `packages/agent-core/test/core.test.ts`, `packages/contracts/src/index.ts`, `packages/ui/src/icons.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/{app,config}.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/core.cjs`, `e2e/README.md`.
+
 ---
 
 ## Decisões importantes
@@ -217,7 +231,7 @@ seo-master/
 │  │  ├─ src/ (app.ts, server.ts, auth.ts, files.ts, storage.ts, config.ts)
 │  │  └─ test/ (api.test.ts, e2e-server.ts — servidor com IA de teste)
 │  └─ web/                      Next.js
-│     ├─ app/(platform)/        rotas: / e chat/:id (AI Workspace), projetos/*, busca, canais/*, ideias, sigma, agentes/* (inclui agentes/core), canvas/*, equipes/*, shorts/*, design-system, [module] (em breve)
+│     ├─ app/(platform)/        rotas: / e chat/:id (AI Workspace), projetos/*, busca, canais/*, visual/*, ideias, sigma, agentes/* (inclui agentes/core), canvas/*, equipes/*, shorts/*, design-system, [module] (em breve)
 │     ├─ components/            sidebar, rotas cliente dos módulos, providers
 │     └─ lib/modules.ts         registro de navegação dos módulos
 ├─ modules/
@@ -225,6 +239,7 @@ seo-master/
 │  ├─ sigma/                    Sigma Agent (core, engine, runner, service, planner, policy, prompts, routes, ui/)
 │  ├─ canvas/                   Agent Canvas (derive, service, routes com SSE, ui/)
 │  ├─ teams/                    AI Teams (context, service, routes, ui/)
+│  ├─ visual/                   Visual Production Studio (imaging ffmpeg, service, routes, ui/)
 │  ├─ channels/                 Channel Architect (entrevista, manual versionado, reformulação, peças SVG/PNG, YouTube Data API, ui/)
 │  ├─ workspace/                Projects & AI Workspace (projetos, conversas, arquivos, tarefas, agenda, notificações, busca, ui/)
 │  ├─ shorts/                   Shorts Architect (media, captions, render ffmpeg, jobs, ai, service, routes, ui/)
@@ -232,31 +247,37 @@ seo-master/
 ├─ packages/
 │  ├─ ui/                       Design System (tokens, componentes, chat, ícones, theme.css)
 │  ├─ contracts/                Schemas Zod compartilhados (ideas, sigma, agents, studio)
-│  ├─ db/                       Esquema Drizzle, migrações 0000–0021, RLS
+│  ├─ db/                       Esquema Drizzle, migrações 0000–0023, RLS
 │  ├─ ai/                       Provedores de IA, registro de provedores e saúde, catálogo de modelos, provedor de teste
 │  ├─ agent-core/               Agent Core: execução única, execuções, memória, comunicação, tarefas, monitor, rotas /api/core
 │  ├─ agents/                   Catálogo de agentes, agentes de sistema, contexto com orçamento, compilador de instruções, executor
 │  ├─ billing/                  Planos e créditos
 │  ├─ events/                   Despachante do outbox e ChangeHub (tempo real)
 │  └─ config/                   tsconfig base
-├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core, workspace, channels) + fixtures de mídia
+├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core, workspace, channels, visual) + fixtures de mídia
 └─ docs/
    ├─ ARQUITETURA.md, DESIGN-SYSTEM.md
-   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE, PROJECTS-WORKSPACE, CHANNEL-ARCHITECT)
+   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE, PROJECTS-WORKSPACE, CHANNEL-ARCHITECT, VISUAL-STUDIO)
 ```
 
 ---
 
 ## O que ainda falta
 
-### Próximo bloco recomendado: Bloco 11 — Visual Production Studio
-O Channel Architect já define paleta, tipografia, estilo de thumbnails e peças vetoriais, mas a geração de imagens
-(logos raster, banners ilustrados, thumbnails com pessoas e cenas) depende do Visual Production Studio e de um provedor
-de imagem (ex.: Gemini). Com ele, o Thumbnail Architect, o Shorts Architect e o Channel Architect passam a produzir
-imagens reais seguindo o Manual de Identidade do canal. Alternativa: conectar o YouTube por OAuth (Analytics e publicação).
+### Próximo passo recomendado: Fase 2 do Bloco 11 — edição de vídeo
+Timeline com várias cenas (as do Scene Architect em sequência), animações por elemento com keyframes, transições,
+sincronização com narração/áudio (reaproveitando o pipeline ffmpeg do Shorts Architect) e exportação do vídeo completo.
+Alternativa: Thumbnail Architect usando a biblioteca e o editor de composição.
+
+### Pendências do Bloco 11
+- [ ] **Fase 2 (vídeo)**: timeline multicena, animações por elemento, transições, áudio/narração, exportação do vídeo — não implementado.
+- [ ] Configurar `GEMINI_API_KEY` e avaliar a qualidade real das imagens (testado só com provedor falso e o formato oficial da requisição).
+- [ ] Remoção de fundo de imagens complexas (segmentação) — hoje só por cor; o Gemini não gera transparência nativa.
+- [ ] Rotação/redimensionamento por alças no palco (rotação hoje pelo painel de propriedades); seleção múltipla e agrupamento.
+- [ ] Gerar thumbnails/banners do Channel Architect pelo Visual Studio.
 
 ### Pendências do Bloco 16
-- [ ] Geração de imagens raster (Gemini / Visual Production Studio) para logos, banners e thumbnails.
+- [ ] Usar o Visual Studio (Gemini, já integrado no Bloco 11) para logos raster, banners e thumbnails do canal.
 - [ ] OAuth do YouTube para dados privados (YouTube Analytics) e aplicar nome/descrição/banner direto no canal (hoje: exportar e aplicar manualmente).
 - [ ] Configurar `YOUTUBE_API_KEY` e validar a busca pública com canais reais (implementada e testada com respostas simuladas da API).
 - [ ] Idea Studio escolher o canal da ideia (o campo existe) e usar as diretrizes na entrevista.
