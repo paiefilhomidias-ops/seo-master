@@ -4,7 +4,8 @@ import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { ActionMenu, Avatar, SidebarBody, SidebarFooter, SidebarHeader, SidebarItem, SidebarSection, useSidebar } from "@seo-master/ui";
 import type { SessionDTO } from "@seo-master/contracts";
-import { Palette } from "@seo-master/ui/icons";
+import { Palette, Plus, Search } from "@seo-master/ui/icons";
+import { NotificationsBell, RecentChats, type LinkComp } from "@seo-master/module-workspace/ui";
 import { chatModule, modules, sections } from "@/lib/modules";
 
 export function PlatformSidebar() {
@@ -25,7 +26,7 @@ export function PlatformSidebar() {
   /** Somente desenvolvimento: alterna entre dois usuários fictícios para testar o isolamento. */
   const switchUser = (key: "demo-a" | "demo-b") => {
     document.cookie = `sm_dev_user=${key}; path=/; SameSite=Lax`;
-    window.location.assign("/ideias");
+    window.location.assign("/");
   };
   const isActive = (slug: string) => (slug ? pathname.startsWith(`/${slug}`) : pathname === "/");
 
@@ -34,8 +35,15 @@ export function PlatformSidebar() {
       <SidebarHeader />
       <SidebarBody>
         <SidebarSection>
-          <SidebarItem as={Link} href="/" icon={chatModule.icon} label={chatModule.label} active={isActive("")} />
+          <SidebarItem as={Link} href="/" icon={Plus} label={chatModule.label} active={isActive("")} />
+          <SidebarItem as={Link} href="/busca" icon={Search} label="Pesquisar" active={isActive("busca")} />
+          <NotificationsBell Link={Link as unknown as LinkComp} compact={compact} />
         </SidebarSection>
+        {!compact && (
+          <SidebarSection title="Chats recentes">
+            <RecentChats Link={Link as unknown as LinkComp} activeId={pathname.startsWith("/chat/") ? pathname.split("/")[2] : undefined} />
+          </SidebarSection>
+        )}
         {sections.map((section) => (
           <SidebarSection key={section} title={section}>
             {modules

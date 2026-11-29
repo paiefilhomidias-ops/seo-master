@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { cn } from "../lib/cn";
+import { CodeBlock } from "./CodeBlock";
 
 /**
  * Renderizador de Markdown mínimo e seguro (sem HTML): títulos, listas,
@@ -31,11 +32,12 @@ export function Markdown({ children, className }: { children: string; className?
     const line = lines[i]!;
     if (!line.trim()) { i++; continue; }
     if (line.startsWith("```")) {
+      const lang = line.slice(3).trim();
       const code: string[] = [];
       i++;
       while (i < lines.length && !lines[i]!.startsWith("```")) code.push(lines[i++]!);
       i++;
-      blocks.push(<pre key={i} className="overflow-x-auto rounded-md border border-line bg-ink-850 p-3 font-mono text-sm">{code.join("\n")}</pre>);
+      blocks.push(<CodeBlock key={i} code={code.join("\n")} lang={lang} />);
       continue;
     }
     const h = /^(#{1,4})\s+(.*)$/.exec(line);

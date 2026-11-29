@@ -320,3 +320,56 @@ describe("API do Agent Core", () => {
     await app.close();
   });
 });
+
+describe("API do Projects & AI Workspace", () => {
+  it("projeto, upload em streaming com Range, conversa assíncrona, tarefas, busca e isolamento", async () => {
+    const ai = new FakeProvider({ inputTokens: 1_000, outputTokens: 200 }).on("workspace.chat.assistant", () => ({ reply: "Olá do Assistente" }));
+    const app = await setup(ai);
+    const A = { cookie: "sm_dev_user=demo-a" };
+    const B = { cookie: "sm_dev_user=demo-b" };
+    const created = await app.inject({ method: "POST", url: "/api/workspace/projects", headers: A, payload: { name: "Receitas rápidas", tags: ["receitas"] } });
+    expect(created.statusCode).toBe(200);
+    const pid = created.json().id;
+    expect((await app.inject({ method: "GET", url: `/api/workspace/projects/${pid}`, headers: B })).statusCode).toBe(404);
+    expect((await app.inject({ method: "POST", url: "/api/workspace/projects", headers: A, payload: { name: "x" } })).statusCode).toBe(400);
+
+    // Upload: assinatura conferida; Range para mídia; tipo inválido recusado.
+    const bad = multipart("falso.pdf", "application/pdf", Buffer.from("texto"));
+    expect((await app.inject({ method: "POST", url: `/api/workspace/projects/${pid}/files`, ...bad, headers: { ...bad.headers, ...A } })).statusCode).toBe(400);
+    const md = multipart("notas.md", "text/markdown", Buffer.from("# Notas\nAbacaxi e hortelã"));
+    const up = await app.inject({ method: "POST", url: `/api/workspace/projects/${pid}/files?category=Roteiros&shared=0`, ...md, headers: { ...md.headers, ...A } });
+    expect(up.statusCode).toBe(200);
+    expect(up.json()).toMatchObject({ category: "Roteiros", sharedWithAgents: false, preview: "text" });
+    const fileId = up.json().fileId;
+    const part = await app.inject({ method: "GET", url: `/api/workspace/files/${fileId}/content`, headers: { ...A, range: "bytes=0-6" } });
+    expect(part.statusCode).toBe(206);
+    expect(part.body).toBe("# Notas");
+    expect(part.headers["content-security-policy"]).toContain("sandbox");
+    expect((await app.inject({ method: "GET", url: `/api/workspace/files/${fileId}/content`, headers: B })).statusCode).toBe(404);
+    const dl = await app.inject({ method: "GET", url: `/api/workspace/files/${fileId}/content?download=1`, headers: A });
+    expect(dl.headers["content-disposition"]).toContain("attachment");
+
+    // Conversa no projeto: resposta assíncrona.
+    const conv = await app.inject({ method: "POST", url: "/api/workspace/conversations", headers: A, payload: { text: "Ideias de receitas", projectId: pid } });
+    expect(conv.statusCode).toBe(200);
+    let c = conv.json();
+    for (let i = 0; i < 50 && c.messages.at(-1).status === "generating"; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      c = (await app.inject({ method: "GET", url: `/api/workspace/conversations/${c.id}`, headers: A })).json();
+    }
+    expect(c.messages.at(-1)).toMatchObject({ status: "complete", content: "Olá do Assistente" });
+    expect((await app.inject({ method: "GET", url: `/api/workspace/conversations/${c.id}`, headers: B })).statusCode).toBe(404);
+
+    // Tarefa, agenda, busca.
+    const t = await app.inject({ method: "POST", url: "/api/workspace/tasks", headers: A, payload: { projectId: pid, title: "Gravar episódio 1", dueDate: "2030-05-10" } });
+    expect(t.statusCode).toBe(200);
+    const cal = (await app.inject({ method: "GET", url: "/api/workspace/calendar?from=2030-05-01&to=2030-05-31", headers: A })).json();
+    expect(cal.map((x: { title: string }) => x.title)).toContain("Gravar episódio 1");
+    const s = (await app.inject({ method: "GET", url: "/api/workspace/search?q=hortel%C3%A3", headers: A })).json();
+    expect(s.files[0]).toMatchObject({ name: "notas.md" });
+    expect((await app.inject({ method: "GET", url: "/api/workspace/search?q=hortel%C3%A3", headers: B })).json().files).toEqual([]);
+    expect((await app.inject({ method: "POST", url: `/api/workspace/projects/${pid}/delete`, headers: A, payload: { confirmName: "errado" } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url: `/api/workspace/projects/${pid}/delete`, headers: A, payload: { confirmName: "Receitas rápidas" } })).statusCode).toBe(204);
+    await app.close();
+  });
+});

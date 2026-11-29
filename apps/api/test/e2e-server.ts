@@ -6,7 +6,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FakeProvider } from "@seo-master/ai";
+import { FakeProvider, type StructuredRequest } from "@seo-master/ai";
 import type { Briefing } from "@seo-master/contracts";
 import { buildApp } from "../src/app";
 import { loadConfig } from "../src/config";
@@ -184,6 +184,31 @@ ai.on("studio.interview", async () => {
   .on("agents.task.custom-*", async () => (await wait(500), out("[teste] Revisão concluída", "1. Gancho reescrito como pergunta.")))
   .on("workflow.condition", async () => (await wait(200), { decision: "yes", reason: "[teste] O roteiro precisa de revisão." }))
   .on("workflow.completion", async () => (await wait(200), { checks: [{ criterion: "Tem lista de ajustes", met: true, note: "" }] }));
+
+/* ---------------- Projects & AI Workspace (respostas roteirizadas de teste) ---------------- */
+const lastUser = (r: StructuredRequest<unknown>) => {
+  const m = [...r.messages].reverse().find((x) => x.role === "user");
+  // Só o texto mais recente (turnos sem resposta são agrupados com o seguinte).
+  return typeof m?.content === "string" ? m.content : ([...(m?.content ?? [])].reverse().find((p) => p.type === "text") as { text: string } | undefined)?.text ?? "";
+};
+ai.on("workspace.chat.*", async (r) => {
+  const who = r.purpose.slice("workspace.chat.".length);
+  const said = lastUser(r);
+  if (said.includes("[lento]")) await wait(15_000);
+  else await wait(700);
+  if (said.includes("Continue exatamente")) return { reply: `[teste] (${who}) Continuação: terceiro ponto e conclusão.` };
+  const ctx = r.system.includes("<projeto>") ? " Usei o contexto do projeto." : "";
+  return { reply: `[teste] (${who}) Resposta sobre: ${said.slice(0, 60)}.${ctx}\n\n\`\`\`json\n{"ok": true}\n\`\`\`` };
+})
+  .on("workspace.conversation_summary", async () => (await wait(300), { summary: "[teste] Conversa sobre a série de finanças.", decisions: ["Formato Shorts"], results: ["Lista de temas"], pending: ["Roteiros"] }))
+  .on("workspace.project_draft", async () => (await wait(300), { name: "[teste] Série de finanças", description: "Shorts didáticos de finanças pessoais.", objectives: ["Publicar 10 episódios"], category: "Educação", tags: ["finanças", "shorts"] }))
+  .on("workspace.project_analysis", async () => (await wait(500), {
+    summary: "[teste] Projeto no início: falta definir os episódios.",
+    suggestedTasks: [{ title: "[teste] Definir 5 episódios", description: "Lista de temas", agentSlug: "research-agent", priority: "high" }],
+    recommendedAgents: [{ agentSlug: "seo-agent", reason: "[teste] Títulos e tags" }],
+    recommendedTeams: [],
+    risks: ["[teste] Evitar recomendações de investimento"],
+  }));
 
 const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")) }), { ai });
 await app.listen({ port: Number(process.env.PORT ?? 4000), host: "127.0.0.1" });

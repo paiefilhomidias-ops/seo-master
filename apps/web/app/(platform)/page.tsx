@@ -1,5 +1,7 @@
-import { HomeChat } from "@/components/HomeChat";
+import { Suspense } from "react";
+import { WorkspaceChatRoute } from "@/components/WorkspaceRoutes";
 
+export const metadata = { title: "AI Workspace" };
 export default function HomePage() {
-  return <HomeChat />;
+  return <Suspense><WorkspaceChatRoute /></Suspense>;
 }
