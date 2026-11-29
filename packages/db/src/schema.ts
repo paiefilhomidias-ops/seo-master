@@ -1221,3 +1221,133 @@ export const channelEvents = pgTable(
   },
   (t) => [index("channel_events_channel_seq_idx").on(t.channelId, t.seq)],
 );
+
+/* ---------------- Visual Production Studio (Bloco 11) ---------------- */
+
+/** Recurso visual da biblioteca (cena, personagem, objeto, fundo, textura, efeito, referência, modelo). */
+export const visualAssets = pgTable(
+  "visual_assets",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    kind: text("kind").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    channelId: uuid("channel_id").references(() => channels.id, { onDelete: "set null" }),
+    /** Versão exibida (as anteriores ficam no histórico). */
+    currentVersion: integer("current_version").notNull().default(1),
+    /** Origem em um plano do Scene Architect (cena e elemento). */
+    planId: uuid("plan_id"),
+    planRef: text("plan_ref"),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("visual_assets_ws_idx").on(t.workspaceId, t.updatedAt)],
+);
+
+/** Versões de um recurso: o arquivo original de cada versão é preservado. */
+export const visualAssetVersions = pgTable(
+  "visual_asset_versions",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    assetId: uuid("asset_id").notNull().references(() => visualAssets.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    fileId: uuid("file_id").notNull().references(() => files.id),
+    /** gemini | vector | upload | edit | render */
+    source: text("source").notNull(),
+    operation: text("operation"),
+    prompt: text("prompt"),
+    params: jsonb("params").notNull().default(sql`'{}'::jsonb`),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    hasAlpha: boolean("has_alpha").notNull().default(false),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("visual_asset_versions_uq").on(t.assetId, t.version)],
+);
+
+/** Trabalhos assíncronos (geração, edição, renderização) com retomada após reinício. */
+export const visualJobs = pgTable(
+  "visual_jobs",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    kind: text("kind", { enum: ["generate", "edit", "render", "parallax"] }).notNull(),
+    status: text("status", { enum: ["queued", "running", "done", "failed", "cancelled"] }).notNull().default("queued"),
+    input: jsonb("input").notNull(),
+    result: jsonb("result"),
+    error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    assetId: uuid("asset_id").references(() => visualAssets.id, { onDelete: "set null" }),
+    compositionId: uuid("composition_id"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("visual_jobs_ws_idx").on(t.workspaceId, t.createdAt), index("visual_jobs_status_idx").on(t.status)],
+);
+
+/** Composição em camadas (editor) — estado atual + histórico de versões. */
+export const visualCompositions = pgTable(
+  "visual_compositions",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    name: text("name").notNull(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    channelId: uuid("channel_id").references(() => channels.id, { onDelete: "set null" }),
+    planId: uuid("plan_id"),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    background: text("background").notNull().default("#000000"),
+    layers: jsonb("layers").notNull().default(sql`'[]'::jsonb`),
+    camera: jsonb("camera").notNull().default(sql`'{}'::jsonb`),
+    revision: integer("revision").notNull().default(1),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("visual_compositions_ws_idx").on(t.workspaceId, t.updatedAt)],
+);
+
+export const visualCompositionVersions = pgTable(
+  "visual_composition_versions",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    compositionId: uuid("composition_id").notNull().references(() => visualCompositions.id, { onDelete: "cascade" }),
+    revision: integer("revision").notNull(),
+    snapshot: jsonb("snapshot").notNull(),
+    note: text("note").notNull().default(""),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("visual_composition_versions_idx").on(t.compositionId, t.revision)],
+);
+
+/** Saídas dos agentes visuais: planos do Scene Architect e revisões do Visual Director. */
+export const visualReports = pgTable(
+  "visual_reports",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    kind: text("kind", { enum: ["scene_plan", "direction"] }).notNull(),
+    title: text("title").notNull(),
+    source: text("source").notNull().default(""),
+    data: jsonb("data").notNull(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    channelId: uuid("channel_id").references(() => channels.id, { onDelete: "set null" }),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("visual_reports_ws_idx").on(t.workspaceId, t.kind, t.createdAt)],
+);

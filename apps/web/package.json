@@ -19,6 +19,7 @@
     "@seo-master/module-shorts": "workspace:*",
     "@seo-master/module-sigma": "workspace:*",
     "@seo-master/module-teams": "workspace:*",
+    "@seo-master/module-visual": "workspace:*",
     "@seo-master/module-workspace": "workspace:*",
     "@seo-master/ui": "workspace:*",
     "@tanstack/react-query": "5.108.4",

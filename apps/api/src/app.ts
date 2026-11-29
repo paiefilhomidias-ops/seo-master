@@ -16,6 +16,8 @@ import { ShortsService, registerShortsRoutes } from "@seo-master/module-shorts";
 import { AgentCoreService, registerCoreRoutes } from "@seo-master/agent-core";
 import { WorkspaceService, registerWorkspaceRoutes } from "@seo-master/module-workspace";
 import { ChannelService, YouTubeDataClient, registerChannelRoutes } from "@seo-master/module-channels";
+import { VisualService, registerVisualRoutes } from "@seo-master/module-visual";
+import { GeminiImageProvider, type ImageProvider } from "@seo-master/ai";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
 import type { Config } from "./config";
@@ -32,7 +34,7 @@ declare module "fastify" {
   }
 }
 
-export type AppOverrides = { ai?: AIProvider; storage?: FileStorage; db?: DbConfig; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean };
+export type AppOverrides = { ai?: AIProvider; image?: ImageProvider; storage?: FileStorage; db?: DbConfig; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean };
 
 export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const app = Fastify({
@@ -45,6 +47,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const handle: DbHandle = await createDb(dbConfig);
 
   const ai = overrides.ai ?? new AnthropicProvider({ apiKey: config.ANTHROPIC_API_KEY, model: config.SEO_MASTER_AI_MODEL });
+  const image: ImageProvider = overrides.image ?? new GeminiImageProvider({ apiKey: config.GEMINI_API_KEY });
   const storage = overrides.storage ?? new LocalDiskStorage(join(config.DATA_DIR, "uploads"));
 
   if (config.AUTH_MODE !== "dev") throw new Error("AUTH_MODE=supabase será implementado no bloco de autenticação.");
@@ -67,7 +70,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const directory = new AgentDirectory({ isModelAvailable: (id) => models.some((m) => m.id === id && m.available) || !ai.available });
   // Agent Core: núcleo único de execução de todos os agentes (identidade, modelo,
   // limites, custos, falhas, memória, comunicação e tarefas). Credenciais ficam no servidor.
-  const agentCoreService = new AgentCoreService({ db: handle.db, ai, credits, resolver: directory, configured: { anthropic: ai.available }, log: app.log });
+  const agentCoreService = new AgentCoreService({ db: handle.db, ai, credits, resolver: directory, configured: { anthropic: ai.available, google: image.available }, log: app.log });
   const agentCore = agentCoreService.core;
   const marketplace = new MarketplaceService({ db: handle.db, ai, credits, directory, agentCore });
   const studio = new StudioService({ db: handle.db, ai, credits, directory, storage, anthropicConfigured: ai.available, agentCore });
@@ -84,6 +87,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const workspace = new WorkspaceService({ db: handle.db, core: agentCoreService, sigma, marketplace, teams, directory, storage: media, log: app.log });
   // Channel Architect: identidade, estratégia e diretrizes de canais (YouTube Data API oficial, se configurada).
   const channelsService = new ChannelService({ db: handle.db, core: agentCoreService, directory, storage: media, youtube: new YouTubeDataClient({ apiKey: config.YOUTUBE_API_KEY }), log: app.log });
+  // Visual Production Studio: geração (Gemini/vetor), Asset Creator, composição e clipe de profundidade.
+  const visual = new VisualService({ db: handle.db, core: agentCoreService, credits, image, storage: media, log: app.log });
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
   app.decorate("sigma", sigma);
@@ -95,6 +100,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       const jobs = await shorts.runner.resumeAll();
       const coreTasks = await agentCoreService.tasks.resumeAll();
       const chats = await workspace.conversations.recover();
+      const visualJobs = await visual.resumeAll();
+      if (visualJobs) app.log.info({ visualJobs }, "trabalhos visuais retomados");
       if (chats) app.log.info({ chats }, "gerações de conversas interrompidas pelo reinício marcadas para nova tentativa");
       if (coreTasks) app.log.info({ coreTasks }, "tarefas do Agent Core retomadas");
       if (jobs) app.log.info({ jobs }, "tarefas do Shorts retomadas");
@@ -109,6 +116,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     await shorts.runner.idle();
     await agentCoreService.tasks.idle();
     await workspace.idle();
+    await visual.idle();
     await handle.close();
   });
 
@@ -144,6 +152,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerCoreRoutes(api, { service: agentCoreService, db: handle.db, getActor: getSession });
       registerWorkspaceRoutes(api, { service: workspace, getActor: getSession });
       registerChannelRoutes(api, { service: channelsService, getActor: getSession });
+      registerVisualRoutes(api, { service: visual, getActor: getSession });
     },
     { prefix: "/api" },
   );

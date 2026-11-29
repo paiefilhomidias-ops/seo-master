@@ -155,6 +155,20 @@
       "when": 1795976500958,
       "tag": "0021_channel_architect_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795983789213,
+      "tag": "0022_visual_studio",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795983790258,
+      "tag": "0023_visual_studio_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -38,7 +38,8 @@ const B = 'http://localhost:3100';
   await step('provedores: só o Claude integrado; demais honestos', async () => {
     await tab('Provedores');
     await p.getByTestId('provider-anthropic').getByText('Sem uso ainda').waitFor();
-    for (const id of ['google', 'elevenlabs', 'manus', 'notebooklm']) await p.getByTestId(`provider-${id}`).getByText('Não integrado').waitFor();
+    await p.getByTestId('provider-google').getByText('Sem credencial').waitFor();
+    for (const id of ['elevenlabs', 'manus', 'notebooklm']) await p.getByTestId(`provider-${id}`).getByText('Não integrado').waitFor();
   });
 
   await step('comunicação: instrução ao agente', async () => {

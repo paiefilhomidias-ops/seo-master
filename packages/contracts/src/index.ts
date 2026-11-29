@@ -9,3 +9,4 @@ export * from "./shorts";
 export * from "./core";
 export * from "./workspace";
 export * from "./channels";
+export * from "./visual";

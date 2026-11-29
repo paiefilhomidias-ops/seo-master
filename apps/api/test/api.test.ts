@@ -285,7 +285,9 @@ describe("API do Agent Core", () => {
     // Provedores: só o Claude é integrado; os demais aparecem como não integrados.
     const providers = (await app.inject({ method: "GET", url: "/api/core/providers", headers: A })).json();
     expect(providers.find((p: { id: string }) => p.id === "anthropic")).toMatchObject({ integrated: true });
-    for (const id of ["google", "elevenlabs", "manus", "notebooklm"]) expect(providers.find((p: { id: string }) => p.id === id)).toMatchObject({ integrated: false });
+    // Gemini (imagens) tem adaptador, mas sem chave fica indisponível; os demais não são integrados.
+    expect(providers.find((p: { id: string }) => p.id === "google")).toMatchObject({ integrated: true, configured: false, available: false });
+    for (const id of ["elevenlabs", "manus", "notebooklm"]) expect(providers.find((p: { id: string }) => p.id === id)).toMatchObject({ integrated: false });
     const agents = (await app.inject({ method: "GET", url: "/api/core/agents", headers: A })).json();
     expect(agents.some((x: { slug: string; kind: string }) => x.slug === "sigma" && x.kind === "system")).toBe(true);
 

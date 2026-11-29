@@ -13,6 +13,8 @@ const Env = z.object({
   ANTHROPIC_API_KEY: z.string().optional(),
   /** YouTube Data API v3 (dados públicos de canais). Opcional: sem ela, o usuário informa os dados manualmente. */
   YOUTUBE_API_KEY: z.string().optional(),
+  /** Gemini (Google AI) para geração e edição de imagens no Visual Production Studio. Opcional. */
+  GEMINI_API_KEY: z.string().optional(),
   SEO_MASTER_AI_MODEL: z.string().default("claude-opus-5-5"),
   MAX_UPLOAD_MB: z.coerce.number().default(25),
 });

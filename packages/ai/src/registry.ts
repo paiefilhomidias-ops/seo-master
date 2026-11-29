@@ -37,9 +37,9 @@ export const PROVIDERS: ProviderDescriptor[] = [
     name: "Google Gemini",
     catalogName: "Google",
     capabilities: ["image_generation", "vision", "text"],
-    integrated: false,
+    integrated: true,
     envKey: "GEMINI_API_KEY",
-    note: "Planejado para geração e análise visual (Visual Production Studio). O adaptador ainda não foi implementado nem testado.",
+    note: "Geração e edição de imagens (Gemini 2.5 Flash Image) no Visual Production Studio pela API oficial, quando GEMINI_API_KEY estiver configurada. Não gera fundo transparente. Texto/chat com Gemini não é usado.",
   },
   {
     id: "elevenlabs",
