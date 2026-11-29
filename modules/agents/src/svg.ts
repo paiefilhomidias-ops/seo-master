@@ -6,7 +6,7 @@
 const ELEMENTS = new Set([
   "svg", "g", "defs", "lineargradient", "radialgradient", "stop", "path", "circle", "ellipse", "rect", "line", "polyline", "polygon",
   "clippath", "mask", "filter", "fegaussianblur", "feoffset", "feblend", "fecolormatrix", "femerge", "femergenode", "feflood",
-  "fecomposite", "fedropshadow", "title", "desc", "pattern",
+  "fecomposite", "fedropshadow", "title", "desc", "pattern", "text", "tspan",
 ]);
 const ATTRS = new Set([
   "id", "viewbox", "width", "height", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "fx", "fy", "d", "points",
@@ -14,6 +14,7 @@ const ATTRS = new Set([
   "opacity", "transform", "offset", "stop-color", "stop-opacity", "gradientunits", "gradienttransform", "spreadmethod", "clip-path",
   "clip-rule", "mask", "filter", "stddeviation", "dx", "dy", "in", "in2", "mode", "result", "values", "type", "flood-color",
   "flood-opacity", "operator", "preserveaspectratio", "patternunits", "xmlns", "maskunits", "filterunits",
+  "font-family", "font-size", "font-weight", "font-style", "text-anchor", "dominant-baseline", "letter-spacing", "paint-order",
 ]);
 const SAFE_URL = /^url\(#[\w-]+\)$/;
 
@@ -42,7 +43,7 @@ export function sanitizeSvg(input: string): string {
     consumed = m.index + m[0].length;
     const [, closing, rawName, rawAttrs = "", selfClose, text] = m;
     if (text !== undefined) {
-      if (!skip && /^(title|desc)$/.test(stack.at(-1) ?? "")) out.push(text.replace(/&(?!(amp|lt|gt|quot|apos);)/g, "&amp;").replace(/</g, "&lt;"));
+      if (!skip && /^(title|desc|text|tspan)$/.test(stack.at(-1) ?? "")) out.push(text.replace(/&(?!(amp|lt|gt|quot|apos);)/g, "&amp;").replace(/</g, "&lt;"));
       continue;
     }
     const name = rawName!.toLowerCase();

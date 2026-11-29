@@ -141,6 +141,20 @@
       "when": 1795903124443,
       "tag": "0019_workspace_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795976500183,
+      "tag": "0020_channel_architect",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795976500958,
+      "tag": "0021_channel_architect_rls",
+      "breakpoints": true
     }
   ]
 }

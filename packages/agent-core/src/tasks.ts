@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { AgentTaskOutput, type CoreTaskDTO, type CoreTaskStatus } from "@seo-master/contracts";
 import { TASK_NOTE, renderTaskPrompt, type TaskContext } from "@seo-master/agents";
 import { agentRuns, agentTasks, asSystem, files, projects, withUser, type Database, type Tx } from "@seo-master/db";
+import { channelGuidelinesFor } from "./channels";
 import { CommsBus } from "./comms";
 import { CoreError } from "./errors";
 import type { AgentCore, CoreActor } from "./execute";
@@ -202,7 +203,9 @@ export class CoreTaskService {
         const allowed = new Set((claimed.projectId ? await this.deps.resolver.forProject(tx, actor.workspaceId, claimed.projectId) : await this.deps.resolver.activeForWorkspace(tx, actor.workspaceId)).map((a) => a.def.slug));
         const feedback = ((claimed.history as { event: string; detail: string }[]) ?? []).filter((h) => h.event === "alterações pedidas").at(-1)?.detail;
         const prev = claimed.result as { summary?: string } | null;
+        const channelGuidelines = await channelGuidelinesFor(tx, { workspaceId: actor.workspaceId, projectId: claimed.projectId, agentSlug: agent.def.slug, system: false });
         const ctx: TaskContext = {
+          channelGuidelines,
           projectName: project?.name ?? "Tarefa avulsa",
           objective: claimed.objective,
           briefing: null,

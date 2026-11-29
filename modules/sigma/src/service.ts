@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { channelGuidelinesFor } from "@seo-master/agent-core";
 import {
   AgentTaskOutput,
   Briefing,
@@ -324,8 +325,9 @@ export class SigmaService {
         throw new SigmaError("conflict", "Nenhum agente está autorizado neste projeto. Contrate agentes no Marketplace e adicione-os ao projeto para que eu possa planejar.");
       }
       const teams = await this.core.teamsOf(tx, actor, projectId);
+      const channel = await channelGuidelinesFor(tx, { workspaceId: actor.workspaceId, projectId, agentSlug: "sigma", system: true });
       await this.core.setStatus(tx, projectId, "planning");
-      return { p, settings, handoff, memory, msgs, current, registry, teams };
+      return { p, settings, handoff, memory, msgs, current, registry, teams, channel };
     });
     const authorizedSlugs = new Set(input.registry.list().map((a) => a.slug));
     const notAuthorized = this.core.deps.directory.catalog().filter((a) => !authorizedSlugs.has(a.slug));
@@ -334,7 +336,7 @@ export class SigmaService {
       projectName: input.p.name,
       briefing: input.handoff ? Briefing.parse(input.handoff.briefing) : null,
       conversation: input.msgs.slice(-30).map((m) => `${m.role === "user" ? "Usuário" : "Sigma"}: ${m.content}`).join("\n"),
-      directives: input.memory.filter((m) => m.scope !== "agent").map((m) => `[${m.kind}] ${m.content}`),
+      directives: [...input.memory.filter((m) => m.scope !== "agent").map((m) => `[${m.kind}] ${m.content}`), ...(input.channel ? [`[canal] Siga a identidade e as diretrizes aprovadas do canal ao planejar:\n${input.channel}`] : [])],
       agents: input.registry.info(),
       recommendable: notAuthorized.map((a) => ({ slug: a.slug, name: a.name, role: a.role })),
       settings: input.settings,

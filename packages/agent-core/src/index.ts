@@ -7,3 +7,4 @@ export * from "./tasks";
 export * from "./monitor";
 export * from "./service";
 export * from "./routes";
+export * from "./channels";

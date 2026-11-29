@@ -8,3 +8,4 @@ export * from "./teams";
 export * from "./shorts";
 export * from "./core";
 export * from "./workspace";
+export * from "./channels";

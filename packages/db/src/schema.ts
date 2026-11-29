@@ -61,8 +61,17 @@ export const channels = pgTable(
     id: id(),
     workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    /** @ do canal, endereço ou ID informado pelo usuário (ou obtido pela YouTube Data API). */
     youtubeChannelId: text("youtube_channel_id"),
+    /* Channel Architect (Bloco 16). */
+    description: text("description").notNull().default(""),
+    niche: text("niche"),
+    status: text("status", { enum: ["draft", "active", "archived"] }).notNull().default("active"),
+    /** Versão aprovada vigente do Manual de Identidade (channel_versions.version). */
+    currentVersion: integer("current_version"),
+    createdBy: uuid("created_by").references(() => users.id),
     createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("channels_ws_idx").on(t.workspaceId)],
 );
@@ -1088,4 +1097,127 @@ export const notifications = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("notifications_user_idx").on(t.userId, t.createdAt), uniqueIndex("notifications_dedupe_uq").on(t.userId, t.dedupeKey)],
+);
+
+/* ---------------- Channel Architect (Bloco 16) ---------------- */
+
+const channelRef = () => uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" });
+
+/** Sessão do Channel Architect (criação ou reformulação): entrevista, etapa atual e decisões. */
+export const channelSessions = pgTable(
+  "channel_sessions",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    channelId: channelRef(),
+    mode: text("mode", { enum: ["create", "reformulate"] }).notNull(),
+    /** Etapa atual do assistente (interview, positioning, visual, strategy, manual, review, done). */
+    stage: text("stage").notNull().default("interview"),
+    /** Respostas da entrevista, salvas a cada turno (ChannelFacts). */
+    facts: jsonb("facts").notNull().default(sql`'{}'::jsonb`),
+    /** Reformulação: dados atuais do canal (públicos pela API oficial ou informados pelo usuário). */
+    snapshot: jsonb("snapshot"),
+    /** Reformulação: análise e decisões por elemento (preservar, atualizar, substituir). */
+    analysis: jsonb("analysis"),
+    decisions: jsonb("decisions").notNull().default(sql`'{}'::jsonb`),
+    status: text("status", { enum: ["active", "completed", "cancelled"] }).notNull().default("active"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("channel_sessions_channel_idx").on(t.channelId)],
+);
+
+export const channelMessages = pgTable(
+  "channel_messages",
+  {
+    id: id(),
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+    workspaceId: wsRef(),
+    sessionId: uuid("session_id").notNull().references(() => channelSessions.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["user", "assistant", "system"] }).notNull(),
+    content: text("content").notNull(),
+    attachmentIds: uuid("attachment_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    metadata: jsonb("metadata").notNull().default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (t) => [index("channel_messages_session_seq_idx").on(t.sessionId, t.seq)],
+);
+
+/** Versões do Manual de Identidade do Canal (aprovadas são imutáveis; um rascunho por vez). */
+export const channelVersions = pgTable(
+  "channel_versions",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    channelId: channelRef(),
+    version: integer("version").notNull(),
+    status: text("status", { enum: ["draft", "approved", "superseded", "discarded"] }).notNull().default("draft"),
+    source: text("source", { enum: ["architect", "reformulation", "user_edit"] }).notNull(),
+    /** Manual completo (ChannelManual) — seções preenchidas progressivamente. */
+    manual: jsonb("manual").notNull().default(sql`'{}'::jsonb`),
+    /** Elementos preservados por decisão do usuário (não podem ser alterados pela IA). */
+    preserved: text("preserved").array().notNull().default(sql`'{}'::text[]`),
+    changeSummary: text("change_summary").notNull().default(""),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    approvedBy: uuid("approved_by").references(() => users.id),
+  },
+  (t) => [uniqueIndex("channel_versions_channel_version_uq").on(t.channelId, t.version)],
+);
+
+/** Peças da identidade visual: propostas geradas (SVG) ou enviadas, comparáveis e aprováveis. */
+export const channelAssets = pgTable(
+  "channel_assets",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    channelId: channelRef(),
+    kind: text("kind", { enum: ["logo", "profile", "banner", "element", "thumbnail_template", "reference"] }).notNull(),
+    fileId: uuid("file_id").notNull().references(() => files.id, { onDelete: "cascade" }),
+    source: text("source", { enum: ["ai_svg", "upload", "user_edit"] }).notNull(),
+    status: text("status", { enum: ["proposal", "approved", "discarded"] }).notNull().default("proposal"),
+    label: text("label").notNull().default(""),
+    /** Pedido que originou a proposta (para gerar variações). */
+    prompt: text("prompt"),
+    parentId: uuid("parent_id"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("channel_assets_channel_idx").on(t.channelId, t.kind)],
+);
+
+/** Agentes e equipes autorizados a consultar as diretrizes do canal. */
+export const channelLinks = pgTable(
+  "channel_links",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    channelId: channelRef(),
+    kind: text("kind", { enum: ["agent", "team"] }).notNull(),
+    hireId: uuid("hire_id").references(() => agentHires.id, { onDelete: "cascade" }),
+    teamId: uuid("team_id").references(() => agentTeams.id, { onDelete: "cascade" }),
+    addedBy: uuid("added_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("channel_links_agent_uq").on(t.channelId, t.hireId), uniqueIndex("channel_links_team_uq").on(t.channelId, t.teamId)],
+);
+
+/** Histórico de alterações do canal. */
+export const channelEvents = pgTable(
+  "channel_events",
+  {
+    id: id(),
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+    workspaceId: wsRef(),
+    channelId: channelRef(),
+    type: text("type").notNull(),
+    actor: text("actor").notNull(),
+    summary: text("summary").notNull(),
+    data: jsonb("data").notNull().default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (t) => [index("channel_events_channel_seq_idx").on(t.channelId, t.seq)],
 );

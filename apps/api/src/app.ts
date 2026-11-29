@@ -15,6 +15,7 @@ import { TeamService, registerTeamRoutes, teamContextPort } from "@seo-master/mo
 import { ShortsService, registerShortsRoutes } from "@seo-master/module-shorts";
 import { AgentCoreService, registerCoreRoutes } from "@seo-master/agent-core";
 import { WorkspaceService, registerWorkspaceRoutes } from "@seo-master/module-workspace";
+import { ChannelService, YouTubeDataClient, registerChannelRoutes } from "@seo-master/module-channels";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
 import type { Config } from "./config";
@@ -81,6 +82,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const shorts = new ShortsService({ db: handle.db, ai, credits, directory, sigma, storage: media, workDir: join(config.DATA_DIR, "work"), log: app.log, agentCore });
   // Projects & AI Workspace: projetos, conversas, arquivos, tarefas, agenda, notificações e busca.
   const workspace = new WorkspaceService({ db: handle.db, core: agentCoreService, sigma, marketplace, teams, directory, storage: media, log: app.log });
+  // Channel Architect: identidade, estratégia e diretrizes de canais (YouTube Data API oficial, se configurada).
+  const channelsService = new ChannelService({ db: handle.db, core: agentCoreService, directory, storage: media, youtube: new YouTubeDataClient({ apiKey: config.YOUTUBE_API_KEY }), log: app.log });
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
   app.decorate("sigma", sigma);
@@ -140,6 +143,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerShortsRoutes(api, { service: shorts, getActor: getSession });
       registerCoreRoutes(api, { service: agentCoreService, db: handle.db, getActor: getSession });
       registerWorkspaceRoutes(api, { service: workspace, getActor: getSession });
+      registerChannelRoutes(api, { service: channelsService, getActor: getSession });
     },
     { prefix: "/api" },
   );

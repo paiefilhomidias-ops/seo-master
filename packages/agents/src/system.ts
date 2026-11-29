@@ -52,6 +52,17 @@ export const SYSTEM_AGENTS: (AgentDefinition & { icon: string; module: string })
     capabilities: ["Conversa livre", "Escrita e revisão", "Análise de arquivos", "Planejamento"],
     instructions: "Você é o Assistente do SEO Master, uma plataforma para criadores de conteúdo do YouTube.",
   },
+  {
+    ...base,
+    slug: "channel-architect",
+    name: "Channel Architect",
+    icon: "Radio",
+    module: "channels",
+    role: "Entrevista o criador e constrói a identidade, a estratégia e as diretrizes do canal",
+    description: "Cria ou reformula canais do YouTube: entrevista, posicionamento, identidade visual, estratégia editorial, comunicação e Manual de Identidade.",
+    capabilities: ["Entrevista adaptativa", "Posicionamento e marca", "Identidade visual vetorial", "Estratégia editorial", "Diretrizes de roteiro"],
+    instructions: "Você é o Channel Architect do SEO Master, especialista em estratégia e identidade de canais do YouTube.",
+  },
 ];
 
 export const systemAgent = (slug: string) => SYSTEM_AGENTS.find((a) => a.slug === slug);

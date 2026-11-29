@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { ContextSection } from "@seo-master/agents";
-import type { MemoryService } from "@seo-master/agent-core";
+import { channelGuidelinesFor, type MemoryService } from "@seo-master/agent-core";
 import { ProjectPreferences } from "@seo-master/contracts";
 import { agentTeamMembers, agentTeams, channels, files, projectFiles, projectTeams, workTasks, type Tx } from "@seo-master/db";
 import type { ProjectRow } from "./deps";
@@ -39,6 +39,9 @@ export async function projectSections(tx: Tx, memory: MemoryService, p: ProjectR
     .filter(Boolean)
     .join("\n");
   const sections: ContextSection[] = [{ tag: "projeto", body: info, priority: 1 }];
+  // Diretrizes do canal (Manual aprovado): agentes contratados só se autorizados no canal.
+  const guidelines = await channelGuidelinesFor(tx, { workspaceId: p.workspaceId, projectId: p.id, agentSlug: reader.slug, system });
+  if (guidelines) sections.push({ tag: "diretrizes_do_canal", body: guidelines, priority: 2, minChars: 2_000 });
 
   const mem = await memory.forAgent(tx, p.workspaceId, { agentSlug: reader.slug, projectId: p.id, scopes: { project: has("project_directives") || has("briefing"), agentMemory: has("agent_memory"), shared: has("shared_knowledge") } });
   if (mem.directives.length) sections.push({ tag: "decisoes_e_diretivas_do_projeto", body: mem.directives.map((d) => `- (${d.kind}) ${d.content}`).join("\n"), priority: 2 });

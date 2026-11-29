@@ -1,3 +1,4 @@
+import { channelGuidelinesFor } from "@seo-master/agent-core";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   AgentTaskOutput,
@@ -174,8 +175,11 @@ export class SigmaEngine {
     // Memória pelo Agent Core: projeto, individual do agente (no projeto e global), equipe e compartilhada.
     const mem = await this.core.memory.forAgent(tx, actor.workspaceId, { agentSlug: task.agentSlug, projectId, scopes: { agentMemory: true, shared: true, project: true } });
     const inbox = await this.core.comms.inbox(tx, actor.workspaceId, task.agentSlug, projectId);
+    // Diretrizes do canal do projeto (Manual aprovado), só para agentes autorizados no canal.
+    const channelGuidelines = await channelGuidelinesFor(tx, { workspaceId: actor.workspaceId, projectId, agentSlug: task.agentSlug, system: false });
 
     return {
+      channelGuidelines,
       teams: teams.map((t) => ({
         name: t.name,
         objective: t.objective,
