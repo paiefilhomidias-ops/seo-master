@@ -12,9 +12,10 @@ const ALLOWED = new Set([
   "image/png", "image/jpeg", "image/gif", "image/webp",
   "audio/mpeg", "audio/wav", "audio/x-wav", "audio/mp4", "video/mp4", "video/quicktime", "video/webm",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 ]);
 const TEXT_TYPES = new Set(["text/plain", "text/markdown", "text/csv", "application/json"]);
-const EXT_TYPES: Record<string, string> = { md: "text/markdown", markdown: "text/markdown", txt: "text/plain", csv: "text/csv", json: "application/json" };
+const EXT_TYPES: Record<string, string> = { md: "text/markdown", markdown: "text/markdown", txt: "text/plain", csv: "text/csv", json: "application/json", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
 const MAX_EXCERPT = 100_000;
 
 function detectType(name: string, declared: string) {

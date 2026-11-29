@@ -200,7 +200,7 @@ export class AgentCore {
           system: this.systemFor(req.agent, req.system, req.identityOnly),
           messages: req.messages,
           schema: req.schema,
-          model: req.agent.kind === "system" && !req.model ? undefined : model,
+          model: req.agent.kind === "system" && !req.model && models.source !== "user" ? undefined : model,
           fallbackModel: fallbackUsed ? null : models.fallback,
           effort: req.effort ?? opts?.effort,
           maxTokens: Math.min(req.maxTokens ?? opts?.maxTokens ?? 16_000, opts?.maxTokens ?? Number.MAX_SAFE_INTEGER),

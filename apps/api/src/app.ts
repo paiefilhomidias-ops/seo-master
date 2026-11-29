@@ -14,6 +14,7 @@ import { CanvasService, registerCanvasRoutes } from "@seo-master/module-canvas";
 import { TeamService, registerTeamRoutes, teamContextPort } from "@seo-master/module-teams";
 import { ShortsService, registerShortsRoutes } from "@seo-master/module-shorts";
 import { AgentCoreService, registerCoreRoutes } from "@seo-master/agent-core";
+import { WorkspaceService, registerWorkspaceRoutes } from "@seo-master/module-workspace";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
 import type { Config } from "./config";
@@ -72,12 +73,14 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const workflowService = new WorkflowService({ db: handle.db, ai, credits, directory, agentCore });
   // Sinal de mudança por projeto: alimenta as atualizações em tempo real do Agent Canvas.
   const changes = new ChangeHub();
-  const sigma = new SigmaService({ db: handle.db, ai, directory: marketplace.directory, credits, notify: changes.publish, teams: teamContextPort, agentCore }, app.log);
+  const sigma = new SigmaService({ db: handle.db, ai, directory: marketplace.directory, credits, notify: changes.publish, teams: teamContextPort, agentCore, onStatus: (id, st) => void workspace.notifications.onSigmaStatus(id, st) }, app.log);
   const canvas = new CanvasService({ db: handle.db, sigma });
   const teams = new TeamService({ db: handle.db, ai, credits, sigma, directory: marketplace.directory, agentCore });
   // Shorts Architect: mídia pesada em streaming + render assíncrono com ffmpeg.
   const media: MediaStorage = "writeStream" in storage ? (storage as MediaStorage) : new LocalDiskStorage(join(config.DATA_DIR, "uploads"));
   const shorts = new ShortsService({ db: handle.db, ai, credits, directory, sigma, storage: media, workDir: join(config.DATA_DIR, "work"), log: app.log, agentCore });
+  // Projects & AI Workspace: projetos, conversas, arquivos, tarefas, agenda, notificações e busca.
+  const workspace = new WorkspaceService({ db: handle.db, core: agentCoreService, sigma, marketplace, teams, directory, storage: media, log: app.log });
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
   app.decorate("sigma", sigma);
@@ -88,6 +91,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       const resumed = await sigma.runner.resumeAll();
       const jobs = await shorts.runner.resumeAll();
       const coreTasks = await agentCoreService.tasks.resumeAll();
+      const chats = await workspace.conversations.recover();
+      if (chats) app.log.info({ chats }, "gerações de conversas interrompidas pelo reinício marcadas para nova tentativa");
       if (coreTasks) app.log.info({ coreTasks }, "tarefas do Agent Core retomadas");
       if (jobs) app.log.info({ jobs }, "tarefas do Shorts retomadas");
       if (resumed) app.log.info({ resumed }, "projetos do Sigma retomados");
@@ -100,6 +105,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     await workflowService.idle();
     await shorts.runner.idle();
     await agentCoreService.tasks.idle();
+    await workspace.idle();
     await handle.close();
   });
 
@@ -133,6 +139,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerTeamRoutes(api, { service: teams, getActor: getSession });
       registerShortsRoutes(api, { service: shorts, getActor: getSession });
       registerCoreRoutes(api, { service: agentCoreService, db: handle.db, getActor: getSession });
+      registerWorkspaceRoutes(api, { service: workspace, getActor: getSession });
     },
     { prefix: "/api" },
   );

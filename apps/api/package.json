@@ -25,6 +25,7 @@
     "@seo-master/module-shorts": "workspace:*",
     "@seo-master/module-sigma": "workspace:*",
     "@seo-master/module-teams": "workspace:*",
+    "@seo-master/module-workspace": "workspace:*",
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.8",
     "tsx": "4.23.15",

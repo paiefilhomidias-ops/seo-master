@@ -47,7 +47,7 @@ export class WorkspaceBase {
     return p;
   }
 
-  protected async activity(tx: Tx, actor: Actor, projectId: string, type: string, summary: string, data: Record<string, unknown> = {}) {
+  protected async record(tx: Tx, actor: Actor, projectId: string, type: string, summary: string, data: Record<string, unknown> = {}) {
     await tx.insert(projectActivity).values({ projectId, workspaceId: actor.workspaceId, type, actor: "user", summary, data: { ...data, userId: actor.userId } });
     await tx.update(projects).set({ updatedAt: new Date() }).where(eq(projects.id, projectId));
   }
