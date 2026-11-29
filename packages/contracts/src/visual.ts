@@ -66,7 +66,7 @@ export const UpdateAssetInput = z.object({
 });
 export const AssetListQuery = z.object({ q: z.string().max(200).optional(), kind: VisualKind.optional(), projectId: z.uuid().optional(), channelId: z.uuid().optional(), archived: z.enum(["0", "1"]).optional() });
 
-export const VisualJobDTO = z.object({ id: z.string(), kind: z.enum(["generate", "edit", "render", "parallax"]), status: z.enum(["queued", "running", "done", "failed", "cancelled"]), error: z.string().nullable(), assetIds: z.array(z.string()), fileId: z.string().nullable(), label: z.string(), createdAt: z.string(), finishedAt: z.string().nullable() });
+export const VisualJobDTO = z.object({ id: z.string(), kind: z.enum(["generate", "edit", "render", "parallax", "video"]), status: z.enum(["queued", "running", "done", "failed", "cancelled"]), error: z.string().nullable(), assetIds: z.array(z.string()), fileId: z.string().nullable(), label: z.string(), createdAt: z.string(), finishedAt: z.string().nullable() });
 export type VisualJobDTO = z.infer<typeof VisualJobDTO>;
 
 /* ---------------- Composição (editor) ---------------- */
@@ -156,3 +156,94 @@ export const VisualStatusDTO = z.object({
   processing: z.object({ available: z.boolean(), note: z.string() }),
 });
 export type VisualStatusDTO = z.infer<typeof VisualStatusDTO>;
+
+/* ---------------- Vídeo (Fase 2): cenas, animações, transições e áudio ---------------- */
+
+export const EASINGS = ["linear", "ease-in", "ease-out", "ease-in-out"] as const;
+export type Easing = (typeof EASINGS)[number];
+/**
+ * Quadro-chave de uma camada, relativo ao estado da camada na composição:
+ * deslocamento (px), escala (multiplicador), rotação somada (graus) e opacidade (multiplicador).
+ * `easing` é a curva do trecho que chega a este quadro.
+ */
+export const Keyframe = z.object({
+  t: z.number().min(0).max(120),
+  dx: z.number().min(-8000).max(8000).default(0),
+  dy: z.number().min(-8000).max(8000).default(0),
+  scale: z.number().min(0.05).max(10).default(1),
+  rotation: z.number().min(-720).max(720).default(0),
+  opacity: z.number().min(0).max(1).default(1),
+  easing: z.enum(EASINGS).default("ease-in-out"),
+});
+export type Keyframe = z.infer<typeof Keyframe>;
+
+/** Transições suportadas pelo filtro xfade do ffmpeg (e reproduzidas na pré-visualização). */
+export const TRANSITIONS = ["cut", "fade", "fadeblack", "fadewhite", "wipeleft", "wiperight", "slideleft", "slideright", "circleopen"] as const;
+export type TransitionType = (typeof TRANSITIONS)[number];
+export const TRANSITION_LABEL: Record<TransitionType, string> = {
+  cut: "Corte seco", fade: "Dissolver", fadeblack: "Passar pelo preto", fadewhite: "Passar pelo branco", wipeleft: "Cortina para a esquerda",
+  wiperight: "Cortina para a direita", slideleft: "Deslizar para a esquerda", slideright: "Deslizar para a direita", circleopen: "Abertura circular",
+};
+
+export const VideoScene = z.object({
+  id: z.string().min(1).max(40),
+  compositionId: z.uuid(),
+  durationSec: z.number().min(0.5).max(60),
+  /** Transição de entrada (vinda da cena anterior); ignorada na primeira cena. */
+  transition: z.object({ type: z.enum(TRANSITIONS).default("cut"), durationSec: z.number().min(0.2).max(3).default(0.6) }).default({ type: "cut", durationSec: 0.6 }),
+  /** Movimento de câmera da composição (parallax pela profundidade) ao longo da cena. */
+  useCamera: z.boolean().default(false),
+  /** Quadros-chave por camada (id da camada na composição). */
+  animations: z.record(z.string(), z.array(Keyframe).max(20)).default({}),
+});
+export type VideoScene = z.infer<typeof VideoScene>;
+
+export const AUDIO_KINDS = ["narration", "music", "effect"] as const;
+export const AudioClip = z.object({
+  id: z.string().min(1).max(40),
+  fileId: z.uuid(),
+  name: z.string().max(200),
+  kind: z.enum(AUDIO_KINDS).default("narration"),
+  /** Início no vídeo (s). */
+  start: z.number().min(0).max(1200).default(0),
+  /** Trecho do arquivo usado: a partir de `trimStart`, por `duration` segundos. */
+  trimStart: z.number().min(0).default(0),
+  duration: z.number().min(0.1).max(1200),
+  sourceDuration: z.number().min(0.1),
+  volume: z.number().min(0).max(2).default(1),
+  fadeIn: z.number().min(0).max(10).default(0),
+  fadeOut: z.number().min(0).max(10).default(0),
+});
+export type AudioClip = z.infer<typeof AudioClip>;
+
+export const VideoTimeline = z.object({ scenes: z.array(VideoScene).max(60).default([]), audio: z.array(AudioClip).max(12).default([]) });
+export type VideoTimeline = z.infer<typeof VideoTimeline>;
+
+export const VideoInput = z.object({
+  name: z.string().trim().min(1).max(120),
+  width: z.number().int().min(64).max(3840).default(1920),
+  height: z.number().int().min(64).max(3840).default(1080),
+  projectId: z.uuid().nullable().default(null),
+  channelId: z.uuid().nullable().default(null),
+  /** Cenas iniciais (uma por composição, na ordem). */
+  compositionIds: z.array(z.uuid()).max(60).default([]),
+});
+export const SaveVideoInput = z.object({
+  revision: z.number().int().positive(),
+  name: z.string().trim().min(1).max(120).optional(),
+  timeline: VideoTimeline.optional(),
+  checkpoint: z.string().trim().max(120).optional(),
+});
+export const VideoCompositionDTO = CompositionDTO.pick({ id: true, name: true, width: true, height: true, background: true, layers: true, camera: true, sources: true });
+export type VideoCompositionDTO = z.infer<typeof VideoCompositionDTO>;
+export const VideoDTO = z.object({
+  id: z.string(), name: z.string(), width: z.number(), height: z.number(), timeline: VideoTimeline, revision: z.number(), durationSec: z.number(),
+  project: z.object({ id: z.string(), name: z.string() }).nullable(), channel: z.object({ id: z.string(), name: z.string() }).nullable(), planId: z.string().nullable(),
+  /** Composições usadas pelas cenas (com os arquivos de cada camada, para a pré-visualização). */
+  compositions: z.record(z.string(), VideoCompositionDTO),
+  versions: z.array(z.object({ revision: z.number(), note: z.string(), createdAt: z.string() })),
+  updatedAt: z.string(),
+});
+export type VideoDTO = z.infer<typeof VideoDTO>;
+/** Limite de duração do vídeo exportado (controle de custo de processamento). */
+export const MAX_VIDEO_SEC = 600;

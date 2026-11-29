@@ -39,9 +39,9 @@ export const VISUAL_HTTP: Record<VisualErrorCode, number> = { not_found: 404, co
 
 type AssetRow = typeof visualAssets.$inferSelect;
 type VersionRow = typeof visualAssetVersions.$inferSelect;
-type JobRow = typeof visualJobs.$inferSelect;
+export type JobRow = typeof visualJobs.$inferSelect;
 type CompRow = typeof visualCompositions.$inferSelect;
-const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
+export const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const MAX_DIM = 8192;
 const GREEN = "#00FF00";
@@ -68,9 +68,9 @@ export class VisualService {
   private running = new Map<string, AbortController>();
   private loop: Promise<void> | null = null;
 
-  constructor(private readonly d: VisualDeps) {}
+  constructor(protected readonly d: VisualDeps) {}
 
-  private tx<T>(a: Actor, fn: (tx: Tx) => Promise<T>) {
+  protected tx<T>(a: Actor, fn: (tx: Tx) => Promise<T>) {
     return withUser(this.d.db, a.userId, fn);
   }
 
@@ -94,7 +94,7 @@ export class VisualService {
 
   /* ---------------- Arquivos ---------------- */
 
-  private async storeFile(a: Actor, tx: Tx | null, data: { path?: string; buf?: Buffer; name: string; mimeType: string }) {
+  protected async storeFile(a: Actor, tx: Tx | null, data: { path?: string; buf?: Buffer; name: string; mimeType: string }) {
     const id = randomUUID();
     const key = `${a.workspaceId}/${id}`;
     // Copia (não move): o arquivo de trabalho ainda pode ser usado pelos passos seguintes.
@@ -106,13 +106,13 @@ export class VisualService {
     return { id, key };
   }
 
-  private async fileOf(tx: Tx, fileId: string) {
+  protected async fileOf(tx: Tx, fileId: string) {
     const [f] = await tx.select().from(files).where(eq(files.id, fileId));
     if (!f || f.deletedAt) throw new VisualError("not_found", "Arquivo não encontrado.");
     return f;
   }
 
-  private async withTmp<T>(fn: (dir: string) => Promise<T>) {
+  protected async withTmp<T>(fn: (dir: string) => Promise<T>) {
     const dir = await mkdtemp(join(tmpdir(), "sm-visual-"));
     try {
       return await fn(dir);
@@ -210,7 +210,7 @@ export class VisualService {
     });
   }
 
-  private async checkRefs(tx: Tx, a: Actor, projectId?: string | null, channelId?: string | null) {
+  protected async checkRefs(tx: Tx, a: Actor, projectId?: string | null, channelId?: string | null) {
     if (projectId) {
       const [p] = await tx.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.workspaceId, a.workspaceId)));
       if (!p) throw new VisualError("validation_error", "Projeto inválido.");
@@ -531,7 +531,7 @@ export class VisualService {
     const ctrl = new AbortController();
     this.running.set(id, ctrl);
     try {
-      const result = job.kind === "generate" ? await this.runGenerate(job, ctrl.signal) : job.kind === "edit" ? await this.runEdit(job, ctrl.signal) : await this.runRender(job);
+      const result = job.kind === "generate" ? await this.runGenerate(job, ctrl.signal) : job.kind === "edit" ? await this.runEdit(job, ctrl.signal) : job.kind === "video" ? await this.runVideo(job, ctrl.signal) : await this.runRender(job);
       await asSystem(this.d.db, (tx) => tx.update(visualJobs).set({ status: "done", result, error: null, finishedAt: new Date(), updatedAt: new Date() }).where(and(eq(visualJobs.id, id), eq(visualJobs.status, "running"))));
     } catch (e) {
       const cancelled = ctrl.signal.aborted || (e instanceof ImageError && e.code === "cancelled");
@@ -567,10 +567,15 @@ export class VisualService {
     return (await this.jobsByIds(a, [id]))[0]!;
   }
 
-  private jobDTO(j: JobRow): VisualJobDTO {
+  /** Exportação de vídeo (implementada em `VideoStudioService`). */
+  protected async runVideo(_job: JobRow, _signal: AbortSignal): Promise<unknown> {
+    throw new VisualError("unavailable", "Exportação de vídeo indisponível.");
+  }
+
+  protected jobDTO(j: JobRow): VisualJobDTO {
     const r = (j.result ?? {}) as { assetIds?: string[]; fileId?: string };
     const i = j.input as { name?: string; instructions?: string; format?: string };
-    const label = j.kind === "generate" ? `Gerar: ${i.name}` : j.kind === "edit" ? `Alterar: ${i.instructions?.slice(0, 60)}` : j.kind === "render" ? `Exportar composição (${i.format ?? "png"})` : "Clipe de profundidade (MP4)";
+    const label = j.kind === "generate" ? `Gerar: ${i.name}` : j.kind === "edit" ? `Alterar: ${i.instructions?.slice(0, 60)}` : j.kind === "render" ? `Exportar composição (${i.format ?? "png"})` : j.kind === "video" ? `Exportar vídeo (MP4, revisão ${(i as { revision?: number }).revision ?? "?"})` : "Clipe de profundidade (MP4)";
     return { id: j.id, kind: j.kind, status: j.status, error: j.error, assetIds: r.assetIds ?? (j.assetId ? [j.assetId] : []), fileId: r.fileId ?? null, label, createdAt: iso(j.createdAt)!, finishedAt: iso(j.finishedAt) };
   }
 
@@ -578,24 +583,25 @@ export class VisualService {
     return this.tx(a, async (tx) => (await tx.select().from(visualJobs).where(and(inArray(visualJobs.id, ids), eq(visualJobs.workspaceId, a.workspaceId))).orderBy(asc(visualJobs.createdAt))).map((j) => this.jobDTO(j)));
   }
 
-  async listJobs(a: Actor, f: { active?: boolean; compositionId?: string } = {}) {
+  async listJobs(a: Actor, f: { active?: boolean; compositionId?: string; videoId?: string } = {}) {
     return this.tx(a, async (tx) => {
       const conds = [eq(visualJobs.workspaceId, a.workspaceId)];
       if (f.active) conds.push(inArray(visualJobs.status, ["queued", "running"]));
       if (f.compositionId) conds.push(eq(visualJobs.compositionId, f.compositionId));
+      if (f.videoId) conds.push(eq(visualJobs.videoId, f.videoId));
       return (await tx.select().from(visualJobs).where(and(...conds)).orderBy(desc(visualJobs.createdAt)).limit(50)).map((j) => this.jobDTO(j));
     });
   }
 
   /* ---------------- Composições ---------------- */
 
-  private async loadComp(tx: Tx, a: Actor, id: string) {
+  protected async loadComp(tx: Tx, a: Actor, id: string) {
     const [c] = await tx.select().from(visualCompositions).where(and(eq(visualCompositions.id, id), eq(visualCompositions.workspaceId, a.workspaceId)));
     if (!c) throw new VisualError("not_found", "Composição não encontrada.");
     return c;
   }
 
-  private async compDTO(tx: Tx, c: CompRow): Promise<CompositionDTO> {
+  protected async compDTO(tx: Tx, c: CompRow): Promise<CompositionDTO> {
     const layers = Layer.array().parse(c.layers ?? []);
     const ids = [...new Set(layers.map((l) => l.assetId))];
     const assets = ids.length ? await tx.select().from(visualAssets).where(inArray(visualAssets.id, ids)) : [];

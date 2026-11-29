@@ -13,7 +13,7 @@ import { CreditService } from "@seo-master/billing";
 import { MarketplaceService } from "@seo-master/module-agents";
 import { asSystem, createDb, projectFiles, projects, usageEvents, users, withUser, workspaceMembers, workspaces, type DbHandle } from "@seo-master/db";
 import { eq } from "drizzle-orm";
-import { VisualService, probeImage, type Actor, type VisualStorage } from "../src";
+import { VideoStudioService, kfExpr, probeImage, sample, sceneStarts, type Actor, type VisualStorage } from "../src";
 
 let h: DbHandle;
 const root = mkdtempSync(join(tmpdir(), "sm-vis-"));
@@ -59,7 +59,7 @@ function setup<I extends ImageProvider = FakeImageProvider>(ai: FakeProvider, im
   const credits = new CreditService(h.db);
   const market = new MarketplaceService({ db: h.db, ai, credits });
   const core = new AgentCoreService({ db: h.db, ai, credits, resolver: market.directory, configured: { anthropic: true }, retry: { attempts: 1, baseDelayMs: 0 }, health: new ProviderHealth({ threshold: 1000 }), log: { error: () => {} } });
-  return { svc: new VisualService({ db: h.db, core, credits, image, storage, log: { error: () => {} } }), image };
+  return { svc: new VideoStudioService({ db: h.db, core, credits, image, storage, log: { error: () => {} } }), image };
 }
 const SVG = '<svg viewBox="0 0 1024 1024"><circle cx="512" cy="512" r="300" fill="#E11D2A" onclick="x()"/><script>alert(1)</script></svg>';
 
@@ -191,10 +191,92 @@ describe("Visual Production Studio", () => {
     const comp = await svc.composeFromPlan(A, p.id, 0);
     expect(comp.layers.map((l) => [l.name, l.plane])).toEqual([["Fundo escritório", "background"], ["Moeda", "foreground"]]);
 
+    // Vídeo a partir da proposta: só a cena com composição/recursos entra.
+    const vid = await svc.videoFromPlan(A, p.id);
+    expect(vid.timeline.scenes.map((x) => [x.compositionId, x.durationSec, x.useCamera])).toEqual([[comp.id, 5, true]]);
+    expect(vid.planId).toBe(p.id);
+
     const assets = await svc.listAssets(A);
     const rep = await svc.direction(A, { assetIds: assets.map((x) => x.id), channelId: null, notes: "" });
     expect((rep.data as { summary: string }).summary).toBe("Analisei 2 imagens");
     expect(ai.calls.at(-1)!.system).toContain("Visual Director");
+  });
+
+  it("vídeo: cenas, quadros-chave, transições, áudio real, versões, isolamento e exportação MP4 conferida quadro a quadro", async () => {
+    const A = await makeActor("v");
+    const B = await makeActor("w");
+    const { svc } = setup(new FakeProvider());
+    const obj = await svc.upload(A, { stream: Readable.from([greenPng(400, 400)]), name: "Bola", mimeType: "image/png", truncated: () => false }, { kind: "object", projectId: null, channelId: null });
+    await svc.edit(A, obj.id, { op: "remove_background", color: "#00FF00", similarity: 0.3, blend: 0.05 });
+    const L = { id: "bola", assetId: obj.id, version: null, name: "Bola", x: 100, y: 80, width: 200, height: 200, rotation: 0, opacity: 1, flipX: false, crop: { top: 0, right: 0, bottom: 0, left: 0 }, plane: "foreground" as const, depth: 1, visible: true, locked: false };
+    const mk = async (name: string) => {
+      const c = await svc.createComposition(A, { name, width: 640, height: 360, background: "#000000", projectId: null, channelId: null });
+      return svc.saveComposition(A, c.id, { revision: c.revision, layers: [L] });
+    };
+    const c1 = await mk("Abertura");
+    const c2 = await mk("Fecho");
+    let v = await svc.createVideo(A, { name: "Meu vídeo", width: 640, height: 360, projectId: null, channelId: null, compositionIds: [c1.id, c2.id] });
+    expect(v.timeline.scenes.map((x) => [x.durationSec, x.transition.type])).toEqual([[5, "cut"], [5, "fade"]]);
+    expect(v.durationSec).toBeCloseTo(9.4);
+    expect(Object.keys(v.compositions).sort()).toEqual([c1.id, c2.id].sort());
+    await expect(svc.exportVideo(B, v.id)).rejects.toMatchObject({ code: "not_found" });
+    await expect(svc.createVideo(B, { name: "x", width: 640, height: 360, projectId: null, channelId: null, compositionIds: [c1.id] })).rejects.toMatchObject({ code: "validation_error" });
+
+    // Cena 1: a bola desliza 300 px em 2 s (linear); cena 2 entra com cortina de 0,5 s.
+    const kf = (t: number, dx: number) => ({ t, dx, dy: 0, scale: 1, rotation: 0, opacity: 1, easing: "linear" as const });
+    const scenes = [
+      { ...v.timeline.scenes[0]!, durationSec: 2, animations: { bola: [kf(0, 0), kf(2, 300)] } },
+      { ...v.timeline.scenes[1]!, durationSec: 1.5, transition: { type: "wipeleft" as const, durationSec: 0.5 } },
+    ];
+    v = await svc.saveVideo(A, v.id, { revision: v.revision, timeline: { scenes, audio: [] }, checkpoint: "Animação" });
+    await expect(svc.saveVideo(A, v.id, { revision: 1, name: "x" })).rejects.toMatchObject({ code: "conflict" });
+    await expect(svc.saveVideo(A, v.id, { revision: v.revision, timeline: { scenes: [{ ...scenes[0]!, compositionId: randomUUID() }], audio: [] } })).rejects.toMatchObject({ code: "validation_error" });
+    expect(v.durationSec).toBeCloseTo(3);
+    expect(sceneStarts(v.timeline.scenes).starts).toEqual([0, 1.5]);
+    expect(sample(scenes[0]!.animations.bola, 1).dx).toBe(150);
+    expect(kfExpr(scenes[0]!.animations.bola, "dx")).toContain("if(lt(t,2)");
+
+    // Áudio real: 4 s de tom; arquivo inválido é recusado.
+    const mp3 = join(root, "tom.mp3");
+    execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=4", mp3]);
+    await expect(svc.uploadAudio(A, v.id, { stream: Readable.from([Buffer.from("não é áudio")]), name: "x.mp3", mimeType: "audio/mpeg", truncated: () => false }, "narration")).rejects.toMatchObject({ code: "validation_error" });
+    v = await svc.uploadAudio(A, v.id, { stream: Readable.from([readFileSync(mp3)]), name: "narração.mp3", mimeType: "audio/mpeg", truncated: () => false }, "narration");
+    expect(v.timeline.audio[0]).toMatchObject({ kind: "narration", start: 0, volume: 1 });
+    expect(v.timeline.audio[0]!.sourceDuration).toBeGreaterThan(3.9);
+    const audio = [{ ...v.timeline.audio[0]!, start: 0.5, trimStart: 1, duration: 2, fadeOut: 0.5 }];
+    await expect(svc.saveVideo(A, v.id, { revision: v.revision, timeline: { scenes, audio: [{ ...audio[0]!, trimStart: 3, duration: 2 }] } })).rejects.toMatchObject({ code: "validation_error" });
+    v = await svc.saveVideo(A, v.id, { revision: v.revision, timeline: { scenes, audio } });
+
+    const job = await svc.exportVideo(A, v.id);
+    await expect(svc.exportVideo(A, v.id)).rejects.toMatchObject({ code: "conflict" });
+    await svc.idle();
+    const [done] = await svc.jobsByIds(A, [job.id]);
+    expect(done).toMatchObject({ status: "done", kind: "video" });
+    const out = await svc.fileContent(A, done!.fileId!);
+    const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type,codec_name,width,height", "-of", "json", out.path]).toString()) as { format: { duration: string }; streams: { codec_type: string; codec_name: string; width?: number }[] };
+    expect(Number(probe.format.duration)).toBeCloseTo(3, 1);
+    expect(probe.streams.map((x) => [x.codec_type, x.codec_name])).toEqual([["video", "h264"], ["audio", "aac"]]);
+    // Pixel no centro previsto da bola em t=1 s (x = 100+100+150 = 350): vermelho; em t=0 o mesmo ponto é fundo.
+    const px = (t: number) => [...execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-ss", String(t), "-i", out.path, "-frames:v", "1", "-vf", "format=rgb24,crop=1:1:350:180", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])];
+    const [r1, g1] = px(1);
+    expect(r1).toBeGreaterThan(150);
+    expect(g1).toBeLessThan(90);
+    expect(px(0)[0]).toBeLessThan(40);
+    expect((await svc.listJobs(A, { videoId: v.id })).map((j) => j.id)).toEqual([job.id]);
+
+    // Versões, duplicação, envio ao projeto e arquivamento.
+    v = await svc.restoreVideo(A, v.id, 1);
+    expect(v.timeline.scenes.map((x) => x.durationSec)).toEqual([5, 5]);
+    expect(v.versions[0]!.note).toBe("Restaurado da revisão 1");
+    const copy = await svc.duplicateVideo(A, v.id);
+    expect(copy.name).toBe("Meu vídeo (cópia)");
+    const proj = await withUser(h.db, A.userId, async (tx) => (await tx.insert(projects).values({ workspaceId: A.workspaceId, name: "Canal", createdBy: A.userId }).returning())[0]!);
+    await svc.fileToProject(A, done!.fileId!, proj.id);
+    const links = await withUser(h.db, A.userId, (tx) => tx.select().from(projectFiles).where(eq(projectFiles.projectId, proj.id)));
+    expect(links.map((x) => x.category)).toEqual(["Vídeos"]);
+    await expect(svc.fileToProject(B, done!.fileId!, proj.id)).rejects.toMatchObject({ code: "validation_error" });
+    await svc.archiveVideo(A, copy.id);
+    expect((await svc.listVideos(A)).map((x) => x.name)).toEqual(["Meu vídeo"]);
   });
 
   it("Gemini: chamada oficial generateContent com imagem, proporção e uso; erros claros", async () => {

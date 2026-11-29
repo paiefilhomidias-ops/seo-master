@@ -1,9 +1,9 @@
 "use client";
 import { useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Badge, Button, Card, ConfirmDialog, Dialog, EmptyState, ErrorState, Field, GenerationIndicator, IconButton, InlineAlert, Input, LoadingState, SegmentedControl, TabPanel, Tabs, Textarea, cn, errorMessage } from "@seo-master/ui";
-import { ArrowRight, ChevronDown, ChevronUp, Copy, Download, Eye, Image, LayoutTemplate, Plus, RotateCw, Sparkles, Trash2, Upload, Wand2 } from "@seo-master/ui/icons";
+import { Film, ArrowRight, ChevronDown, ChevronUp, Copy, Download, Eye, Image, LayoutTemplate, Plus, RotateCw, Sparkles, Trash2, Upload, Wand2 } from "@seo-master/ui/icons";
 import { ASPECTS, VISUAL_KINDS, VISUAL_KIND_LABEL, type DirectionReport, type ScenePlan, type VisualAssetDTO, type VisualJobDTO, type VisualKind } from "@seo-master/contracts";
-import { useAsset, useAssets, useCompositions, useDirections, useJobs, usePlans, useRefs, useReport, useVMutation, useVStatus, vApi, type AssetFilters } from "./api";
+import { useVideos, useAsset, useAssets, useCompositions, useDirections, useJobs, usePlans, useRefs, useReport, useVMutation, useVStatus, vApi, type AssetFilters } from "./api";
 
 export type LinkComp = ComponentType<{ href: string; className?: string; children: ReactNode; target?: string; rel?: string }>;
 const fmt = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -18,9 +18,9 @@ export function Thumb({ a, className }: { a: VisualAssetDTO; className?: string 
   );
 }
 
-export type VisualTab = "gerar" | "biblioteca" | "cenas" | "composicoes" | "direcao";
+export type VisualTab = "gerar" | "biblioteca" | "cenas" | "composicoes" | "videos" | "direcao";
 const TABS: { id: VisualTab; label: string }[] = [
-  { id: "gerar", label: "Gerar" }, { id: "biblioteca", label: "Biblioteca" }, { id: "cenas", label: "Scene Architect" }, { id: "composicoes", label: "Composições" }, { id: "direcao", label: "Visual Director" },
+  { id: "gerar", label: "Gerar" }, { id: "biblioteca", label: "Biblioteca" }, { id: "cenas", label: "Scene Architect" }, { id: "composicoes", label: "Composições" }, { id: "videos", label: "Vídeos" }, { id: "direcao", label: "Visual Director" },
 ];
 export const VISUAL_TABS = TABS.map((t) => t.id);
 
@@ -36,7 +36,7 @@ export function VisualHome({ tab, Link, onNavigate }: { tab: VisualTab; Link: Li
           <Badge tone={status.data.image.available ? "success" : "warning"}>{status.data.image.model}: {status.data.image.available ? "disponível" : "não configurado"}</Badge>
           <Badge tone="success">Vetorial (Asset Creator): disponível</Badge>
           <Badge tone="success">Edição e composição (servidor): disponível</Badge>
-          <Badge tone="outline">Vídeo (timeline, animações, transições): próxima fase</Badge>
+          <Badge tone="success">Vídeo (linha do tempo, animações, transições, áudio): disponível</Badge>
         </div>
       )}
       <Tabs className="mt-4 px-0" items={TABS} value={tab} onChange={(id) => onNavigate(`/visual?tab=${id}`)} />
@@ -45,6 +45,7 @@ export function VisualHome({ tab, Link, onNavigate }: { tab: VisualTab; Link: Li
         {tab === "biblioteca" && <LibraryTab onNavigate={onNavigate} />}
         {tab === "cenas" && <ScenesTab onNavigate={onNavigate} />}
         {tab === "composicoes" && <CompositionsTab onNavigate={onNavigate} />}
+        {tab === "videos" && <VideosTab onNavigate={onNavigate} />}
         {tab === "direcao" && <DirectorTab />}
       </TabPanel>
       <span className="hidden"><Link href="/visual">.</Link></span>
@@ -313,6 +314,7 @@ function ScenesTab({ onNavigate }: { onNavigate: (h: string) => void }) {
   const reorder = useVMutation((order: number[]) => vApi.reorder(sel!, order));
   const gen = useVMutation((p: { n: number; what: "scene" | "elements" | "both"; engine: "image" | "vector" }) => vApi.generateScene(sel!, p.n, p));
   const compose = useVMutation((n: number) => vApi.compose(sel!, n));
+  const toVideo = useVMutation(() => vApi.videoFromPlan(sel!));
   const assets = useAssets({});
   const jobs = useJobs();
   const plan = report.data?.data as ScenePlan | undefined;
@@ -321,7 +323,7 @@ function ScenesTab({ onNavigate }: { onNavigate: (h: string) => void }) {
     [o[i], o[i + d]] = [o[i + d]!, o[i]!];
     reorder.mutate(o);
   };
-  const err = create.error ?? reorder.error ?? gen.error ?? compose.error;
+  const err = create.error ?? reorder.error ?? gen.error ?? compose.error ?? toVideo.error;
   return (
     <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
       <div className="flex flex-col gap-3">
@@ -343,7 +345,11 @@ function ScenesTab({ onNavigate }: { onNavigate: (h: string) => void }) {
         <JobsList jobs={(jobs.data ?? []).filter((j) => ["queued", "running", "failed"].includes(j.status))} compact />
         {!sel ? <EmptyState icon={<LayoutTemplate size={20} />} title="Nenhuma proposta selecionada" description="O Scene Architect decupa a cena (ou o roteiro em cenas): elementos, planos, composição, enquadramento, atmosfera e instruções de geração." /> : report.isLoading ? <LoadingState /> : plan && (
           <>
-            <h2 className="text-lg font-medium">{plan.title}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="min-w-0 flex-1 text-lg font-medium">{plan.title}</h2>
+              <Button size="sm" variant="primary" leftIcon={<Film size={14} />} loading={toVideo.isPending} onClick={() => toVideo.mutate(undefined, { onSuccess: (v) => onNavigate(`/visual/videos/${v.id}`) })}>Criar vídeo com as cenas</Button>
+            </div>
+            <p className="text-xs text-fg-subtle">O vídeo usa as composições montadas (e monta as que já têm recursos), na ordem e com a duração das cenas.</p>
             <ol className="flex flex-col gap-3" aria-label="Cenas">
               {plan.scenes.map((s, i) => {
                 const made = (assets.data ?? []).filter((x) => x.planId === sel && x.planRef?.startsWith(`${i}:`));
@@ -404,6 +410,48 @@ function CompositionsTab({ onNavigate }: { onNavigate: (h: string) => void }) {
         <div className="flex flex-col gap-3">
           <Field id="nc-name" label="Nome"><Input id="nc-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <Field id="nc-size" label="Tamanho"><Sel id="nc-size" value={f.size} onChange={(e) => setF({ ...f, size: Number(e.target.value) })}>{SIZES.map((s, i) => <option key={s.label} value={i}>{s.label}</option>)}</Sel></Field>
+          {create.isError && <InlineAlert>{errorMessage(create.error)}</InlineAlert>}
+        </div>
+      </Dialog>
+    </div>
+  );
+}
+
+/* ---------------- Vídeos ---------------- */
+
+const fmtDur = (s: number) => `${Math.floor(s / 60)}:${Math.round(s % 60).toString().padStart(2, "0")}`;
+
+function VideosTab({ onNavigate }: { onNavigate: (h: string) => void }) {
+  const list = useVideos();
+  const comps = useCompositions();
+  const refs = useRefs();
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ name: "", size: 0, projectId: "", picked: [] as string[] });
+  const create = useVMutation(() => vApi.createVideo({ name: f.name.trim(), width: SIZES[f.size]!.w, height: SIZES[f.size]!.h, projectId: f.projectId || null, channelId: null, compositionIds: f.picked }));
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="max-w-3xl text-sm text-fg-muted">Monte vídeos com as composições em sequência: duração por cena, animações por camada com quadros-chave, transições, narração e trilha, e exportação MP4 renderizada no servidor.</p>
+      <Button variant="primary" className="self-start" leftIcon={<Plus size={15} />} onClick={() => setOpen(true)}>Novo vídeo</Button>
+      {list.isLoading ? <LoadingState /> : list.data!.length === 0 ? <EmptyState icon={<Film size={20} />} title="Nenhum vídeo" description="Crie a partir de composições ou de uma proposta do Scene Architect." /> : (
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Vídeos">
+          {list.data!.map((v) => <li key={v.id}><Card variant="interactive" padding="md" role="link" tabIndex={0} onClick={() => onNavigate(`/visual/videos/${v.id}`)} onKeyDown={(e) => e.key === "Enter" && onNavigate(`/visual/videos/${v.id}`)}><p className="font-medium">{v.name}</p><p className="text-xs text-fg-subtle">{v.width}×{v.height} · {v.scenes} cena(s) · {fmtDur(v.durationSec)} · {fmt(v.updatedAt)}</p></Card></li>)}
+        </ul>
+      )}
+      <Dialog open={open} onClose={() => setOpen(false)} title="Novo vídeo" footer={<><Button variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button><Button variant="primary" disabled={!f.name.trim()} loading={create.isPending} onClick={() => create.mutate(undefined, { onSuccess: (v) => onNavigate(`/visual/videos/${v.id}`) })}>Criar</Button></>}>
+        <div className="flex flex-col gap-3">
+          <Field id="nv-name" label="Nome"><Input id="nv-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+          <Field id="nv-size" label="Formato"><Sel id="nv-size" value={f.size} onChange={(e) => setF({ ...f, size: Number(e.target.value) })}>{SIZES.map((s, i) => <option key={s.label} value={i}>{s.label}</option>)}</Sel></Field>
+          <Field id="nv-proj" label="Projeto"><Sel id="nv-proj" value={f.projectId} onChange={(e) => setF({ ...f, projectId: e.target.value })}><option value="">Nenhum</option>{(refs.projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Sel></Field>
+          <fieldset className="flex flex-col gap-1">
+            <legend className="mb-1 text-sm">Cenas iniciais (na ordem em que marcar)</legend>
+            <ul className="flex max-h-56 flex-col gap-1 overflow-auto" aria-label="Composições para o vídeo">
+              {(comps.data ?? []).map((c) => {
+                const k = f.picked.indexOf(c.id);
+                return <li key={c.id}><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={k >= 0} onChange={() => setF({ ...f, picked: k >= 0 ? f.picked.filter((x) => x !== c.id) : [...f.picked, c.id] })} />{k >= 0 && <Badge tone="brand">{k + 1}</Badge>}{c.name}</label></li>;
+              })}
+              {comps.data?.length === 0 && <li className="text-xs text-fg-subtle">Nenhuma composição ainda — dá para adicionar cenas depois.</li>}
+            </ul>
+          </fieldset>
           {create.isError && <InlineAlert>{errorMessage(create.error)}</InlineAlert>}
         </div>
       </Dialog>

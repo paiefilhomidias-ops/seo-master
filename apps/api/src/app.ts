@@ -16,7 +16,7 @@ import { ShortsService, registerShortsRoutes } from "@seo-master/module-shorts";
 import { AgentCoreService, registerCoreRoutes } from "@seo-master/agent-core";
 import { WorkspaceService, registerWorkspaceRoutes } from "@seo-master/module-workspace";
 import { ChannelService, YouTubeDataClient, registerChannelRoutes } from "@seo-master/module-channels";
-import { VisualService, registerVisualRoutes } from "@seo-master/module-visual";
+import { VideoStudioService, registerVisualRoutes } from "@seo-master/module-visual";
 import { GeminiImageProvider, type ImageProvider } from "@seo-master/ai";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
@@ -88,7 +88,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   // Channel Architect: identidade, estratégia e diretrizes de canais (YouTube Data API oficial, se configurada).
   const channelsService = new ChannelService({ db: handle.db, core: agentCoreService, directory, storage: media, youtube: new YouTubeDataClient({ apiKey: config.YOUTUBE_API_KEY }), log: app.log });
   // Visual Production Studio: geração (Gemini/vetor), Asset Creator, composição e clipe de profundidade.
-  const visual = new VisualService({ db: handle.db, core: agentCoreService, credits, image, storage: media, log: app.log });
+  const visual = new VideoStudioService({ db: handle.db, core: agentCoreService, credits, image, storage: media, log: app.log });
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
   app.decorate("sigma", sigma);

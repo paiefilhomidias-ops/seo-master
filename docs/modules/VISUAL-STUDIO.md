@@ -1,16 +1,14 @@
 # Visual Production Studio (Bloco 11)
 
-Módulo `modules/visual` (`@seo-master/module-visual`), rotas `/visual`, `/visual/recursos/:id`, `/visual/composicoes/:id`, API em `/api/visual/*`.
+Módulo `modules/visual` (`@seo-master/module-visual`), rotas `/visual`, `/visual/recursos/:id`, `/visual/composicoes/:id`, `/visual/videos/:id`, API em `/api/visual/*`.
 
-## Escopo: MVP (Fase 1) × vídeo (Fase 2)
+## Escopo
+**Fase 1 — edição visual de imagem:** geração de cenas e elementos, Asset Creator, biblioteca, Scene Architect, Visual
+Director, editor de composição em camadas com renderização real no servidor e profundidade/parallax.
 
-**Fase 1 — implementada (edição visual de imagem):**
-geração de cenas e elementos, Asset Creator, biblioteca, Scene Architect, Visual Director, editor de composição em camadas
-com renderização real no servidor e profundidade/parallax (pré-visualização + clipe MP4 de câmera).
-
-**Fase 2 — separada e NÃO implementada (edição de vídeo):** timeline com várias cenas em sequência, animações por
-elemento (keyframes de posição/escala/rotação/opacidade), transições entre cenas, sincronização com narração/áudio e
-exportação do vídeo completo. O único movimento existente hoje é o clipe de parallax de uma composição (câmera linear).
+**Fase 2 — edição de vídeo (implementada):** linha do tempo com várias cenas, animações por camada com quadros-chave,
+transições, faixas de áudio (narração, música, efeitos) e exportação do vídeo completo em MP4. Detalhes em
+[Edição de vídeo](#edição-de-vídeo-fase-2).
 
 ## Motores de geração (o que cada um realmente faz)
 
@@ -54,8 +52,35 @@ Tabelas `visual_assets`, `visual_asset_versions`, `visual_jobs`, `visual_composi
 `visual_reports` (migrações `0022`, `0023` com RLS por workspace e FKs compostas). Arquivos no storage de mídia.
 Trabalhos assíncronos com fila (concorrência 2), até 3 tentativas, cancelar, tentar de novo e retomada ao reiniciar.
 
+## Edição de vídeo (Fase 2)
+- **Vídeo = sequência de cenas**; cada cena usa uma composição (alterações na composição aparecem no vídeo). Duração
+  por cena (0,5–60 s), reordenação, remoção, ajuste de duração arrastando a borda na linha do tempo.
+- **Animações por camada** com quadros-chave relativos à composição: deslocamento X/Y, escala, rotação, opacidade e
+  curva (linear, acelerar, desacelerar, suave). Predefinições geram quadros-chave editáveis (aparecer, desaparecer,
+  entrar pela esquerda/direita, zoom lento, surgir com escala, flutuar). Movimento de câmera (parallax pela
+  profundidade) opcional por cena.
+- **Transições** de entrada: corte seco, dissolver, passar pelo preto/branco, cortinas, deslizar, abertura circular
+  (filtro `xfade`). As transições sobrepõem o fim da cena anterior.
+- **Áudio**: envio de MP3/WAV/M4A/AAC/OGG/WebM/FLAC (até 50 MB, duração lida com ffprobe); posição, corte inicial,
+  duração, volume (0–200 %), fade de entrada/saída; arrastar na linha do tempo; **ajustar as cenas ao fim de um áudio**
+  (sincronia com a narração, reescalando as durações proporcionalmente).
+- **Pré-visualização** no navegador com relógio, reprodução, cursor e áudio sincronizado; usa as mesmas funções
+  (`src/timeline.ts`) do render. Limites honestos: volume acima de 100 % só vale na exportação; o navegador não
+  sincroniza áudio com precisão de quadro.
+- **Exportação**: trabalho assíncrono (fila, cancelar, tentar de novo); cada cena é renderizada com os quadros-chave
+  (expressões ffmpeg por quadro; opacidade via `sendcmd`), depois unidas com `xfade`/`concat` e mixadas com `amix`.
+  Saída MP4 H.264 + AAC, 30 fps. Limite de 10 minutos por vídeo. O MP4 pode ser enviado aos arquivos do projeto.
+- **Integrações**: "Criar vídeo com as cenas" a partir de uma proposta do Scene Architect (usa as composições já
+  montadas e monta as que têm recursos); salvamento automático com revisão (conflito detectado), versões nomeadas,
+  restauração, duplicar, arquivar.
+- **Não incluído**: legendas/textos animados no vídeo, cortes de vídeo gravado (o Shorts Architect cobre vídeo
+  gravado), keyframes de recorte e de profundidade, narração gerada por voz sintética (não há provedor de TTS integrado).
+- Banco: `visual_videos`, `visual_video_versions`; `visual_jobs.video_id` (migrações `0024`, `0025`).
+
 ## Testes
 - `modules/visual/test/visual.test.ts`: geração com remoção de fundo e cobrança, vetorial, edições/versões/exportação,
   biblioteca e isolamento entre workspaces, composição (conflito, histórico, PNG real, MP4 real), Scene Architect,
   Visual Director com imagens, formato da requisição Gemini.
-- `e2e/visual.cjs`: fluxo completo no navegador (14 etapas), com o Gemini sem chave.
+- Vídeo (`visual.test.ts`): cenas, quadros-chave, transições, áudio real, versões, isolamento e exportação; o MP4 é
+  conferido por pixel (a camada está onde a fórmula prevê em t = 0 e t = 1 s), duração e faixas H.264/AAC.
+- `e2e/visual.cjs`: fluxo completo no navegador (18 etapas, incluindo vídeo), com o Gemini sem chave.

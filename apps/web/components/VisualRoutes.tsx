@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { AssetPage, CompositionEditor, VISUAL_TABS, VisualHome, type LinkComp, type VisualTab } from "@seo-master/module-visual/ui";
+import { AssetPage, CompositionEditor, VideoEditor, VISUAL_TABS, VisualHome, type LinkComp, type VisualTab } from "@seo-master/module-visual/ui";
 
 const L = Link as unknown as LinkComp;
 const useNav = () => {
@@ -20,4 +20,8 @@ export function AssetRoute() {
 export function CompositionRoute() {
   const { id } = useParams<{ id: string }>();
   return <CompositionEditor key={id} compositionId={id} Link={L} onNavigate={useNav()} />;
+}
+export function VideoRoute() {
+  const { id } = useParams<{ id: string }>();
+  return <VideoEditor key={id} videoId={id} Link={L} onNavigate={useNav()} />;
 }

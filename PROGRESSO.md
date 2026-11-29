@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 29/11/2026 (Bloco 11 — MVP concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 29/11/2026 (Bloco 11 concluído, incluindo a Fase 2 — edição de vídeo). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -19,9 +19,9 @@
 | 27 | Agent Core (infraestrutura central de agentes) | ✅ Concluído (só o Claude integrado como provedor) |
 | 20 | Projects & AI Workspace | ✅ Concluído (canais sem conexão com o YouTube) |
 | 16 | Channel Architect (canais) | ✅ Concluído (YouTube Data API pronta para chave; Gemini/Analytics pendentes) |
-| 11 | Visual Production Studio | ✅ MVP concluído (edição visual de imagem); vídeo = Fase 2 pendente; Gemini pronto para chave |
+| 11 | Visual Production Studio | ✅ Concluído: imagem (Fase 1) e vídeo (Fase 2); Gemini pronto para chave |
 
-**Testes:** 99 testes automatizados + 11 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, Channel Architect, Visual Studio), todos passando após o Bloco 11.
+**Testes:** 100 testes automatizados + 11 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, Channel Architect, Visual Studio com vídeo), todos passando após a Fase 2 do Bloco 11.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
@@ -168,15 +168,19 @@ Detalhes em `docs/modules/CHANNEL-ARCHITECT.md`.
 **Arquivos criados (Bloco 16):** `modules/channels/**` (errors, youtube, manual, prompts, service, routes; ui/: api, shared, ArchitectWizard, ChannelPages; test/channels.test.ts), `packages/contracts/src/channels.ts`, `packages/agent-core/src/channels.ts`, `packages/db/migrations/0020_channel_architect.sql`, `0021_channel_architect_rls.sql`, `apps/web/components/ChannelRoutes.tsx`, `apps/web/app/(platform)/canais/**`, `e2e/channels.cjs`, `docs/modules/CHANNEL-ARCHITECT.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/contracts/src/index.ts`, `packages/agents/src/{system,types,executor}.ts` (agente de sistema e seção `diretrizes_do_canal`), `packages/agent-core/src/{execute,tasks,index}.ts`, `modules/agents/src/svg.ts` (texto seguro), `modules/sigma/src/{engine,service}.ts`, `modules/workspace/src/context.ts`, `modules/shorts/src/service.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/{app,config}.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/README.md`.
 
-### Bloco 11 — Visual Production Studio (`modules/visual`, rotas `/visual`, `/visual/recursos/:id`, `/visual/composicoes/:id`)
-Detalhes em `docs/modules/VISUAL-STUDIO.md`. **MVP definido = edição visual de imagem; edição de vídeo separada (Fase 2, não feita).**
+### Bloco 11 — Visual Production Studio (`modules/visual`, rotas `/visual`, `/visual/recursos/:id`, `/visual/composicoes/:id`, `/visual/videos/:id`)
+Detalhes em `docs/modules/VISUAL-STUDIO.md`. Fase 1 = edição visual de imagem; **Fase 2 = edição de vídeo (concluída)**.
 - **Geração**: Gemini oficial (`gemini-2.5-flash-image`, com chave) e ilustração vetorial (Claude → SVG → PNG) com fundo transparente nativo; várias versões, fila assíncrona, cancelar/tentar de novo, custo real cobrado; diretrizes visuais do canal no prompt.
 - **Asset Creator**: remover fundo por cor, recortar, escala, espelhar, pedir alterações à IA, histórico de versões (original preservado), exportar PNG/JPEG/WebP, enviar ao projeto.
 - **Biblioteca**: busca, filtros (tipo, projeto, canal, arquivados), envio de imagens, renomear/metadados, duplicar, arquivar, excluir (protegido se em uso).
 - **Scene Architect** (roteiro → cenas, reordenar, gerar elementos/cena, montar composição) e **Visual Director** (análise de consistência com as imagens reais).
 - **Editor de composição**: camadas (ordem, visibilidade, bloqueio), arrastar/redimensionar, rotação, opacidade, recorte, espelho, plano e profundidade; salvamento automático com revisão; versões e restauração; **render real** no servidor (mesma matemática da prévia).
 - **Profundidade/parallax**: pré-visualização animada e clipe MP4 real.
-- Banco: `visual_assets`, `visual_asset_versions`, `visual_jobs`, `visual_compositions`, `visual_composition_versions`, `visual_reports` — migrações `0022`, `0023`.
+- **Fase 2 — vídeo**: linha do tempo com várias cenas (composições), duração arrastável, animações por camada com quadros-chave (posição, escala, rotação, opacidade, curvas) e predefinições, câmera/parallax por cena, 8 transições (xfade), faixas de narração/música/efeitos com corte, volume e fades, ajuste das cenas à narração, pré-visualização com áudio sincronizado, versões, exportação MP4 (H.264 + AAC) assíncrona, envio ao projeto, vídeo direto de uma proposta do Scene Architect.
+- Banco: `visual_assets`, `visual_asset_versions`, `visual_jobs`, `visual_compositions`, `visual_composition_versions`, `visual_reports`, `visual_videos`, `visual_video_versions` — migrações `0022`–`0025`.
+
+**Arquivos criados (Fase 2):** `modules/visual/src/{timeline,videoRender,video}.ts`, `modules/visual/src/ui/VideoEditor.tsx`, `packages/db/migrations/0024_visual_video.sql`, `0025_visual_video_rls.sql`, `apps/web/app/(platform)/visual/videos/[id]/page.tsx`, `e2e/fixtures/narracao-video.mp3`.
+**Arquivos modificados (Fase 2):** `packages/db/src/schema.ts`, `packages/contracts/src/visual.ts`, `modules/visual/src/{service,routes,index}.ts`, `modules/visual/src/ui/{api,VisualHome,index}.ts(x)`, `modules/visual/test/visual.test.ts`, `apps/api/src/app.ts`, `apps/web/components/VisualRoutes.tsx`, `apps/web/lib/modules.ts`, `e2e/visual.cjs`, `e2e/channels.cjs` (espera pela troca de aba antes de trocar de canal), `docs/modules/VISUAL-STUDIO.md`.
 
 **Arquivos criados (Bloco 11):** `modules/visual/**` (imaging, service, routes; ui/: api, VisualHome, CompositionEditor; test/visual.test.ts), `packages/ai/src/image.ts`, `packages/contracts/src/visual.ts`, `packages/db/migrations/0022_visual_studio.sql`, `0023_visual_studio_rls.sql`, `apps/web/components/VisualRoutes.tsx`, `apps/web/app/(platform)/visual/**`, `e2e/visual.cjs`, `e2e/fixtures/referencia.png`, `docs/modules/VISUAL-STUDIO.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/ai/src/{index,models,registry}.ts`, `packages/agents/src/system.ts`, `packages/agent-core/src/execute.ts`, `packages/agent-core/test/core.test.ts`, `packages/contracts/src/index.ts`, `packages/ui/src/icons.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/{app,config}.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/core.cjs`, `e2e/README.md`.
@@ -247,7 +251,7 @@ seo-master/
 ├─ packages/
 │  ├─ ui/                       Design System (tokens, componentes, chat, ícones, theme.css)
 │  ├─ contracts/                Schemas Zod compartilhados (ideas, sigma, agents, studio)
-│  ├─ db/                       Esquema Drizzle, migrações 0000–0023, RLS
+│  ├─ db/                       Esquema Drizzle, migrações 0000–0025, RLS
 │  ├─ ai/                       Provedores de IA, registro de provedores e saúde, catálogo de modelos, provedor de teste
 │  ├─ agent-core/               Agent Core: execução única, execuções, memória, comunicação, tarefas, monitor, rotas /api/core
 │  ├─ agents/                   Catálogo de agentes, agentes de sistema, contexto com orçamento, compilador de instruções, executor
@@ -264,13 +268,14 @@ seo-master/
 
 ## O que ainda falta
 
-### Próximo passo recomendado: Fase 2 do Bloco 11 — edição de vídeo
-Timeline com várias cenas (as do Scene Architect em sequência), animações por elemento com keyframes, transições,
-sincronização com narração/áudio (reaproveitando o pipeline ffmpeg do Shorts Architect) e exportação do vídeo completo.
-Alternativa: Thumbnail Architect usando a biblioteca e o editor de composição.
+### Próximo passo recomendado
+Conexão com o YouTube por OAuth (Analytics, publicação dos vídeos exportados e dos Shorts, módulos Métricas e SpySEO),
+que depende de credenciais OAuth do Google Cloud. Alternativa sem credenciais: Thumbnail Architect usando a biblioteca
+e o editor de composição, ou textos/legendas animados no editor de vídeo.
 
 ### Pendências do Bloco 11
-- [ ] **Fase 2 (vídeo)**: timeline multicena, animações por elemento, transições, áudio/narração, exportação do vídeo — não implementado.
+- [ ] Vídeo: textos e legendas animados, quadros-chave de recorte/profundidade, narração por voz sintética (sem provedor de TTS integrado), edição de vídeo gravado dentro do editor de cenas.
+- [ ] Vídeo: cancelar interrompe entre cenas (o ffmpeg da cena em andamento termina antes).
 - [ ] Configurar `GEMINI_API_KEY` e avaliar a qualidade real das imagens (testado só com provedor falso e o formato oficial da requisição).
 - [ ] Remoção de fundo de imagens complexas (segmentação) — hoje só por cor; o Gemini não gera transparência nativa.
 - [ ] Rotação/redimensionamento por alças no palco (rotação hoje pelo painel de propriedades); seleção múltipla e agrupamento.

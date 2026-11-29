@@ -169,6 +169,20 @@
       "when": 1795983790258,
       "tag": "0023_visual_studio_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795994717620,
+      "tag": "0024_visual_video",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795994718620,
+      "tag": "0025_visual_video_rls",
+      "breakpoints": true
     }
   ]
 }

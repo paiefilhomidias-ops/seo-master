@@ -28,14 +28,14 @@ const B = 'http://localhost:3100';
     }
     throw new Error('trabalhos não terminaram');
   };
-  let assetUrl, compUrl;
+  let assetUrl, compUrl, videoUrl;
 
   await step('navegação e status honesto (Gemini sem chave)', async () => {
     await p.goto(B + '/', { waitUntil: 'networkidle' });
     await p.getByRole('link', { name: 'Visual Studio' }).click();
     await p.waitForURL(/\/visual$/);
     await p.getByTestId('visual-status').getByText('Gemini 2.5 Flash Image: não configurado').waitFor();
-    await p.getByText('Vídeo (timeline, animações, transições): próxima fase').waitFor();
+    await p.getByText('Vídeo (linha do tempo, animações, transições, áudio): disponível').waitFor();
     await p.getByRole('radio', { name: /Imagem/ }).click();
     await p.getByText('Gemini não configurado neste ambiente').waitFor();
     if (await p.getByRole('button', { name: /^Gerar/ }).isEnabled()) throw new Error('Gerar com Gemini deveria estar desativado');
@@ -193,9 +193,77 @@ const B = 'http://localhost:3100';
     await p.getByTestId('direction-report').getByText('Reduzir saturação em 10%').waitFor({ timeout: 15000 });
   });
 
+  await step('vídeo: proposta do Scene Architect vira vídeo; adicionar cena', async () => {
+    await p.goto(B + '/visual?tab=cenas', { waitUntil: 'networkidle' });
+    await p.getByRole('list', { name: 'Propostas' }).getByRole('button').first().click();
+    await p.getByRole('button', { name: 'Criar vídeo com as cenas' }).click();
+    await p.waitForURL(/\/visual\/videos\/[0-9a-f-]{36}$/);
+    videoUrl = p.url();
+    await p.getByTestId('timeline-scene').first().waitFor();
+    if ((await p.getByTestId('timeline-scene').count()) !== 1) throw new Error('esperava 1 cena (só uma tem composição)');
+    await p.getByTestId('video-layer').first().waitFor();
+    await p.getByRole('button', { name: 'Adicionar cena' }).click();
+    await p.getByRole('dialog').getByRole('list', { name: 'Composições disponíveis' }).getByRole('button').first().click();
+    await p.waitForFunction(() => document.querySelectorAll('[data-testid=timeline-scene]').length === 2);
+    await p.getByTestId('video-save-state').getByText('Salvo').waitFor({ timeout: 8000 });
+  });
+
+  await step('vídeo: animação por quadros-chave muda a camada na prévia', async () => {
+    await p.getByTestId('timeline-scene').first().click();
+    const insp = p.getByTestId('scene-inspector');
+    await insp.getByRole('list', { name: 'Camadas da cena' }).getByRole('button').last().click();
+    await insp.getByLabel('Predefinição de animação').selectOption('enter-left');
+    await insp.getByRole('list', { name: 'Quadros-chave' }).getByRole('listitem').nth(1).waitFor();
+    const left = () => p.getByTestId('video-layer').last().evaluate((e) => e.getBoundingClientRect().left);
+    await p.getByLabel('Posição no vídeo').fill('0');
+    const a = await left();
+    await p.getByLabel('Posição no vídeo').fill('1.5');
+    const z = await left();
+    if (!(z - a > 50)) throw new Error(`a camada não entrou pela esquerda: ${a} → ${z}`);
+    await p.getByTestId('timeline-scene').nth(1).click();
+    await p.getByTestId('scene-inspector').getByLabel('Transição de entrada').selectOption('wipeleft');
+    await p.getByTestId('video-save-state').getByText('Salvo').waitFor({ timeout: 8000 });
+  });
+
+  await step('vídeo: narração real, ajuste das cenas ao áudio e reprodução', async () => {
+    await p.getByLabel('Arquivo de áudio').setInputFiles(`${__dirname}/fixtures/narracao-video.mp3`);
+    await p.getByTestId('timeline-audio').first().waitFor({ timeout: 15000 });
+    await p.getByTestId('timeline-audio').first().click();
+    await p.getByTestId('audio-inspector').getByText(/Arquivo com 6\.\d s/).waitFor();
+    await p.getByRole('button', { name: /Ajustar as cenas ao fim deste áudio/ }).click();
+    await p.getByTestId('video-time').getByText(/\/ 0:06\.0/).waitFor();
+    await p.getByTestId('video-save-state').getByText('Salvo').waitFor({ timeout: 8000 });
+    await p.getByLabel('Posição no vídeo').fill('0');
+    await p.getByRole('button', { name: 'Reproduzir' }).click();
+    await p.waitForTimeout(1200);
+    await p.getByRole('button', { name: 'Pausar' }).click();
+    const txt = await p.getByTestId('video-time').textContent();
+    if (/^0:00\.0/.test(txt)) throw new Error('relógio não avançou: ' + txt);
+  });
+
+  await step('vídeo: versão, exportação MP4 real com áudio e persistência', async () => {
+    await p.getByLabel('Descrição da versão do vídeo').fill('Corte 1');
+    await p.getByRole('button', { name: 'Salvar versão' }).click();
+    await p.getByRole('list', { name: 'Versões do vídeo' }).getByText('Corte 1').waitFor();
+    await p.getByTestId('video-save-state').getByText('Salvo').waitFor({ timeout: 8000 });
+    await p.getByRole('button', { name: 'Exportar vídeo (MP4)' }).click();
+    await waitJobs();
+    await p.getByRole('list', { name: 'Trabalhos' }).getByText('Pronto').first().waitFor({ timeout: 30000 });
+    const id = videoUrl.split('/').pop();
+    const [job] = await api('GET', '/visual/jobs?videoId=' + id);
+    if (job.status !== 'done' || job.kind !== 'video') throw new Error('exportação: ' + JSON.stringify(job));
+    const r = await p.request.get(`${B}/api/visual/files/${job.fileId}`);
+    if (r.headers()['content-type'] !== 'video/mp4' || (await r.body()).length < 5000) throw new Error('mp4 inválido');
+    await p.reload({ waitUntil: 'networkidle' });
+    await p.getByTestId('timeline-audio').first().waitFor();
+    if ((await p.getByTestId('timeline-scene').count()) !== 2) throw new Error('cenas não persistiram');
+    const v = await api('GET', '/visual/videos/' + id);
+    if (!Object.values(v.timeline.scenes[0].animations).some((k) => k.length === 2) || v.timeline.scenes[1].transition.type !== 'wipeleft' || Math.abs(v.durationSec - 6) > 0.2) throw new Error('timeline salva incorreta: ' + JSON.stringify(v.timeline).slice(0, 300));
+  });
+
   await step('mobile: estúdio sem rolagem horizontal', async () => {
     await p.setViewportSize({ width: 390, height: 844 });
-    for (const u of ['/visual', compUrl.replace(B, ''), assetUrl.replace(B, '')]) {
+    for (const u of ['/visual', compUrl.replace(B, ''), assetUrl.replace(B, ''), videoUrl.replace(B, '')]) {
       await p.goto(B + u, { waitUntil: 'networkidle' });
       const over = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       if (over > 2) throw new Error(`${u}: rolagem horizontal ${over}px`);

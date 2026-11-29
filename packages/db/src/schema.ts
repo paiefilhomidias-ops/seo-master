@@ -1278,7 +1278,7 @@ export const visualJobs = pgTable(
   {
     id: id(),
     workspaceId: wsRef(),
-    kind: text("kind", { enum: ["generate", "edit", "render", "parallax"] }).notNull(),
+    kind: text("kind", { enum: ["generate", "edit", "render", "parallax", "video"] }).notNull(),
     status: text("status", { enum: ["queued", "running", "done", "failed", "cancelled"] }).notNull().default("queued"),
     input: jsonb("input").notNull(),
     result: jsonb("result"),
@@ -1286,6 +1286,7 @@ export const visualJobs = pgTable(
     attempts: integer("attempts").notNull().default(0),
     assetId: uuid("asset_id").references(() => visualAssets.id, { onDelete: "set null" }),
     compositionId: uuid("composition_id"),
+    videoId: uuid("video_id"),
     createdBy: uuid("created_by").notNull().references(() => users.id),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1350,4 +1351,42 @@ export const visualReports = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("visual_reports_ws_idx").on(t.workspaceId, t.kind, t.createdAt)],
+);
+
+/** Vídeo (Fase 2 do Visual Studio): sequência de cenas (composições) com animações, transições e áudio. */
+export const visualVideos = pgTable(
+  "visual_videos",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    name: text("name").notNull(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    channelId: uuid("channel_id").references(() => channels.id, { onDelete: "set null" }),
+    planId: uuid("plan_id"),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    /** { scenes: [...], audio: [...] } — validado pelos contratos. */
+    timeline: jsonb("timeline").notNull().default(sql`'{"scenes":[],"audio":[]}'::jsonb`),
+    revision: integer("revision").notNull().default(1),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("visual_videos_ws_idx").on(t.workspaceId, t.updatedAt)],
+);
+
+export const visualVideoVersions = pgTable(
+  "visual_video_versions",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    videoId: uuid("video_id").notNull().references(() => visualVideos.id, { onDelete: "cascade" }),
+    revision: integer("revision").notNull(),
+    snapshot: jsonb("snapshot").notNull(),
+    note: text("note").notNull().default(""),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("visual_video_versions_idx").on(t.videoId, t.revision)],
 );
