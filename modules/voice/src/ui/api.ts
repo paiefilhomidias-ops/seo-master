@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@seo-master/ui";
-import type { Assembly, ScriptSourceDTO, Segmentation, TakeDTO, VoiceConfig, VoiceJobDTO, VoiceProjectDTO, VoiceReviewDTO, VoiceStatusDTO } from "@seo-master/contracts";
+import type { AdaptationDTO, Assembly, CompareResultDTO, LibraryAudioDTO, NarrationOutput, PresetDTO, ScriptSourceDTO, Segmentation, TakeDTO, VoiceConfig, VoiceJobDTO, VoiceProjectDTO, VoiceReviewDTO, VoiceStatusDTO } from "@seo-master/contracts";
 
 const json = (d: unknown) => JSON.stringify(d);
 const V = "/voice";
@@ -23,7 +23,29 @@ export const voiceApi = {
   reorder: (id: string, ids: string[]) => apiRequest<VoiceProjectDTO>(`${V}/projects/${id}/order`, { method: "PUT", body: json({ ids }) }),
   generate: (id: string, p: { segmentIds?: string[]; force?: boolean }) => apiRequest<VoiceJobDTO[]>(`${V}/projects/${id}/generate`, { method: "POST", body: json(p) }),
   assemble: (id: string, allowOutdated: boolean) => apiRequest<VoiceJobDTO>(`${V}/projects/${id}/assemble`, { method: "POST", body: json({ allowOutdated }) }),
-  transcribe: (id: string, segmentIds?: string[]) => apiRequest<VoiceJobDTO>(`${V}/projects/${id}/transcribe`, { method: "POST", body: json({ segmentIds }) }),
+  transcribe: (id: string, segmentIds?: string[], full?: boolean) => apiRequest<VoiceJobDTO>(`${V}/projects/${id}/transcribe`, { method: "POST", body: json({ segmentIds, full }) }),
+  library: (q?: string) => apiRequest<{ id: string; name: string; voiceName: string; project: { id: string; name: string } | null; segments: number; withAudio: number; outputs: NarrationOutput[]; approved: boolean; spent: number; excerpt: string; updatedAt: string }[]>(`${V}/library${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  audios: (q?: string) => apiRequest<LibraryAudioDTO[]>(`${V}/audios${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  deleteAudio: (kind: "full" | "segment", id: string) => apiRequest<void>(`${V}/audios/${kind}/${id}`, { method: "DELETE" }),
+  duplicate: (id: string) => apiRequest<VoiceProjectDTO>(`${V}/projects/${id}/duplicate`, { method: "POST" }),
+  remove: (id: string) => apiRequest<void>(`${V}/projects/${id}`, { method: "DELETE" }),
+  adapt: (id: string, p: { style: string; instructions: string }) => apiRequest<AdaptationDTO>(`${V}/projects/${id}/adapt`, { method: "POST", body: json(p) }),
+  adaptations: (id: string) => apiRequest<AdaptationDTO[]>(`${V}/projects/${id}/adaptations`),
+  acceptAdaptation: (id: string, text?: string) => apiRequest<VoiceProjectDTO>(`${V}/adaptations/${id}/accept`, { method: "POST", body: json({ text }) }),
+  rejectAdaptation: (id: string) => apiRequest<void>(`${V}/adaptations/${id}/reject`, { method: "POST" }),
+  generateFull: (id: string, force: boolean) => apiRequest<VoiceJobDTO>(`${V}/projects/${id}/full`, { method: "POST", body: json({ force }) }),
+  fullTakes: (id: string) => apiRequest<TakeDTO[]>(`${V}/projects/${id}/full-takes`),
+  approveFull: (takeId: string) => apiRequest<VoiceProjectDTO>(`${V}/full-takes/${takeId}/approve`, { method: "POST" }),
+  discardFull: (takeId: string) => apiRequest<VoiceProjectDTO>(`${V}/full-takes/${takeId}/discard`, { method: "POST" }),
+  presets: () => apiRequest<PresetDTO[]>(`${V}/presets`),
+  createPreset: (p: { name: string; notes: string; config: VoiceConfig }) => apiRequest<PresetDTO>(`${V}/presets`, { method: "POST", body: json(p) }),
+  deletePreset: (id: string) => apiRequest<void>(`${V}/presets/${id}`, { method: "DELETE" }),
+  applyPreset: (id: string, presetId: string) => apiRequest<VoiceProjectDTO>(`${V}/projects/${id}/preset`, { method: "POST", body: json({ presetId }) }),
+  compare: (id: string, p: { voiceIds: string[]; text: string }) => apiRequest<CompareResultDTO>(`${V}/projects/${id}/compare`, { method: "POST", body: json(p) }),
+  setBudget: (id: string, budgetCredits: number | null) => apiRequest<VoiceProjectDTO>(`${V}/projects/${id}/budget`, { method: "PUT", body: json({ budgetCredits }) }),
+  reviewOutput: (id: string, kind: "full" | "assembly") => apiRequest<VoiceReviewDTO>(`${V}/projects/${id}/review/${kind}`),
+  approveExport: (id: string, p: { kind: "full" | "assembly"; note: string; acknowledgeIssues: boolean }) => apiRequest<VoiceProjectDTO>(`${V}/projects/${id}/export-approval`, { method: "POST", body: json(p) }),
+  revokeExport: (id: string) => apiRequest<VoiceProjectDTO>(`${V}/projects/${id}/export-approval`, { method: "DELETE" }),
   review: (id: string) => apiRequest<VoiceReviewDTO>(`${V}/projects/${id}/review`),
   jobs: (id: string) => apiRequest<VoiceJobDTO[]>(`${V}/projects/${id}/jobs`),
   patchSegment: (sid: string, p: { text?: string; pauseAfterMs?: number | null; override?: VoiceConfig | null }) => apiRequest<VoiceProjectDTO>(`${V}/segments/${sid}`, { method: "PATCH", body: json(p) }),
@@ -56,6 +78,12 @@ export const useModels = (enabled: boolean) => useQuery({ queryKey: ["voice", "m
 export const useVoiceList = () => useQuery({ queryKey: ["voice", "list"], queryFn: voiceApi.list });
 export const useVoiceProject = (id: string) => useQuery({ queryKey: ["voice", "project", id], queryFn: () => voiceApi.get(id), refetchOnWindowFocus: false });
 export const useReview = (id: string, enabled: boolean) => useQuery({ queryKey: ["voice", "review", id], queryFn: () => voiceApi.review(id), enabled });
+export const useLibrary = (q: string) => useQuery({ queryKey: ["voice", "library", q], queryFn: () => voiceApi.library(q || undefined) });
+export const useAudios = (q: string, enabled: boolean) => useQuery({ queryKey: ["voice", "audios", q], queryFn: () => voiceApi.audios(q || undefined), enabled });
+export const usePresets = () => useQuery({ queryKey: ["voice", "presets"], queryFn: voiceApi.presets });
+export const useAdaptations = (id: string) => useQuery({ queryKey: ["voice", "adaptations", id], queryFn: () => voiceApi.adaptations(id) });
+export const useFullTakes = (id: string) => useQuery({ queryKey: ["voice", "full-takes", id], queryFn: () => voiceApi.fullTakes(id) });
+export const useReviewOutput = (id: string, kind: "full" | "assembly", enabled: boolean) => useQuery({ queryKey: ["voice", "review-output", id, kind], queryFn: () => voiceApi.reviewOutput(id, kind), enabled });
 export const useTakes = (sid: string | null) => useQuery({ queryKey: ["voice", "takes", sid ?? ""], queryFn: () => voiceApi.takes(sid!), enabled: Boolean(sid) });
 export const useRefs = () => ({
   projects: useQuery({ queryKey: ["voice", "ref-projects"], queryFn: voiceApi.projects }),
@@ -74,6 +102,8 @@ export function useVoiceJobs(id: string) {
       void qc.invalidateQueries({ queryKey: ["voice", "project", id] });
       void qc.invalidateQueries({ queryKey: ["voice", "review", id] });
       void qc.invalidateQueries({ queryKey: ["voice", "takes"] });
+      void qc.invalidateQueries({ queryKey: ["voice", "full-takes", id] });
+      void qc.invalidateQueries({ queryKey: ["voice", "review-output", id] });
       void qc.invalidateQueries({ queryKey: ["session"] });
     }
     prev.current = active;

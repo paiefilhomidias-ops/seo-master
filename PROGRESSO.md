@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 30/11/2026 (Bloco 14 — ElevenLabs Sentence Sync concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 30/11/2026 (Bloco 13 — Voiceover Architect concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -21,8 +21,9 @@
 | 16 | Channel Architect (canais) | ✅ Concluído (YouTube Data API pronta para chave; Gemini/Analytics pendentes) |
 | 11 | Visual Production Studio | ✅ Concluído: imagem (Fase 1) e vídeo (Fase 2); Gemini pronto para chave |
 | 14 | ElevenLabs Sentence Sync | ✅ Concluído (API oficial pronta para chave `ELEVENLABS_API_KEY`) |
+| 13 | Voiceover Architect | ✅ Concluído (incorpora o Sentence Sync; mesma chave ElevenLabs) |
 
-**Testes:** 109 testes automatizados + 12 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync), todos passando após o Bloco 14.
+**Testes:** 111 testes automatizados + 13 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect), todos passando após o Bloco 13.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
@@ -201,6 +202,20 @@ Detalhes em `docs/modules/SENTENCE-SYNC.md`.
 **Arquivos criados (Bloco 14):** `packages/ai/src/tts.ts`, `packages/ai/test/tts.test.ts`, `packages/contracts/src/voice.ts`, `modules/voice/**` (split, audio, service, routes, fake [só testes], ui/: api, shared, VoiceHome, VoiceEditor; test/voice.test.ts), `packages/db/migrations/0026_sentence_sync.sql`, `0027_sentence_sync_rls.sql`, `apps/web/components/VoiceRoutes.tsx`, `apps/web/app/(platform)/narracao/**`, `e2e/voice.cjs`, `docs/modules/SENTENCE-SYNC.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/ai/src/{index,models,registry}.ts`, `packages/contracts/src/index.ts`, `packages/agents/src/catalog.ts`, `modules/visual/src/video.ts` (faixa a partir de arquivo), `modules/shorts/src/service.ts` (narração gerada), `modules/shorts/src/ui/{ScriptPanel,EditPanels}.tsx`, `apps/api/src/{app,config}.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `packages/agent-core/test/core.test.ts`, `e2e/core.cjs`, `e2e/README.md`, `docs/modules/SHORTS-ARCHITECT.md`.
 
+### Bloco 13 — Voiceover Architect (`modules/voice`, rotas `/narracao`, `/narracao/:id`)
+Detalhes em `docs/modules/VOICEOVER-ARCHITECT.md`. Incorpora o ElevenLabs Sentence Sync (mesmo módulo).
+- **Adaptação para a fala** pelo Agent Core (agente de sistema `voiceover-architect`): 7 estilos ou instruções próprias, sem alterar o significado; original × adaptado, mudanças explicadas, avisos automáticos; aceitar (editável) ou descartar.
+- **Voz**: informações das vozes, idiomas compatíveis, parâmetros oficiais explicados, perfis de estilo, **predefinições** salvas, **comparação de vozes** com amostras reais.
+- **Narração inteira** (uma geração) com fila, status, reprodutor, versões, comparação, aprovação e restauração; **frase a frase** via Sentence Sync.
+- **Limites de créditos e custos**: limite por narração, estimativa e confirmação acima de 50 créditos, limites por operação, gasto registrado por narração.
+- **Revisão obrigatória antes da exportação**: medições, pronúncia (STT), aprovação com justificativa se houver pontos graves; só então baixar, salvar no projeto, usar no vídeo ou no Short (bloqueio no servidor).
+- **Biblioteca**: narrações, áudios (todas as versões) e predefinições — pesquisar, reproduzir, renomear, duplicar, excluir.
+- Correção: erro de hidratação intermitente na página inicial (AI Workspace) — a lista de conversas agora renderiza o mesmo estado do servidor na primeira passada.
+- Banco: `voice_full_takes`, `voice_adaptations`, `voice_presets`; colunas novas em `voice_projects` — migrações `0028`, `0029`.
+
+**Arquivos criados (Bloco 13):** `modules/voice/src/voiceover.ts`, `modules/voice/src/ui/VoiceoverParts.tsx`, `packages/db/migrations/0028_voiceover_architect.sql`, `0029_voiceover_architect_rls.sql`, `e2e/voiceover.cjs`, `docs/modules/VOICEOVER-ARCHITECT.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/contracts/src/voice.ts`, `packages/agents/src/system.ts`, `packages/agent-core/src/execute.ts`, `modules/voice/src/{service,routes,index}.ts`, `modules/voice/src/ui/{api,VoiceEditor,VoiceHome}.tsx`, `modules/voice/{package.json,test/voice.test.ts}`, `modules/workspace/src/ui/ConversationView.tsx`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/app.ts`, `apps/api/test/e2e-server.ts`, `apps/web/{lib/modules.ts,components/VoiceRoutes.tsx,app/(platform)/narracao/page.tsx}`, `e2e/voice.cjs`, `e2e/README.md`.
+
 ---
 
 ## Decisões importantes
@@ -259,7 +274,7 @@ seo-master/
 │  ├─ sigma/                    Sigma Agent (core, engine, runner, service, planner, policy, prompts, routes, ui/)
 │  ├─ canvas/                   Agent Canvas (derive, service, routes com SSE, ui/)
 │  ├─ teams/                    AI Teams (context, service, routes, ui/)
-│  ├─ voice/                    ElevenLabs Sentence Sync (divisão, áudio ffmpeg, versões, montagem, revisão, ui/)
+│  ├─ voice/                    Voiceover Architect + ElevenLabs Sentence Sync (adaptação, narração inteira, frases, montagem, revisão/exportação, biblioteca, ui/)
 │  ├─ visual/                   Visual Production Studio (imaging ffmpeg, service, routes, ui/)
 │  ├─ channels/                 Channel Architect (entrevista, manual versionado, reformulação, peças SVG/PNG, YouTube Data API, ui/)
 │  ├─ workspace/                Projects & AI Workspace (projetos, conversas, arquivos, tarefas, agenda, notificações, busca, ui/)
@@ -268,17 +283,17 @@ seo-master/
 ├─ packages/
 │  ├─ ui/                       Design System (tokens, componentes, chat, ícones, theme.css)
 │  ├─ contracts/                Schemas Zod compartilhados (ideas, sigma, agents, studio)
-│  ├─ db/                       Esquema Drizzle, migrações 0000–0027, RLS
+│  ├─ db/                       Esquema Drizzle, migrações 0000–0029, RLS
 │  ├─ ai/                       Provedores de IA, registro de provedores e saúde, catálogo de modelos, provedor de teste
 │  ├─ agent-core/               Agent Core: execução única, execuções, memória, comunicação, tarefas, monitor, rotas /api/core
 │  ├─ agents/                   Catálogo de agentes, agentes de sistema, contexto com orçamento, compilador de instruções, executor
 │  ├─ billing/                  Planos e créditos
 │  ├─ events/                   Despachante do outbox e ChangeHub (tempo real)
 │  └─ config/                   tsconfig base
-├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core, workspace, channels, visual, voice) + fixtures de mídia
+├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core, workspace, channels, visual, voice, voiceover) + fixtures de mídia
 └─ docs/
    ├─ ARQUITETURA.md, DESIGN-SYSTEM.md
-   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE, PROJECTS-WORKSPACE, CHANNEL-ARCHITECT, VISUAL-STUDIO, SENTENCE-SYNC)
+   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE, PROJECTS-WORKSPACE, CHANNEL-ARCHITECT, VISUAL-STUDIO, SENTENCE-SYNC, VOICEOVER-ARCHITECT)
 ```
 
 ---
@@ -286,10 +301,16 @@ seo-master/
 ## O que ainda falta
 
 ### Próximo passo recomendado
-Configurar `ELEVENLABS_API_KEY` (e `ANTHROPIC_API_KEY`/`GEMINI_API_KEY`) e validar com vozes reais. Em seguida:
-conexão com o YouTube por OAuth (publicação dos vídeos e Shorts, Analytics, Métricas, SpySEO), que depende de
-credenciais OAuth do Google Cloud; ou, sem credenciais novas, transcrição automática no Shorts Architect usando o
-Speech-to-Text da ElevenLabs já integrado.
+Configurar `ELEVENLABS_API_KEY` e `ANTHROPIC_API_KEY` e validar com vozes e adaptações reais. Depois: conexão com o
+YouTube por OAuth (publicação, Analytics, Métricas, SpySEO — depende de credenciais OAuth do Google Cloud); ou, sem
+credenciais novas, o VoiceScript Architect como bloco próprio (roteiros pensados para a fala desde o início) ou a
+geração de narração disparada por tarefas do Sigma.
+
+### Pendências do Bloco 13
+- [ ] Testar com a API real da ElevenLabs e com o Claude real (adaptação verificada com respostas de teste).
+- [ ] VoiceScript Architect e Voiceover Review como módulos próprios não existem (as funções equivalentes estão no Voiceover Architect).
+- [ ] O Sigma ainda não dispara narrações; a integração é por importação do roteiro e envio do resultado.
+- [ ] Excluir uma narração remove os registros, mas os arquivos de áudio continuam no armazenamento (podem estar em uso em projetos, vídeos ou Shorts).
 
 ### Pendências do Bloco 14
 - [ ] Testar com a API real da ElevenLabs (tudo foi verificado com um provedor de voz de teste e com o formato oficial das requisições).

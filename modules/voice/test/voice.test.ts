@@ -6,10 +6,12 @@ import { Readable } from "node:stream";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { eq } from "drizzle-orm";
-import { TTSError } from "@seo-master/ai";
+import { FakeProvider, ProviderHealth, TTSError } from "@seo-master/ai";
+import { AgentCoreService } from "@seo-master/agent-core";
+import { MarketplaceService } from "@seo-master/module-agents";
 import { CreditService } from "@seo-master/billing";
 import { agentConversations, agentMessages, asSystem, createDb, projectFiles, projects, usageEvents, users, withUser, workspaceMembers, workspaces, type DbHandle } from "@seo-master/db";
-import { FakeTTSProvider, VoiceService, probeDuration, splitScript, type Actor, type VoiceStorage } from "../src";
+import { FakeTTSProvider, VoiceoverService, adaptationWarnings, probeDuration, splitScript, type Actor, type VoiceStorage } from "../src";
 
 let h: DbHandle;
 const root = mkdtempSync(join(tmpdir(), "sm-voice-t-"));
@@ -34,7 +36,12 @@ async function makeActor(name: string): Promise<Actor> {
   await new CreditService(h.db).ensureMonthlyGrant(workspaceId);
   return { userId, workspaceId };
 }
-const setup = (tts = new FakeTTSProvider(), integrations = {}) => ({ svc: new VoiceService({ db: h.db, tts, credits: new CreditService(h.db), storage, integrations, log: { error: () => {} } }), tts });
+function setup(tts = new FakeTTSProvider(), integrations = {}, ai = new FakeProvider({ inputTokens: 300, outputTokens: 200 })) {
+  const credits = new CreditService(h.db);
+  const market = new MarketplaceService({ db: h.db, ai, credits });
+  const core = new AgentCoreService({ db: h.db, ai, credits, resolver: market.directory, configured: { anthropic: true }, retry: { attempts: 1, baseDelayMs: 0 }, health: new ProviderHealth({ threshold: 1000 }), log: { error: () => {} } });
+  return { svc: new VoiceoverService({ db: h.db, tts, credits, storage, integrations, core, log: { error: () => {} } }), tts, ai };
+}
 const SCRIPT = `## Abertura
 **Narração:** Você sabia que o Sr. Silva economizou R$ 2.500,00 em 3 meses? Pois é! [música]
 
@@ -210,8 +217,13 @@ describe("ElevenLabs Sentence Sync", () => {
     expect(review.notEvaluated.map((n) => n.aspect)).toEqual(["Naturalidade, entonação e fluidez"]);
     expect(review.overall.wordsPerMinute).toBeGreaterThan(0);
 
-    // Integrações: arquivos do projeto e Visual Studio.
+    // Integrações: arquivos do projeto e Visual Studio — só depois da revisão aprovada.
     const proj = await withUser(h.db, A.userId, async (tx) => (await tx.insert(projects).values({ workspaceId: A.workspaceId, name: "Canal", createdBy: A.userId }).returning())[0]!);
+    await expect(svc.toProject(A, r.fileId, proj.id)).rejects.toMatchObject({ code: "review_required" });
+    await expect(svc.assertDownloadable(A, r.srtFileId)).rejects.toMatchObject({ code: "review_required" });
+    v = await svc.approveExport(A, v.id, { kind: "assembly", note: "", acknowledgeIssues: false });
+    expect(v.exportApproval).toMatchObject({ kind: "assembly", fileId: r.fileId, srtFileId: r.srtFileId, highIssues: 0 });
+    await svc.assertDownloadable(A, r.srtFileId);
     await svc.toProject(A, r.fileId, proj.id);
     await svc.toProject(A, r.srtFileId, proj.id);
     const links = await withUser(h.db, A.userId, (tx) => tx.select().from(projectFiles).where(eq(projectFiles.projectId, proj.id)));
@@ -245,5 +257,108 @@ describe("ElevenLabs Sentence Sync", () => {
     execFileSync("zip", ["-q", "-r", join(dir, "r.docx"), "word"], { cwd: dir });
     expect((await up("roteiro.docx", readFileSync(join(dir, "r.docx")), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")).text).toBe("Primeiro parágrafo & mais.\n\nSegundo.");
     await expect(up("x.bin", Buffer.from([0, 255, 0, 1]))).rejects.toMatchObject({ code: "validation_error" });
+  });
+
+  it("Voiceover Architect: adaptação revisada, narração inteira com versões, comparação de vozes, predefinições, limite de créditos, revisão antes da exportação e biblioteca", async () => {
+    const A = await makeActor("vo");
+    const B = await makeActor("vo2");
+    const ai = new FakeProvider({ inputTokens: 300, outputTokens: 200 }).on("voice.adapt", () => ({
+      adapted: "Você sabia que o senhor Silva economizou dois mil e quinhentos reais em três meses? Pois é!\n\nHoje, eu mostro três passos simples.",
+      changes: [{ original: "Sr.", adapted: "senhor", kind: "pronúncia", reason: "Abreviação lida por extenso" }, { original: "R$ 2.500,00", adapted: "dois mil e quinhentos reais", kind: "pronúncia", reason: "Valor por extenso" }],
+      notes: "",
+    }));
+    const { svc, tts } = setup(new FakeTTSProvider(), {}, ai);
+    let v = await svc.create(A, { name: "Narração", script: SCRIPT, source: "manual", sourceRef: null, projectId: null, channelId: null, settings: VOICE });
+    expect(v.full).toMatchObject({ status: "missing", text: "Você sabia que o Sr. Silva economizou R$ 2.500,00 em 3 meses? Pois é!\n\nHoje eu mostro três passos simples." });
+
+    // Adaptação para a fala (Agent Core): proposta com mudanças explicadas e avisos; o usuário revisa e aceita.
+    const ad = await svc.adapt(A, v.id, { style: "conversacional", instructions: "" });
+    expect(ai.calls.at(-1)!.system).toContain("o significado não pode mudar");
+    expect(ad.changes).toHaveLength(2);
+    expect(ad.warnings.join(" ")).toContain("2.500,00");
+    expect(adaptationWarnings("Fale com a Maria hoje.", "Fale com ela hoje.").join(" ")).toContain("Maria");
+    v = await svc.acceptAdaptation(A, ad.id, {});
+    expect(v.segments.map((s) => s.text)).toEqual(["Você sabia que o senhor Silva economizou dois mil e quinhentos reais em três meses?", "Pois é!", "Hoje, eu mostro três passos simples."]);
+    expect((await svc.adaptations(A, v.id))[0]!.status).toBe("accepted");
+    await expect(svc.acceptAdaptation(A, ad.id, {})).rejects.toMatchObject({ code: "conflict" });
+
+    // Narração inteira: primeira versão aprovada; nova versão só substitui com aprovação.
+    await svc.generateFull(A, v.id, {});
+    await svc.idle();
+    v = await svc.get(A, v.id);
+    expect(v.full).toMatchObject({ status: "ready", current: { version: 1 }, takes: 1 });
+    expect(tts.calls.at(-1)!.text).toBe(v.full.text);
+    await expect(svc.generateFull(A, v.id, {})).rejects.toMatchObject({ code: "conflict" });
+    await svc.generateFull(A, v.id, { force: true });
+    await svc.idle();
+    v = await svc.get(A, v.id);
+    expect(v.full).toMatchObject({ status: "review", current: { version: 1 }, candidate: { version: 2 } });
+    v = await svc.approveFull(A, v.full.candidate!.id);
+    expect(v.full).toMatchObject({ status: "ready", current: { version: 2 }, candidate: null });
+    v = await svc.approveFull(A, (await svc.fullTakes(A, v.id)).find((t) => t.version === 1)!.id); // restaurar
+    expect(v.full.current!.version).toBe(1);
+
+    // Comparar vozes (custo real) e predefinições reutilizáveis.
+    const cmp = await svc.compareVoices(A, v.id, { voiceIds: ["voz-teste-1", "voz-teste-2"], text: "Olá, tudo bem?" });
+    expect(cmp.map((c) => [c.voiceName, c.credits > 0])).toEqual([["[teste] Ana", true], ["[teste] Bruno", true]]);
+    await expect(svc.compareVoices(A, v.id, { voiceIds: ["inexistente"], text: "Olá" })).rejects.toMatchObject({ code: "validation_error" });
+    const pr = await svc.createPreset(A, { name: "Bruno documental", notes: "", config: { ...VOICE, voiceId: "voz-teste-2", voiceName: "[teste] Bruno", style: "documental", params: { ...VOICE.params, stability: 0.65 } } });
+    expect((await svc.presets(B))).toEqual([]);
+    v = await svc.applyPreset(A, v.id, pr.id);
+    expect(v.settings).toMatchObject({ voiceId: "voz-teste-2", style: "documental" });
+    expect(v.full.status).toBe("outdated");
+    await svc.deletePreset(A, pr.id);
+
+    // Limite de créditos da narração.
+    expect(v.budget.spent).toBeGreaterThan(0);
+    v = await svc.setBudget(A, v.id, v.budget.spent + 1);
+    await expect(svc.generateFull(A, v.id, {})).rejects.toMatchObject({ code: "budget_exceeded" });
+    await expect(svc.generate(A, v.id, {})).rejects.toMatchObject({ code: "budget_exceeded" });
+    v = await svc.setBudget(A, v.id, null);
+
+    // Revisão antes da exportação: versão desatualizada exige confirmação com justificativa.
+    const rv = await svc.reviewOutput(A, v.id, "full");
+    expect(rv.items[0]).toMatchObject({ severity: "alta", aspect: "atualização" });
+    await expect(svc.approveExport(A, v.id, { kind: "full", note: "", acknowledgeIssues: false })).rejects.toMatchObject({ code: "review_required" });
+    await expect(svc.approveExport(A, v.id, { kind: "full", note: "", acknowledgeIssues: true })).rejects.toMatchObject({ code: "validation_error" });
+    await svc.generateFull(A, v.id, {});
+    await svc.idle();
+    v = await svc.get(A, v.id);
+    v = await svc.approveFull(A, v.full.candidate!.id);
+    await expect(svc.assertDownloadable(A, v.full.current!.fileId)).rejects.toMatchObject({ code: "review_required" });
+    await svc.transcribeFull(A, v.id);
+    await svc.idle();
+    expect((await svc.reviewOutput(A, v.id, "full")).overall.checkedPronunciation).toBe(1);
+    v = await svc.approveExport(A, v.id, { kind: "full", note: "Ouvido e aprovado.", acknowledgeIssues: false });
+    expect(v.exportApproval).toMatchObject({ kind: "full", fileId: v.full.current!.fileId, highIssues: 0 });
+    await svc.assertDownloadable(A, v.full.current!.fileId);
+    await expect(svc.assertDownloadable(B, v.full.current!.fileId)).rejects.toMatchObject({ code: "review_required" });
+
+    // Biblioteca: pesquisa, áudios (todas as versões), duplicar, excluir áudio fora de uso e excluir narração.
+    const lib = await svc.library(A, { q: "três passos" });
+    expect(lib.map((x) => [x.name, x.approved])).toEqual([["Narração", true]]);
+    const auds = await svc.audios(A, { narrationId: v.id });
+    expect(auds.filter((x) => x.kind === "full").map((x) => x.status).sort()).toEqual(["anterior", "anterior", "em uso"]);
+    const old = auds.find((x) => x.kind === "full" && x.deletable)!;
+    await svc.deleteAudio(A, "full", old.id);
+    await expect(svc.deleteAudio(A, "full", v.full.current!.id)).rejects.toMatchObject({ code: "conflict" });
+    const copy = await svc.duplicate(A, v.id);
+    expect(copy).toMatchObject({ name: "Narração (cópia)", full: { status: "ready" }, exportApproval: null });
+    expect(copy.segments.map((s) => s.text)).toEqual(v.segments.map((s) => s.text));
+    await svc.remove(A, copy.id);
+    await expect(svc.get(A, copy.id)).rejects.toMatchObject({ code: "not_found" });
+    expect((await svc.library(A)).map((x) => x.name)).toEqual(["Narração"]);
+  });
+
+  it("roteiros do AI Workspace e de arquivos de projetos", async () => {
+    const A = await makeActor("ws");
+    const { svc } = setup();
+    await withUser(h.db, A.userId, async (tx) => {
+      const [c] = await tx.insert(agentConversations).values({ workspaceId: A.workspaceId, title: "Ideias de vídeo", origin: "workspace", createdBy: A.userId }).returning();
+      await tx.insert(agentMessages).values({ workspaceId: A.workspaceId, conversationId: c!.id, role: "assistant", content: "Roteiro: comece pelo gancho." });
+    });
+    const src = await svc.sources(A);
+    expect(src.map((s) => [s.kind, s.title])).toEqual([["workspace", "Ideias de vídeo"]]);
+    expect((await svc.importSource(A, src[0]!.ref)).text).toBe("Roteiro: comece pelo gancho.");
   });
 });

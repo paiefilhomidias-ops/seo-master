@@ -52,6 +52,10 @@ export function ConversationView({ conversationId, projectId = null, onOpen, onO
     return () => clearTimeout(t);
   }, [query]);
   const list = useConversations(inProject ? { projectId: projectId!, q: debounced || undefined } : { q: debounced || undefined });
+  // O servidor sempre renderiza o estado de carregamento; a primeira renderização no cliente precisa ser igual
+  // (a lista pode já estar no cache quando este trecho é hidratado, dentro do Suspense).
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const archivedList = useConversations(inProject ? { projectId: projectId!, archived: "only" } : { archived: "only" });
   const [showArchived, setShowArchived] = useState(false);
   const conv = useConversation(conversationId);
@@ -139,7 +143,7 @@ export function ConversationView({ conversationId, projectId = null, onOpen, onO
 
   const sidebar = (
     <ChatSidebar title={inProject ? "Chats do projeto" : "Conversas"} newChatLabel="Novo chat" onNewChat={() => onOpen(null)} onSearch={setQuery}>
-      {list.isLoading ? (
+      {!mounted || list.isLoading ? (
         <LoadingState label="Carregando conversas…" />
       ) : list.isError ? (
         <ErrorState title="Não foi possível carregar" description={errorMessage(list.error)} onRetry={() => void list.refetch()} />

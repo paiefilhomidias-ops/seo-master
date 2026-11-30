@@ -65,6 +65,17 @@ export const SYSTEM_AGENTS: (AgentDefinition & { icon: string; module: string })
   },
   {
     ...base,
+    slug: "voiceover-architect",
+    name: "Voiceover Architect",
+    icon: "AudioLines",
+    module: "voice",
+    role: "Adapta roteiros para a fala e dirige a narração",
+    description: "Ajusta pontuação, pausas, ritmo, ênfase, transições e pronúncia para a narração soar natural, sem alterar o significado do roteiro.",
+    capabilities: ["Adaptação para a fala", "Pausas e ritmo", "Pronúncia de números e siglas", "Estilos de narração"],
+    instructions: "Você é o Voiceover Architect do SEO Master, diretor de narração para vídeos do YouTube.",
+  },
+  {
+    ...base,
     slug: "scene-architect",
     name: "Scene Architect",
     icon: "LayoutTemplate",

@@ -2,14 +2,15 @@ import type {} from "@fastify/multipart";
 import { createReadStream } from "node:fs";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { AssembleInput, GenerateSegmentsInput, SegmentPatchInput, SplitScriptInput, UpdateVoiceProjectInput, VoiceProjectInput } from "@seo-master/contracts";
-import { VOICE_HTTP, VoiceError, type Actor, type VoiceService } from "./service";
+import { AcceptAdaptationInput, AdaptInput, ApproveExportInput, BudgetInput, CompareVoicesInput, PresetInput, AssembleInput, GenerateSegmentsInput, SegmentPatchInput, SplitScriptInput, UpdateVoiceProjectInput, VoiceProjectInput } from "@seo-master/contracts";
+import { VOICE_HTTP, VoiceError, type Actor } from "./service";
+import type { VoiceoverService } from "./voiceover";
 
 const Id = z.object({ id: z.uuid() });
 const SERVABLE = /^(audio\/(mpeg|wav|mp4)|application\/x-subrip)$/;
 
 /** API do ElevenLabs Sentence Sync (/api/voice/*). A chave da ElevenLabs nunca sai do servidor. */
-export function registerVoiceRoutes(app: FastifyInstance, deps: { service: VoiceService; getActor: (req: FastifyRequest) => Actor }) {
+export function registerVoiceRoutes(app: FastifyInstance, deps: { service: VoiceoverService; getActor: (req: FastifyRequest) => Actor }) {
   const { service: s, getActor } = deps;
   const fail = (reply: FastifyReply, e: unknown) => {
     if (e instanceof z.ZodError) return reply.code(400).send({ error: { code: "validation_error", message: e.issues[0]?.message ?? "Dados inválidos.", details: z.treeifyError(e) } });
@@ -43,7 +44,31 @@ export function registerVoiceRoutes(app: FastifyInstance, deps: { service: Voice
   app.put(`${V}/projects/:id/order`, handle((r, a) => s.reorder(a, id(r), z.object({ ids: z.array(z.uuid()).max(600) }).parse(body(r)).ids)));
   app.post(`${V}/projects/:id/generate`, handle((r, a) => s.generate(a, id(r), GenerateSegmentsInput.parse(body(r)))));
   app.post(`${V}/projects/:id/assemble`, handle((r, a) => s.assemble(a, id(r), AssembleInput.parse(body(r)))));
-  app.post(`${V}/projects/:id/transcribe`, handle((r, a) => s.transcribe(a, id(r), z.object({ segmentIds: z.array(z.uuid()).max(600).optional() }).parse(body(r)))));
+  app.post(`${V}/projects/:id/transcribe`, handle((r, a) => s.transcribe(a, id(r), z.object({ segmentIds: z.array(z.uuid()).max(600).optional(), full: z.boolean().optional() }).parse(body(r)))));
+  // Voiceover Architect
+  app.get(`${V}/library`, handle((r, a) => s.library(a, z.object({ q: z.string().max(200).optional(), projectId: z.uuid().optional() }).parse(r.query ?? {}))));
+  app.get(`${V}/audios`, handle((r, a) => s.audios(a, z.object({ q: z.string().max(200).optional(), narrationId: z.uuid().optional() }).parse(r.query ?? {}))));
+  app.delete(`${V}/audios/:kind/:id`, handle(async (r, a) => { const q = z.object({ kind: z.enum(["full", "segment"]), id: z.uuid() }).parse(r.params); await s.deleteAudio(a, q.kind, q.id); }));
+  app.post(`${V}/projects/:id/duplicate`, handle((r, a) => s.duplicate(a, id(r))));
+  app.delete(`${V}/projects/:id`, handle(async (r, a) => { await s.remove(a, id(r)); }));
+  app.post(`${V}/projects/:id/adapt`, handle((r, a) => s.adapt(a, id(r), AdaptInput.parse(body(r)))));
+  app.get(`${V}/projects/:id/adaptations`, handle((r, a) => s.adaptations(a, id(r))));
+  app.post(`${V}/adaptations/:id/accept`, handle((r, a) => s.acceptAdaptation(a, id(r), AcceptAdaptationInput.parse(body(r)))));
+  app.post(`${V}/adaptations/:id/reject`, handle(async (r, a) => { await s.rejectAdaptation(a, id(r)); }));
+  app.post(`${V}/projects/:id/full`, handle((r, a) => s.generateFull(a, id(r), z.object({ force: z.boolean().default(false) }).parse(body(r)))));
+  app.get(`${V}/projects/:id/full-takes`, handle((r, a) => s.fullTakes(a, id(r))));
+  app.post(`${V}/full-takes/:id/approve`, handle((r, a) => s.approveFull(a, id(r))));
+  app.post(`${V}/full-takes/:id/discard`, handle((r, a) => s.discardFull(a, id(r))));
+  app.get(`${V}/presets`, handle((_r, a) => s.presets(a)));
+  app.post(`${V}/presets`, handle((r, a) => s.createPreset(a, PresetInput.parse(body(r)))));
+  app.put(`${V}/presets/:id`, handle((r, a) => s.updatePreset(a, id(r), PresetInput.parse(body(r)))));
+  app.delete(`${V}/presets/:id`, handle(async (r, a) => { await s.deletePreset(a, id(r)); }));
+  app.post(`${V}/projects/:id/preset`, handle((r, a) => s.applyPreset(a, id(r), z.object({ presetId: z.uuid() }).parse(body(r)).presetId)));
+  app.post(`${V}/projects/:id/compare`, handle((r, a) => s.compareVoices(a, id(r), CompareVoicesInput.parse(body(r)))));
+  app.put(`${V}/projects/:id/budget`, handle((r, a) => s.setBudget(a, id(r), BudgetInput.parse(body(r)).budgetCredits)));
+  app.get(`${V}/projects/:id/review/:kind`, handle((r, a) => s.reviewOutput(a, id(r), z.object({ kind: z.enum(["full", "assembly"]) }).parse(r.params).kind)));
+  app.post(`${V}/projects/:id/export-approval`, handle((r, a) => s.approveExport(a, id(r), ApproveExportInput.parse(body(r)))));
+  app.delete(`${V}/projects/:id/export-approval`, handle((r, a) => s.revokeExport(a, id(r))));
   app.get(`${V}/projects/:id/review`, handle((r, a) => s.review(a, id(r))));
   app.get(`${V}/projects/:id/jobs`, handle((r, a) => s.listJobs(a, id(r))));
   app.patch(`${V}/segments/:id`, handle((r, a) => s.patchSegment(a, id(r), SegmentPatchInput.parse(body(r)))));
@@ -70,6 +95,8 @@ export function registerVoiceRoutes(app: FastifyInstance, deps: { service: Voice
       const f = await s.fileContent(getActor(req), id(req));
       if (!SERVABLE.test(f.mimeType)) throw new VoiceError("not_found", "Arquivo não encontrado.");
       const dl = (req.query as { download?: string })?.download === "1";
+      // Baixar (exportar) só depois da revisão aprovada para este arquivo; ouvir no reprodutor é livre.
+      if (dl) await s.assertDownloadable(getActor(req), id(req));
       reply.header("content-type", f.mimeType).header("x-content-type-options", "nosniff").header("accept-ranges", "bytes").header("cache-control", "private, max-age=3600").header("content-disposition", `${dl ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(f.name)}`);
       const range = req.headers.range?.match(/^bytes=(\d*)-(\d*)$/);
       if (range && (range[1] || range[2])) {

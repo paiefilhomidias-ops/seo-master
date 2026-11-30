@@ -22,6 +22,12 @@ export const NARRATION_STYLES = {
   documental: { label: "Documental", params: { stability: 0.65, similarityBoost: 0.8, style: 0.1, speed: 0.96 } },
   expressivo: { label: "Expressivo", params: { stability: 0.3, similarityBoost: 0.8, style: 0.45, speed: 1 } },
   energetico: { label: "Energético", params: { stability: 0.35, similarityBoost: 0.8, style: 0.3, speed: 1.1 } },
+  cinematografico: { label: "Cinematográfico", params: { stability: 0.45, similarityBoost: 0.8, style: 0.35, speed: 0.92 } },
+  conversacional: { label: "Conversacional", params: { stability: 0.4, similarityBoost: 0.75, style: 0.15, speed: 1.03 } },
+  dramatico: { label: "Dramático", params: { stability: 0.3, similarityBoost: 0.8, style: 0.55, speed: 0.92 } },
+  educacional: { label: "Educacional", params: { stability: 0.6, similarityBoost: 0.75, style: 0.05, speed: 0.97 } },
+  epico: { label: "Épico", params: { stability: 0.35, similarityBoost: 0.85, style: 0.6, speed: 0.9 } },
+  informativo: { label: "Informativo", params: { stability: 0.65, similarityBoost: 0.75, style: 0, speed: 1.02 } },
 } as const;
 export type NarrationStyle = keyof typeof NARRATION_STYLES | "custom";
 
@@ -31,7 +37,7 @@ export const VoiceConfig = z.object({
   modelId: z.string().max(100).default("eleven_multilingual_v2"),
   /** ISO 639-1; só é imposto nos modelos que aceitam `language_code`. */
   languageCode: z.string().max(10).nullable().default("pt"),
-  style: z.enum(["natural", "calmo", "documental", "expressivo", "energetico", "custom"]).default("natural"),
+  style: z.enum(["natural", "calmo", "documental", "expressivo", "energetico", "cinematografico", "conversacional", "dramatico", "educacional", "epico", "informativo", "custom"]).default("natural"),
   params: VoiceParams.default(VoiceParams.parse({})),
 });
 export type VoiceConfig = z.infer<typeof VoiceConfig>;
@@ -56,7 +62,7 @@ export const Assembly = z.object({
 });
 export type Assembly = z.infer<typeof Assembly>;
 
-export const VOICE_SOURCES = ["manual", "script_agent", "shorts", "document"] as const;
+export const VOICE_SOURCES = ["manual", "script_agent", "shorts", "document", "workspace"] as const;
 export const VoiceProjectInput = z.object({
   name: z.string().trim().min(1).max(120),
   script: z.string().max(100_000).default(""),
@@ -132,12 +138,17 @@ export const VoiceProjectDTO = z.object({
   settings: VoiceConfig, segmentation: Segmentation, assembly: Assembly, revision: z.number(),
   segments: z.array(SegmentDTO),
   totals: z.object({ segments: z.number(), ready: z.number(), missing: z.number(), outdated: z.number(), review: z.number(), durationMs: z.number(), pendingChars: z.number(), estimatedCredits: z.number() }),
+  /** Voiceover Architect: narração inteira (uma geração) com versões. */
+  full: z.object({ status: z.enum(["missing", "queued", "generating", "ready", "outdated", "review", "error"]), text: z.string(), chars: z.number(), estimatedCredits: z.number(), current: z.lazy(() => TakeDTO).nullable(), candidate: z.lazy(() => TakeDTO).nullable(), takes: z.number(), lastError: z.string().nullable() }),
+  budget: z.object({ limit: z.number().nullable(), spent: z.number() }),
+  exportApproval: z.lazy(() => ExportApproval).nullable(),
+  outputs: z.array(z.lazy(() => NarrationOutput)),
   updatedAt: z.string(),
 });
 export type VoiceProjectDTO = z.infer<typeof VoiceProjectDTO>;
 
 export const VoiceJobDTO = z.object({
-  id: z.string(), kind: z.enum(["generate", "assemble", "transcribe"]), status: z.enum(["queued", "running", "done", "failed", "cancelled"]),
+  id: z.string(), kind: z.enum(["generate", "assemble", "transcribe", "full"]), status: z.enum(["queued", "running", "done", "failed", "cancelled"]),
   error: z.string().nullable(), segmentId: z.string().nullable(), label: z.string(), result: z.unknown(), createdAt: z.string(), finishedAt: z.string().nullable(),
 });
 export type VoiceJobDTO = z.infer<typeof VoiceJobDTO>;
@@ -167,5 +178,73 @@ export const VoiceReviewDTO = z.object({
 });
 export type VoiceReviewDTO = z.infer<typeof VoiceReviewDTO>;
 
-export const ScriptSourceDTO = z.object({ kind: z.enum(["script_agent", "shorts"]), ref: z.string(), title: z.string(), detail: z.string(), createdAt: z.string() });
+export const ScriptSourceDTO = z.object({ kind: z.enum(["script_agent", "shorts", "workspace"]), ref: z.string(), title: z.string(), detail: z.string(), createdAt: z.string() });
 export type ScriptSourceDTO = z.infer<typeof ScriptSourceDTO>;
+
+/* =====================================================================
+ * Voiceover Architect (Bloco 13): adaptação para a fala, narração inteira
+ * com versões, predefinições de voz, comparação, limites de créditos e
+ * revisão obrigatória antes da exportação.
+ * ===================================================================== */
+
+/** Limites por operação (controle de custo). */
+export const VOICE_LIMITS = { fullMaxChars: 5_000, sampleMaxChars: 200, compareMaxVoices: 3, confirmAboveCredits: 50, adaptMaxChars: 20_000 } as const;
+
+export const ADAPT_STYLES = {
+  cinematografico: { label: "Cinematográfico", guide: "frases com imagem e respiro, pausas dramáticas antes das revelações, ritmo controlado" },
+  documental: { label: "Documental", guide: "tom sóbrio e confiável, frases completas, transições claras entre ideias" },
+  conversacional: { label: "Conversacional", guide: "como quem conversa com uma pessoa, frases curtas, contrações naturais da fala" },
+  dramatico: { label: "Dramático", guide: "tensão crescente, pausas marcadas, ênfase nas palavras de impacto" },
+  educacional: { label: "Educacional", guide: "didático, um conceito por frase, sinalização de etapas e exemplos" },
+  epico: { label: "Épico", guide: "grandioso, frases de construção ampla, crescendo nas conclusões" },
+  informativo: { label: "Informativo", guide: "direto e objetivo, prioridade à clareza dos dados e nomes" },
+} as const;
+export type AdaptStyle = keyof typeof ADAPT_STYLES | "custom";
+export const AdaptInput = z.object({
+  style: z.enum(["cinematografico", "documental", "conversacional", "dramatico", "educacional", "epico", "informativo", "custom"]),
+  instructions: z.string().trim().max(2_000).default(""),
+});
+export const ADAPT_CHANGE_KINDS = ["pausa", "pontuação", "ritmo", "ênfase", "transição", "clareza", "pronúncia", "continuidade"] as const;
+/** Saída estruturada do agente de adaptação. */
+export const AdaptationOutput = z.object({
+  adapted: z.string().describe("Roteiro adaptado para a fala, sem marcações (sem SSML, Markdown ou colchetes), com parágrafos separados por linha em branco"),
+  changes: z.array(z.object({ original: z.string(), adapted: z.string(), kind: z.enum(ADAPT_CHANGE_KINDS), reason: z.string() })).max(80).describe("Cada alteração feita, com o trecho original e o novo"),
+  notes: z.string().describe("Observações para o narrador ou para o usuário (pode ser vazio)"),
+});
+export const AdaptationDTO = z.object({
+  id: z.string(), style: z.string(), instructions: z.string(), sourceText: z.string(), adaptedText: z.string(),
+  changes: AdaptationOutput.shape.changes, notes: z.string(), warnings: z.array(z.string()), status: z.enum(["proposed", "accepted", "rejected"]), createdAt: z.string(),
+});
+export type AdaptationDTO = z.infer<typeof AdaptationDTO>;
+export const AcceptAdaptationInput = z.object({ text: z.string().trim().min(1).max(100_000).optional() });
+
+export const PresetInput = z.object({ name: z.string().trim().min(1).max(80), notes: z.string().trim().max(500).default(""), config: VoiceConfig });
+export const PresetDTO = z.object({ id: z.string(), name: z.string(), notes: z.string(), config: VoiceConfig, updatedAt: z.string() });
+export type PresetDTO = z.infer<typeof PresetDTO>;
+
+export const CompareVoicesInput = z.object({
+  voiceIds: z.array(z.string().min(1).max(100)).min(1).max(VOICE_LIMITS.compareMaxVoices),
+  text: z.string().trim().min(3).max(VOICE_LIMITS.sampleMaxChars),
+  modelId: z.string().max(100).optional(),
+  params: VoiceParams.optional(),
+});
+export const CompareResultDTO = z.array(z.object({ voiceId: z.string(), voiceName: z.string(), fileId: z.string(), durationMs: z.number(), credits: z.number() }));
+export type CompareResultDTO = z.infer<typeof CompareResultDTO>;
+
+export const FULL_STATUS = ["missing", "queued", "generating", "ready", "outdated", "review", "error"] as const;
+export const ExportApproval = z.object({
+  kind: z.enum(["full", "assembly"]), fileId: z.string(), srtFileId: z.string().nullable(), durationMs: z.number(),
+  at: z.string(), by: z.string(), note: z.string(), highIssues: z.number(), acknowledged: z.boolean(),
+});
+export type ExportApproval = z.infer<typeof ExportApproval>;
+export const ApproveExportInput = z.object({ kind: z.enum(["full", "assembly"]), note: z.string().trim().max(1_000).default(""), acknowledgeIssues: z.boolean().default(false) });
+export const BudgetInput = z.object({ budgetCredits: z.number().int().min(1).max(1_000_000).nullable() });
+
+export const NarrationOutput = z.object({ kind: z.enum(["full", "assembly"]), fileId: z.string(), srtFileId: z.string().nullable(), durationMs: z.number(), label: z.string(), createdAt: z.string() });
+export type NarrationOutput = z.infer<typeof NarrationOutput>;
+
+export const LibraryAudioDTO = z.object({
+  kind: z.enum(["full", "assembly", "segment"]), id: z.string(), narrationId: z.string(), narrationName: z.string(), label: z.string(), text: z.string(),
+  fileId: z.string(), durationMs: z.number(), voiceName: z.string(), status: z.string(), deletable: z.boolean(), createdAt: z.string(),
+});
+export type LibraryAudioDTO = z.infer<typeof LibraryAudioDTO>;

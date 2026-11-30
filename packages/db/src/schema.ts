@@ -1412,6 +1412,12 @@ export const voiceProjects = pgTable(
     segmentation: jsonb("segmentation").notNull().default(sql`'{}'::jsonb`),
     /** Pausas, aparar silêncios e formato de exportação. */
     assembly: jsonb("assembly").notNull().default(sql`'{}'::jsonb`),
+    /** Voiceover Architect: versão aprovada da narração inteira (uma geração). */
+    currentFullTakeId: uuid("current_full_take_id"),
+    /** Limite de créditos desta narração (nulo = só o saldo do workspace). */
+    budgetCredits: integer("budget_credits"),
+    /** Aprovação de exportação após a revisão: { fileId, kind, at, by, note, issues }. */
+    exportApproval: jsonb("export_approval"),
     revision: integer("revision").notNull().default(1),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdBy: uuid("created_by").notNull().references(() => users.id),
@@ -1482,7 +1488,7 @@ export const voiceJobs = pgTable(
     workspaceId: wsRef(),
     voiceProjectId: uuid("voice_project_id").notNull().references(() => voiceProjects.id, { onDelete: "cascade" }),
     segmentId: uuid("segment_id"),
-    kind: text("kind", { enum: ["generate", "assemble", "transcribe"] }).notNull(),
+    kind: text("kind", { enum: ["generate", "assemble", "transcribe", "full"] }).notNull(),
     status: text("status", { enum: ["queued", "running", "done", "failed", "cancelled"] }).notNull().default("queued"),
     input: jsonb("input").notNull(),
     result: jsonb("result"),
@@ -1494,4 +1500,68 @@ export const voiceJobs = pgTable(
     finishedAt: timestamp("finished_at", { withTimezone: true }),
   },
   (t) => [index("voice_jobs_project_idx").on(t.voiceProjectId, t.createdAt), index("voice_jobs_status_idx").on(t.status)],
+);
+
+/* ---------------- Voiceover Architect (Bloco 13) ---------------- */
+
+/** Narração inteira gerada de uma vez (versões, comparação e aprovação). */
+export const voiceFullTakes = pgTable(
+  "voice_full_takes",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    voiceProjectId: uuid("voice_project_id").notNull().references(() => voiceProjects.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    text: text("text").notNull(),
+    settings: jsonb("settings").notNull(),
+    hash: text("hash").notNull(),
+    fileId: uuid("file_id").notNull().references(() => files.id),
+    durationMs: integer("duration_ms").notNull(),
+    alignment: jsonb("alignment"),
+    metrics: jsonb("metrics"),
+    transcript: jsonb("transcript"),
+    characters: integer("characters").notNull().default(0),
+    credits: integer("credits").notNull().default(0),
+    status: text("status", { enum: ["candidate", "approved", "discarded"] }).notNull().default("candidate"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("voice_full_takes_version_uq").on(t.voiceProjectId, t.version)],
+);
+
+/** Adaptação do roteiro para a fala (proposta do agente, revisada pelo usuário). */
+export const voiceAdaptations = pgTable(
+  "voice_adaptations",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    voiceProjectId: uuid("voice_project_id").notNull().references(() => voiceProjects.id, { onDelete: "cascade" }),
+    style: text("style").notNull(),
+    instructions: text("instructions").notNull().default(""),
+    sourceText: text("source_text").notNull(),
+    adaptedText: text("adapted_text").notNull(),
+    /** Mudanças explicadas pelo agente e avisos da verificação automática. */
+    changes: jsonb("changes").notNull().default(sql`'[]'::jsonb`),
+    warnings: jsonb("warnings").notNull().default(sql`'[]'::jsonb`),
+    status: text("status", { enum: ["proposed", "accepted", "rejected"] }).notNull().default("proposed"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("voice_adaptations_project_idx").on(t.voiceProjectId, t.createdAt)],
+);
+
+/** Predefinições de voz reutilizáveis (configurações favoritas) do workspace. */
+export const voicePresets = pgTable(
+  "voice_presets",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    name: text("name").notNull(),
+    notes: text("notes").notNull().default(""),
+    config: jsonb("config").notNull(),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("voice_presets_ws_idx").on(t.workspaceId, t.updatedAt)],
 );

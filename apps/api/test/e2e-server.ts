@@ -274,6 +274,13 @@ ai.on("visual.vector", async () => {
     compositionTips: ["Deixar espaço para texto à direita"], references: [{ group: "Estilo", items: ["Ilustração flat editorial"] }],
   }));
 
+// Voiceover Architect: adaptação determinística (troca abreviações e valores por extenso, preservando o resto).
+ai.on("voice.adapt", async (r) => {
+  await wait(300);
+  const src = String((r.messages[0]!.content as string).match(/<roteiro origem="usuário">\n([\s\S]*?)\n<\/roteiro>/)?.[1] ?? "");
+  const adapted = src.replace(/Sr\./g, "senhor").replace(/R\$ 2\.500,00/g, "dois mil e quinhentos reais").replace(/\b3 meses/g, "três meses");
+  return { adapted, changes: [{ original: "Sr.", adapted: "senhor", kind: "pronúncia", reason: "[teste] Abreviação por extenso" }, { original: "R$ 2.500,00", adapted: "dois mil e quinhentos reais", kind: "pronúncia", reason: "[teste] Valor por extenso" }], notes: "" };
+});
 // Voz: provedor de TESTE (MP3 real gerado com ffmpeg) — em produção só existe o adaptador oficial da ElevenLabs.
 const tts = new FakeTTSProvider();
 tts.mishear = (t) => t.replace(/simples/g, "simplórios");

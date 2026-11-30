@@ -13,5 +13,5 @@ export const VoiceHomeRoute = () => <VoiceHome onNavigate={useNav()} />;
 export function VoiceEditorRoute() {
   const { id } = useParams<{ id: string }>();
   const t = useSearchParams().get("tab");
-  return <VoiceEditor key={id} voiceId={id} tab={(VOICE_TABS.find((x) => x === t) ?? "frases") as (typeof VOICE_TABS)[number]} Link={L} onNavigate={useNav()} />;
+  return <VoiceEditor key={id} voiceId={id} tab={(VOICE_TABS.find((x) => x === t) ?? "roteiro") as (typeof VOICE_TABS)[number]} Link={L} onNavigate={useNav()} />;
 }

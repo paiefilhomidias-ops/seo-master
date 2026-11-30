@@ -717,6 +717,12 @@ importers:
 
   modules/voice:
     dependencies:
+      '@seo-master/agent-core':
+        specifier: workspace:*
+        version: link:../../packages/agent-core
+      '@seo-master/agents':
+        specifier: workspace:*
+        version: link:../../packages/agents
       '@seo-master/ai':
         specifier: workspace:*
         version: link:../../packages/ai
@@ -751,6 +757,9 @@ importers:
       '@seo-master/events':
         specifier: workspace:*
         version: link:../../packages/events
+      '@seo-master/module-agents':
+        specifier: workspace:*
+        version: link:../agents
       '@seo-master/module-ideas':
         specifier: workspace:*
         version: link:../ideas

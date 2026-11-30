@@ -6,9 +6,10 @@ import { NARRATION_STYLES, VoiceConfig, type AssemblyResult, type SegmentDTO, ty
 import { splitScript } from "../split";
 import { useModels, useRefs, useReview, useTakes, useVoiceJobs, useVoiceMutation, useVoiceProject, useVoiceStatus, useVoices, voiceApi } from "./api";
 import { PlayButton, ScriptInput, Sel, fmtMs, usePlayer, type LinkComp } from "./shared";
+import { AdaptPanel, BudgetControl, CompareVoicesDialog, FullTab, PresetsCard, ReviewExportTab, useCostGuard } from "./VoiceoverParts";
 
-type Tab = "frases" | "roteiro" | "montagem" | "revisao";
-const TABS: { id: Tab; label: string }[] = [{ id: "frases", label: "Frases" }, { id: "roteiro", label: "Roteiro e divisão" }, { id: "montagem", label: "Montagem e exportação" }, { id: "revisao", label: "Voiceover Review" }];
+type Tab = "roteiro" | "inteira" | "frases" | "montagem" | "revisao";
+const TABS: { id: Tab; label: string }[] = [{ id: "roteiro", label: "Roteiro e adaptação" }, { id: "inteira", label: "Narração inteira" }, { id: "frases", label: "Frases (Sentence Sync)" }, { id: "montagem", label: "Montagem" }, { id: "revisao", label: "Revisão e exportação" }];
 const STATUS: Record<SegmentStatus, { label: string; tone: "success" | "warning" | "neutral" | "brand" | "outline" }> = {
   missing: { label: "Sem áudio", tone: "outline" }, queued: { label: "Na fila", tone: "neutral" }, generating: { label: "Gerando", tone: "brand" }, ready: { label: "Pronto", tone: "success" },
   outdated: { label: "Desatualizado", tone: "warning" }, review: { label: "Nova versão para aprovar", tone: "brand" }, error: { label: "Erro", tone: "warning" },
@@ -40,6 +41,7 @@ function VoiceConfigForm({ value, onChange, idp, disabled }: { value: VoiceConfi
           {voice?.previewUrl && <PlayButton player={player} url={voice.previewUrl} k="preview" label={`amostra de ${voice.name}`} />}
         </div>
       </Field>
+      {voice && <p className="text-[11px] text-fg-subtle" data-testid="voice-info">{voice.category}{Object.entries(voice.labels).map(([k, val]) => ` · ${k}: ${val}`).join("")}{voice.description ? ` — ${voice.description}` : ""}</p>}
       <div className="grid grid-cols-2 gap-2">
         <Field id={`${idp}-model`} label="Modelo"><Sel id={`${idp}-model`} disabled={off} value={value.modelId} onChange={(e) => onChange({ ...value, modelId: e.target.value })}>{(models.data ?? [{ id: value.modelId, name: value.modelId }]).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Sel></Field>
         <Field id={`${idp}-lang`} label="Idioma"><Sel id={`${idp}-lang`} disabled={off} value={value.languageCode ?? ""} onChange={(e) => onChange({ ...value, languageCode: e.target.value || null })}><option value="">Automático</option>{(model?.languages.length ? model.languages : [{ id: value.languageCode ?? "pt", name: value.languageCode ?? "pt" }]).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Sel></Field>
@@ -54,24 +56,39 @@ function VoiceConfigForm({ value, onChange, idp, disabled }: { value: VoiceConfi
           </label>
         ))}
       </div>
+      <details className="text-[11px] text-fg-subtle"><summary className="cursor-pointer">O que cada parâmetro faz</summary>
+        <ul className="mt-1 list-disc pl-4">
+          <li><b>Estabilidade</b>: maior = mais constante e previsível; menor = mais expressiva e variável.</li>
+          <li><b>Semelhança</b>: o quanto a geração se prende ao timbre original da voz.</li>
+          <li><b>Exagero de estilo</b>: amplifica o estilo da voz (pode reduzir a estabilidade; só em modelos compatíveis).</li>
+          <li><b>Velocidade</b>: 0,7 (mais lenta) a 1,2 (mais rápida).</li>
+          <li><b>Reforço de semelhança</b>: aumenta a semelhança com a voz original (um pouco mais lento).</li>
+        </ul>
+      </details>
       {model && !model.canUseStyle && <p className="text-[11px] text-fg-subtle">Este modelo não usa “exagero de estilo”.</p>}
       <label className="flex items-center gap-2 text-xs"><input type="checkbox" disabled={off || (model !== undefined && !model.canUseSpeakerBoost)} checked={value.params.useSpeakerBoost} onChange={(e) => setP({ useSpeakerBoost: e.target.checked })} /> Reforço de semelhança (speaker boost)</label>
     </div>
   );
 }
 
-function VoicePanel({ v }: { v: VoiceProjectDTO }) {
+function VoicePanel({ v, player }: { v: VoiceProjectDTO; player: Player }) {
   const [cfg, setCfg] = useState(v.settings);
+  const [compare, setCompare] = useState(false);
   const save = useVoiceMutation((c: VoiceConfig) => voiceApi.update(v.id, { settings: c }));
   const dirty = JSON.stringify(cfg) !== JSON.stringify(v.settings);
   return (
+    <>
     <Card padding="sm" className="flex flex-col gap-2" data-testid="voice-panel">
       <h2 className="text-sm font-medium">Voz padrão da narração</h2>
       <VoiceConfigForm idp="pv" value={cfg} onChange={setCfg} />
       {dirty && <Button size="sm" variant="primary" loading={save.isPending} onClick={() => save.mutate(cfg)}>Aplicar a todas as frases</Button>}
       {dirty && <p className="text-[11px] text-fg-subtle">Frases com áudio ficam desatualizadas e só são geradas de novo quando você pedir.</p>}
       {save.isError && <InlineAlert>{errorMessage(save.error)}</InlineAlert>}
+      <Button size="sm" variant="ghost" className="self-start" onClick={() => setCompare(true)}>Comparar vozes</Button>
     </Card>
+    <PresetsCard v={v} cfg={cfg} />
+    {compare && <CompareVoicesDialog v={v} player={player} initialVoiceId={cfg.voiceId} onClose={() => setCompare(false)} onUse={(voiceId, voiceName) => { setCfg({ ...cfg, voiceId, voiceName }); setCompare(false); }} />}
+    </>
   );
 }
 
@@ -250,6 +267,7 @@ function SegmentsTab({ v, player, available }: { v: VoiceProjectDTO; player: Pla
   const regenSel = useVoiceMutation(() => voiceApi.generate(v.id, { segmentIds: sel, force: true }));
   const merge = useVoiceMutation(() => voiceApi.merge(v.id, sel));
   const pending = v.totals.missing + v.totals.outdated;
+  const { guard, dialog } = useCostGuard();
   const regSeg = v.segments.find((s) => s.id === regen);
   const splitSeg = v.segments.find((s) => s.id === split);
   const err = gen.error ?? regenSel.error ?? merge.error;
@@ -257,7 +275,7 @@ function SegmentsTab({ v, player, available }: { v: VoiceProjectDTO; player: Pla
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" leftIcon={<Wand2 size={14} />} disabled={!available || !pending} loading={gen.isPending} onClick={() => gen.mutate()}>{pending ? `Gerar ${pending} frase(s) pendente(s)` : "Tudo gerado"}</Button>
+        <Button variant="primary" leftIcon={<Wand2 size={14} />} disabled={!available || !pending} loading={gen.isPending} onClick={() => guard(v.totals.estimatedCredits, `${pending} frase(s)`, () => gen.mutate())}>{pending ? `Gerar ${pending} frase(s) pendente(s)` : "Tudo gerado"}</Button>
         {pending > 0 && <span className="text-xs text-fg-subtle">{v.totals.pendingChars.toLocaleString("pt-BR")} caracteres · ~{v.totals.estimatedCredits} créditos</span>}
         <span className="flex-1" />
         {player.sequence ? <Button size="sm" variant="secondary" onClick={player.stop}>Parar</Button> : <Button size="sm" variant="secondary" disabled={!audible.length} onClick={() => player.playAll(audible.map((s) => ({ url: voiceApi.fileUrl(s.current!.fileId), key: `s-${s.id}`, pauseMs: s.effectivePauseMs })))}>Ouvir tudo em sequência</Button>}
@@ -277,6 +295,7 @@ function SegmentsTab({ v, player, available }: { v: VoiceProjectDTO; player: Pla
       </ol>
       {regSeg && <RegenDialog v={v} seg={regSeg} player={player} onClose={() => setRegen(null)} />}
       {splitSeg && <SplitDialog seg={splitSeg} onClose={() => setSplit(null)} />}
+      {dialog}
     </div>
   );
 }
@@ -293,7 +312,10 @@ function ScriptTab({ v }: { v: VoiceProjectDTO }) {
   const withAudio = v.segments.filter((s) => s.current).length;
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-      <ScriptInput value={script} onChange={setScript} onSource={setSrc} />
+      <div className="flex min-w-0 flex-col gap-4">
+        <ScriptInput value={script} onChange={setScript} onSource={setSrc} />
+        <AdaptPanel v={v} />
+      </div>
       <Card padding="sm" className="flex flex-col gap-2">
         <h2 className="text-sm font-medium">Divisão</h2>
         <Field id="sg-mode" label="Segmentos"><Sel id="sg-mode" value={seg.mode} onChange={(e) => setSeg({ ...seg, mode: e.target.value as typeof seg.mode })}><option value="sentence">Uma frase por segmento</option><option value="target">Juntar até o tamanho-alvo</option></Sel></Field>
@@ -313,22 +335,17 @@ function ScriptTab({ v }: { v: VoiceProjectDTO }) {
 
 /* ---------------- Montagem ---------------- */
 
-function AssemblyTab({ v, jobs }: { v: VoiceProjectDTO; jobs: VoiceJobDTO[] }) {
+function AssemblyTab({ v, jobs, onNavigate }: { v: VoiceProjectDTO; jobs: VoiceJobDTO[]; onNavigate: (h: string) => void }) {
   const [asm, setAsm] = useState(v.assembly);
   const [allowOutdated, setAllowOutdated] = useState(false);
-  const refs = useRefs();
   const save = useVoiceMutation(() => voiceApi.update(v.id, { assembly: asm }));
   const run = useVoiceMutation(() => voiceApi.assemble(v.id, allowOutdated));
-  const [target, setTarget] = useState({ video: "", short: "" });
-  const toProj = useVoiceMutation((fileId: string) => voiceApi.toProject(fileId, v.project!.id));
-  const toVideo = useVoiceMutation((fileId: string) => voiceApi.toVideo(fileId, target.video));
-  const toShort = useVoiceMutation((fileId: string) => voiceApi.toShort(fileId, target.short));
   const done = jobs.filter((j) => j.kind === "assemble" && j.status === "done");
   const last = done[0]?.result as AssemblyResult | undefined;
   const missing = v.segments.filter((s) => !s.current).map((s) => s.number);
   const outdated = v.segments.filter((s) => s.status === "outdated").map((s) => s.number);
   const dirty = JSON.stringify(asm) !== JSON.stringify(v.assembly);
-  const err = save.error ?? run.error ?? toProj.error ?? toVideo.error ?? toShort.error;
+  const err = save.error ?? run.error;
   return (
     <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
       <Card padding="sm" className="flex flex-col gap-2">
@@ -337,7 +354,7 @@ function AssemblyTab({ v, jobs }: { v: VoiceProjectDTO; jobs: VoiceJobDTO[] }) {
         <Field id="as-p" label="Pausa entre parágrafos (ms)"><Input id="as-p" type="number" min={0} max={8000} step={50} value={asm.paragraphPauseMs} onChange={(e) => setAsm({ ...asm, paragraphPauseMs: Number(e.target.value) || 0 })} /></Field>
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={asm.trimSilence} onChange={(e) => setAsm({ ...asm, trimSilence: e.target.checked })} /> Aparar silêncios das pontas de cada frase (mantém 40 ms)</label>
         <Field id="as-f" label="Formato"><Sel id="as-f" value={asm.format} onChange={(e) => setAsm({ ...asm, format: e.target.value as typeof asm.format })}><option value="mp3">MP3 (192 kbps)</option><option value="wav">WAV (PCM 16 bits)</option><option value="m4a">M4A (AAC 192 kbps)</option></Sel></Field>
-        <p className="text-[11px] text-fg-subtle">Pausas próprias de cada frase (na lista) têm prioridade. Os áudios das frases não são reprocessados além do necessário; micro-fades de 5–10 ms evitam cliques nas emendas.</p>
+        <p className="text-[11px] text-fg-subtle">Pausas próprias de cada frase (na lista) têm prioridade. Micro-fades de 5–10 ms evitam cliques nas emendas.</p>
         {dirty && <Button size="sm" variant="secondary" loading={save.isPending} onClick={() => save.mutate()}>Salvar configurações</Button>}
       </Card>
       <div className="flex flex-col gap-3">
@@ -350,24 +367,7 @@ function AssemblyTab({ v, jobs }: { v: VoiceProjectDTO; jobs: VoiceJobDTO[] }) {
           <Card padding="sm" className="flex flex-col gap-2" data-testid="assembly-result">
             <p className="text-sm font-medium">Narração montada · {fmtMs(last.durationMs)} · {last.format.toUpperCase()} · revisão {last.revision}{last.outdated.length ? ` · com frases desatualizadas (${last.outdated.join(", ")})` : ""}</p>
             <audio controls preload="metadata" src={voiceApi.fileUrl(last.fileId)} className="w-full" aria-label="Narração completa" />
-            <div className="flex flex-wrap gap-2 text-xs">
-              <a href={voiceApi.fileUrl(last.fileId, true)} className="inline-flex h-8 items-center gap-1 rounded-md border border-line px-2.5 hover:bg-ink-800"><Download size={12} />Áudio ({last.format.toUpperCase()})</a>
-              <a href={voiceApi.fileUrl(last.srtFileId, true)} className="inline-flex h-8 items-center gap-1 rounded-md border border-line px-2.5 hover:bg-ink-800"><Download size={12} />Legendas (SRT)</a>
-              {v.project && <Button size="sm" variant="ghost" loading={toProj.isPending} onClick={() => toProj.mutate(last.fileId, { onSuccess: () => toProj.mutate(last.srtFileId) })}>Enviar ao projeto “{v.project.name}”</Button>}
-              {toProj.isSuccess && <span className="self-center text-success">Enviado ao projeto.</span>}
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <div className="flex gap-2">
-                <Sel aria-label="Vídeo do Visual Studio" value={target.video} onChange={(e) => setTarget({ ...target, video: e.target.value })}><option value="">Vídeo do Visual Studio…</option>{(refs.videos.data ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Sel>
-                <Button size="sm" variant="secondary" disabled={!target.video} loading={toVideo.isPending} onClick={() => toVideo.mutate(last.fileId)}>Usar no vídeo</Button>
-              </div>
-              <div className="flex gap-2">
-                <Sel aria-label="Short do Shorts Architect" value={target.short} onChange={(e) => setTarget({ ...target, short: e.target.value })}><option value="">Short…</option>{(refs.shorts.data ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Sel>
-                <Button size="sm" variant="secondary" disabled={!target.short} loading={toShort.isPending} onClick={() => toShort.mutate(last.fileId)}>Usar no Short</Button>
-              </div>
-              {toVideo.isSuccess && <span className="text-xs text-success">Adicionada como faixa de narração do vídeo.</span>}
-              {toShort.isSuccess && <span className="text-xs text-success">Adicionada como narração do Short.</span>}
-            </div>
+            <p className="text-xs text-fg-subtle">Para baixar o áudio e as legendas ou enviar a um projeto, vídeo ou Short, revise e aprove em <button type="button" className="underline hover:text-fg" onClick={() => onNavigate(`/narracao/${v.id}?tab=revisao`)}>Revisão e exportação</button>.</p>
             <details className="text-xs">
               <summary className="cursor-pointer text-fg-subtle">Tempos de cada frase</summary>
               <ol className="mt-1 grid gap-0.5">{last.timings.map((t) => <li key={t.segmentId}>{t.number}. {t.start.toFixed(2)}s – {t.end.toFixed(2)}s</li>)}</ol>
@@ -375,51 +375,6 @@ function AssemblyTab({ v, jobs }: { v: VoiceProjectDTO; jobs: VoiceJobDTO[] }) {
           </Card>
         )}
       </div>
-    </div>
-  );
-}
-
-/* ---------------- Voiceover Review ---------------- */
-
-function ReviewTab({ v, available, onRegen }: { v: VoiceProjectDTO; available: boolean; onRegen: (id: string) => void }) {
-  const q = useReview(v.id, true);
-  const stt = useVoiceMutation(() => voiceApi.transcribe(v.id));
-  const r = q.data;
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="secondary" disabled={!available || !v.segments.some((s) => s.current)} loading={stt.isPending} onClick={() => stt.mutate()}>Conferir pronúncia (Speech-to-Text)</Button>
-        <span className="text-xs text-fg-subtle">Transcreve o áudio aprovado de cada frase pela ElevenLabs e compara com o texto. Consome créditos pela duração do áudio.</span>
-      </div>
-      {stt.isError && <InlineAlert>{errorMessage(stt.error)}</InlineAlert>}
-      {!r ? <LoadingState /> : (
-        <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="review-overall">
-            {[["Duração (frases)", fmtMs(r.overall.durationMs)], ["Velocidade", r.overall.wordsPerMinute ? `${r.overall.wordsPerMinute} palavras/min` : "—"], ["Variação de volume", r.overall.loudnessSpreadDb !== null ? `${r.overall.loudnessSpreadDb} dB` : "—"], ["Pronúncia conferida", `${r.overall.checkedPronunciation} de ${r.overall.segments}`]].map(([k, val]) => (
-              <Card key={k} padding="sm"><p className="text-[11px] uppercase tracking-wide text-fg-subtle">{k}</p><p className="text-lg font-medium">{val}</p></Card>
-            ))}
-          </div>
-          <Card padding="sm">
-            <h2 className="text-sm font-medium">Pontos de atenção (medidos)</h2>
-            {r.items.length === 0 ? <p className="mt-1 text-sm text-fg-subtle">Nenhum problema detectado nas medições.</p> : (
-              <ul className="mt-2 flex flex-col gap-1.5" aria-label="Pontos de atenção">
-                {r.items.map((i, k) => (
-                  <li key={k} className="flex flex-wrap items-center gap-2 text-sm">
-                    <Badge tone={i.severity === "alta" ? "warning" : "neutral"}>{i.severity}</Badge>
-                    <span className="text-fg-subtle">Frase {i.number} · {i.aspect}</span>
-                    <span className="min-w-0 flex-1">{i.message}</span>
-                    <Button size="sm" variant="ghost" onClick={() => onRegen(i.segmentId)}>Ajustar</Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-          <Card padding="sm">
-            <h2 className="text-sm font-medium">Não avaliado</h2>
-            <ul className="mt-1 list-disc pl-5 text-sm text-fg-muted">{r.notEvaluated.map((n) => <li key={n.aspect}><span className="text-fg">{n.aspect}:</span> {n.reason}</li>)}</ul>
-          </Card>
-        </>
-      )}
     </div>
   );
 }
@@ -447,7 +402,7 @@ export function VoiceEditor({ voiceId, tab, Link, onNavigate }: { voiceId: strin
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-6">
       <div className="flex flex-wrap items-center gap-3">
-        <Link href="/narracao" className="text-xs text-fg-subtle hover:text-fg">← Narrações</Link>
+        <Link href="/narracao" className="text-xs text-fg-subtle hover:text-fg">← Biblioteca de narrações</Link>
         <Input aria-label="Nome da narração" className="h-9 max-w-xs font-medium" defaultValue={v.name} key={v.name} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== v.name && rename.mutate(e.target.value.trim())} />
         <Badge tone={available ? "success" : "warning"}>{status.data?.provider ?? "ElevenLabs"}: {available ? "conectada" : "não configurada"}</Badge>
         <span className="flex-1" />
@@ -459,19 +414,21 @@ export function VoiceEditor({ voiceId, tab, Link, onNavigate }: { voiceId: strin
         {v.totals.missing > 0 && <span>{v.totals.missing} sem áudio</span>}
         {v.totals.outdated > 0 && <span className="text-warning">{v.totals.outdated} desatualizadas</span>}
         {v.totals.review > 0 && <span className="text-brand">{v.totals.review} para aprovar</span>}
-        <span className="text-fg-subtle">{fmtMs(v.totals.durationMs)} de áudio</span>
+        <span className="text-fg-subtle">{fmtMs(v.totals.durationMs)} de áudio (frases)</span>
         {v.project && <span className="text-fg-subtle">Projeto: {v.project.name}</span>}
+        <BudgetControl v={v} />
       </div>
       <Tabs className="mt-3 px-0" items={TABS} value={tab} onChange={(id) => onNavigate(`/narracao/${voiceId}?tab=${id}`)} />
       <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <TabPanel id={tab}>
-          {tab === "frases" && <SegmentsTab v={v} player={player} available={available} />}
           {tab === "roteiro" && <ScriptTab v={v} />}
-          {tab === "montagem" && <AssemblyTab v={v} jobs={jobs.data ?? []} />}
-          {tab === "revisao" && <ReviewTab v={v} available={available} onRegen={setRegen} />}
+          {tab === "inteira" && <FullTab v={v} player={player} available={available} />}
+          {tab === "frases" && <SegmentsTab v={v} player={player} available={available} />}
+          {tab === "montagem" && <AssemblyTab v={v} jobs={jobs.data ?? []} onNavigate={onNavigate} />}
+          {tab === "revisao" && <ReviewExportTab v={v} available={available} onRegen={setRegen} />}
         </TabPanel>
         <div className="flex flex-col gap-3">
-          <VoicePanel key={JSON.stringify(v.settings)} v={v} />
+          <VoicePanel key={JSON.stringify(v.settings)} v={v} player={player} />
           {(active.length > 0 || failed.length > 0) && (
             <Card padding="sm" className="flex flex-col gap-1.5" data-testid="voice-jobs">
               <h2 className="text-sm font-medium">Processamento</h2>

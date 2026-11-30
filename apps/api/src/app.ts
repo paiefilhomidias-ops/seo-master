@@ -17,7 +17,7 @@ import { AgentCoreService, registerCoreRoutes } from "@seo-master/agent-core";
 import { WorkspaceService, registerWorkspaceRoutes } from "@seo-master/module-workspace";
 import { ChannelService, YouTubeDataClient, registerChannelRoutes } from "@seo-master/module-channels";
 import { VideoStudioService, registerVisualRoutes } from "@seo-master/module-visual";
-import { VoiceService, registerVoiceRoutes } from "@seo-master/module-voice";
+import { VoiceoverService, registerVoiceRoutes } from "@seo-master/module-voice";
 import { ElevenLabsProvider, GeminiImageProvider, type ImageProvider, type TTSProvider } from "@seo-master/ai";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
@@ -91,8 +91,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const channelsService = new ChannelService({ db: handle.db, core: agentCoreService, directory, storage: media, youtube: new YouTubeDataClient({ apiKey: config.YOUTUBE_API_KEY }), log: app.log });
   // Visual Production Studio: geração (Gemini/vetor), Asset Creator, composição e clipe de profundidade.
   const visual = new VideoStudioService({ db: handle.db, core: agentCoreService, credits, image, storage: media, log: app.log });
-  const voice = new VoiceService({
-    db: handle.db, tts, credits, storage: media, log: app.log,
+  const voice = new VoiceoverService({
+    db: handle.db, tts, credits, storage: media, log: app.log, core: agentCoreService,
     integrations: { addToVideo: (a, videoId, fileId) => visual.addAudioFile(a, videoId, fileId, "narration"), addToShort: (a, shortId, fileId) => shorts.addGeneratedAudio(a, shortId, fileId) },
   });
   const events = new OutboxDispatcher(handle.db, app.log);

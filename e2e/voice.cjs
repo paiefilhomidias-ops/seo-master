@@ -28,7 +28,7 @@ const B = 'http://localhost:3100';
 
   await step('navegação, status do provedor e nova narração com divisão automática', async () => {
     await p.goto(B + '/', { waitUntil: 'networkidle' });
-    await p.getByRole('link', { name: 'Sentence Sync' }).click();
+    await p.getByRole('link', { name: 'Voiceover Architect' }).click();
     await p.waitForURL(/\/narracao$/);
     await p.getByTestId('voice-status').getByText(/conectada/).waitFor();
     await p.getByText('Nenhuma narração').waitFor();
@@ -41,6 +41,7 @@ const B = 'http://localhost:3100';
     await d.getByRole('button', { name: 'Criar e dividir em frases' }).click();
     await p.waitForURL(/\/narracao\/[0-9a-f-]{36}$/);
     url = p.url();
+    await p.getByRole('tab', { name: 'Frases (Sentence Sync)' }).click();
     await allStatus('missing', 3);
     await seg(1).getByText('Você sabia que o Sr. Silva economizou R$ 2.500,00 em 3 meses?').waitFor();
   });
@@ -110,7 +111,7 @@ const B = 'http://localhost:3100';
     await seg(1).getByLabel('Pausa após a frase 1 (ms)').fill('600');
     await seg(1).getByLabel('Pausa após a frase 1 (ms)').blur();
     await p.waitForFunction(() => document.querySelector('[aria-label="Pausa após a frase 1 (ms)"]').value === '600');
-    await p.getByRole('tab', { name: 'Montagem e exportação' }).click();
+    await p.getByRole('tab', { name: 'Montagem', exact: true }).click();
     await p.getByLabel('Pausa entre parágrafos (ms)').fill('900');
     await p.getByRole('button', { name: 'Salvar configurações' }).click();
     await p.getByRole('button', { name: 'Montar narração completa' }).click();
@@ -125,9 +126,25 @@ const B = 'http://localhost:3100';
     if (!srt.includes('Pois é, dá para fazer!') || !srt.includes('-->')) throw new Error('SRT inválido: ' + srt.slice(0, 200));
   });
 
-  await step('enviar a narração para um vídeo do Visual Studio', async () => {
+  await step('Revisão e exportação: pronúncia (STT), aprovação obrigatória e envio ao vídeo', async () => {
     const vid = await api('POST', '/visual/videos', { name: 'Vídeo com narração', compositionIds: [] });
-    await p.reload({ waitUntil: 'networkidle' });
+    const id = url.split('/').pop();
+    const job = (await api('GET', `/voice/projects/${id}/jobs`)).find((j) => j.kind === 'assemble' && j.status === 'done');
+    const dl = await p.request.get(`${B}/api/voice/files/${job.result.fileId}?download=1`);
+    if (dl.status() !== 409) throw new Error('download sem revisão deveria ser bloqueado: ' + dl.status());
+    await p.getByRole('tab', { name: 'Revisão e exportação' }).click();
+    await p.getByText('Naturalidade, entonação e fluidez (não avaliado):').waitFor();
+    if (await p.getByRole('button', { name: 'Usar no vídeo' }).count()) throw new Error('envio liberado antes da aprovação');
+    await p.getByRole('button', { name: 'Conferir pronúncia (Speech-to-Text)' }).click();
+    const item = p.getByRole('list', { name: 'Itens da revisão' }).getByRole('listitem').filter({ hasText: 'pronúncia' });
+    await item.getByText(/simples/).waitFor({ timeout: 20000 });
+    await item.getByRole('button', { name: 'Ajustar' }).click();
+    await p.getByTestId('regen-dialog').waitFor();
+    await p.keyboard.press('Escape');
+    await p.getByRole('button', { name: 'Aprovar para exportação' }).click();
+    await p.getByTestId('export-area').waitFor();
+    const ok = await p.request.get(`${B}/api/voice/files/${job.result.fileId}?download=1`);
+    if (ok.status() !== 200) throw new Error('download após aprovação falhou: ' + ok.status());
     await p.getByLabel('Vídeo do Visual Studio').selectOption({ label: 'Vídeo com narração' });
     await p.getByRole('button', { name: 'Usar no vídeo' }).click();
     await p.getByText('Adicionada como faixa de narração do vídeo.').waitFor();
@@ -135,27 +152,14 @@ const B = 'http://localhost:3100';
     if (v.timeline.audio.length !== 1 || v.timeline.audio[0].kind !== 'narration') throw new Error('faixa não adicionada');
   });
 
-  await step('Voiceover Review: medições e conferência de pronúncia (Speech-to-Text)', async () => {
-    await p.getByRole('tab', { name: 'Voiceover Review' }).click();
-    await p.getByTestId('review-overall').getByText('0 de 3').waitFor();
-    await p.getByText('Naturalidade, entonação e fluidez:').waitFor();
-    await p.getByRole('button', { name: 'Conferir pronúncia (Speech-to-Text)' }).click();
-    await p.getByTestId('review-overall').getByText('3 de 3').waitFor({ timeout: 20000 });
-    const item = p.getByRole('list', { name: 'Pontos de atenção' }).getByRole('listitem').filter({ hasText: 'pronúncia' });
-    await item.getByText(/simples/).waitFor();
-    await item.getByRole('button', { name: 'Ajustar' }).click();
-    await p.getByTestId('regen-dialog').waitFor();
-    await p.keyboard.press('Escape');
-  });
-
   await step('roteiro: documento enviado e nova divisão preservando os áudios', async () => {
-    await p.getByRole('tab', { name: 'Roteiro e divisão' }).click();
+    await p.getByRole('tab', { name: 'Roteiro e adaptação' }).click();
     await p.getByLabel('Documento do roteiro').setInputFiles({ name: 'roteiro.txt', mimeType: 'text/plain', buffer: Buffer.from('Você sabia que o Sr. Silva economizou R$ 2.500,00 em 3 meses?\n\nUma frase nova no fim.') });
     await p.getByTestId('split-preview').getByText('2 segmento(s)').waitFor();
     await p.getByRole('button', { name: 'Dividir em frases' }).click();
     await p.getByRole('dialog').getByRole('button', { name: 'Dividir' }).click();
     await p.getByText('Frases atualizadas.').waitFor();
-    await p.getByRole('tab', { name: 'Frases' }).click();
+    await p.getByRole('tab', { name: 'Frases (Sentence Sync)' }).click();
     await p.waitForFunction(() => [...document.querySelectorAll('[data-testid=segment]')].map((e) => e.dataset.status).join() === 'ready,missing');
   });
 

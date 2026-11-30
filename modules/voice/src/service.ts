@@ -5,13 +5,14 @@ import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { ELEVEN_STT_MODEL, TTSError, enforcesLanguage, type TTSModel, type TTSProvider, type TTSVoice } from "@seo-master/ai";
+import type { AgentCoreService } from "@seo-master/agent-core";
 import { InsufficientCreditsError, creditsFor, type CreditGate } from "@seo-master/billing";
 import {
-  AgentTaskOutput, Assembly, AudioMetrics, Segmentation, ShortDoc, TakeTranscript, VoiceConfig, categoryOfMime,
+  AgentTaskOutput, Assembly, AudioMetrics, ExportApproval, Segmentation, ShortDoc, TakeTranscript, VoiceConfig, categoryOfMime,
   type AssemblyResult, type ScriptSourceDTO, type SegmentDTO, type SegmentStatus, type TakeDTO, type VoiceJobDTO, type VoiceProjectDTO, type VoiceReviewDTO, type VoiceStatusDTO,
 } from "@seo-master/contracts";
 import {
-  agentConversations, agentMessages, asSystem, channels, files, projectFiles, projectTasks, projects, shortsProjects, taskResults, voiceJobs, voiceProjects, voiceSegments, voiceTakes, withUser, type Database, type Tx,
+  agentConversations, agentMessages, asSystem, channels, files, projectFiles, projectTasks, projects, shortsProjects, taskResults, usageEvents, voiceFullTakes, voiceJobs, voiceProjects, voiceSegments, voiceTakes, withUser, type Database, type Tx,
 } from "@seo-master/db";
 import { analyzeAudio, assembleNarration, documentText, toSrt, wordsFromAlignment } from "./audio";
 import { compareWords, normWords, splitScript, HARD_MAX } from "./split";
@@ -27,21 +28,24 @@ export type VoiceIntegrations = {
   addToVideo?: (a: Actor, videoId: string, fileId: string) => Promise<unknown>;
   addToShort?: (a: Actor, shortId: string, fileId: string) => Promise<unknown>;
 };
-export type VoiceDeps = { db: Database; tts: TTSProvider; credits: CreditGate; storage: VoiceStorage; integrations?: VoiceIntegrations; log?: { error: (o: unknown, m?: string) => void }; concurrency?: number };
+export type VoiceDeps = { db: Database; tts: TTSProvider; credits: CreditGate; storage: VoiceStorage; integrations?: VoiceIntegrations; core?: AgentCoreService; log?: { error: (o: unknown, m?: string) => void }; concurrency?: number };
 
-export type VoiceErrorCode = "not_found" | "conflict" | "validation_error" | "unavailable" | "insufficient_credits" | "provider_error";
+export type VoiceErrorCode = "not_found" | "conflict" | "validation_error" | "unavailable" | "insufficient_credits" | "budget_exceeded" | "provider_error" | "review_required";
 export class VoiceError extends Error {
   constructor(readonly code: VoiceErrorCode, message: string) {
     super(message);
   }
 }
-export const VOICE_HTTP: Record<VoiceErrorCode, number> = { not_found: 404, conflict: 409, validation_error: 400, unavailable: 503, insufficient_credits: 402, provider_error: 502 };
+export const VOICE_HTTP: Record<VoiceErrorCode, number> = { not_found: 404, conflict: 409, validation_error: 400, unavailable: 503, insufficient_credits: 402, budget_exceeded: 402, provider_error: 502, review_required: 409 };
 
 type ProjectRow = typeof voiceProjects.$inferSelect;
 type SegmentRow = typeof voiceSegments.$inferSelect;
 type TakeRow = typeof voiceTakes.$inferSelect;
-type JobRow = typeof voiceJobs.$inferSelect;
-const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
+export type JobRow = typeof voiceJobs.$inferSelect;
+type FullTakeRow = typeof voiceFullTakes.$inferSelect;
+/** Texto da narração inteira: as frases atuais, com parágrafos preservados. */
+export const fullTextOf = (segs: { text: string; paragraphEnd: boolean }[]) => segs.map((s, i) => s.text + (i === segs.length - 1 ? "" : s.paragraphEnd ? "\n\n" : " ")).join("").trim();
+export const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
 const MAX_SEGMENTS = 600;
 const STATUS_LABEL: Record<SegmentStatus, string> = { missing: "Sem áudio", queued: "Na fila", generating: "Gerando", ready: "Pronto", outdated: "Desatualizado", review: "Nova versão para aprovar", error: "Erro" };
 export { STATUS_LABEL };
@@ -65,12 +69,12 @@ export class VoiceService {
   private loop: Promise<void> | null = null;
   private cache: { at: number; voices: TTSVoice[]; models: TTSModel[] } | null = null;
 
-  constructor(private readonly d: VoiceDeps) {}
+  constructor(protected readonly d: VoiceDeps) {}
 
-  private tx<T>(a: Actor, fn: (tx: Tx) => Promise<T>) {
+  protected tx<T>(a: Actor, fn: (tx: Tx) => Promise<T>) {
     return withUser(this.d.db, a.userId, fn);
   }
-  private async withTmp<T>(fn: (dir: string) => Promise<T>) {
+  protected async withTmp<T>(fn: (dir: string) => Promise<T>) {
     const dir = await mkdtemp(join(tmpdir(), "sm-voice-"));
     try {
       return await fn(dir);
@@ -78,14 +82,14 @@ export class VoiceService {
       await rm(dir, { recursive: true, force: true });
     }
   }
-  private async storeFile(a: Actor, data: { buf: Buffer; name: string; mimeType: string }) {
+  protected async storeFile(a: Actor, data: { buf: Buffer; name: string; mimeType: string }) {
     const id = randomUUID();
     const key = `${a.workspaceId}/${id}`;
     await this.d.storage.put(key, data.buf);
     await this.tx(a, (t) => t.insert(files).values({ id, workspaceId: a.workspaceId, uploadedBy: a.userId, name: data.name, mimeType: data.mimeType, size: data.buf.length, storageKey: key, sha256: createHash("sha256").update(data.buf).digest("hex") }));
     return id;
   }
-  private async fileOf(tx: Tx, a: Actor, fileId: string) {
+  protected async fileOf(tx: Tx, a: Actor, fileId: string) {
     const [f] = await tx.select().from(files).where(and(eq(files.id, fileId), eq(files.workspaceId, a.workspaceId)));
     if (!f || f.deletedAt) throw new VoiceError("not_found", "Arquivo não encontrado.");
     return f;
@@ -107,7 +111,7 @@ export class VoiceService {
     };
   }
 
-  private async catalog() {
+  protected async catalog() {
     if (!this.d.tts.available) return { voices: [], models: [] };
     if (this.cache && Date.now() - this.cache.at < 5 * 60_000) return this.cache;
     try {
@@ -128,12 +132,12 @@ export class VoiceService {
 
   /* ---------------- Projetos ---------------- */
 
-  private async loadProject(tx: Tx, a: Actor, id: string) {
+  protected async loadProject(tx: Tx, a: Actor, id: string) {
     const [p] = await tx.select().from(voiceProjects).where(and(eq(voiceProjects.id, id), eq(voiceProjects.workspaceId, a.workspaceId)));
     if (!p) throw new VoiceError("not_found", "Narração não encontrada.");
     return p;
   }
-  private async checkRefs(tx: Tx, a: Actor, projectId?: string | null, channelId?: string | null) {
+  protected async checkRefs(tx: Tx, a: Actor, projectId?: string | null, channelId?: string | null) {
     if (projectId) {
       const [p] = await tx.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.workspaceId, a.workspaceId)));
       if (!p) throw new VoiceError("validation_error", "Projeto inválido.");
@@ -143,11 +147,11 @@ export class VoiceService {
       if (!c) throw new VoiceError("validation_error", "Canal inválido.");
     }
   }
-  private async segRows(tx: Tx, pid: string) {
+  protected async segRows(tx: Tx, pid: string) {
     return tx.select().from(voiceSegments).where(and(eq(voiceSegments.voiceProjectId, pid), isNull(voiceSegments.removedAt))).orderBy(asc(voiceSegments.position));
   }
 
-  private takeDTO(t: TakeRow, current: boolean): TakeDTO {
+  protected takeDTO(t: TakeRow | FullTakeRow, current: boolean): TakeDTO {
     const al = t.alignment as { characters: string[]; starts: number[]; ends: number[] } | null;
     return {
       id: t.id, version: t.version, text: t.text, config: VoiceConfig.parse(t.settings), fileId: t.fileId, durationMs: t.durationMs, status: t.status, current, characters: t.characters, credits: t.credits,
@@ -155,7 +159,7 @@ export class VoiceService {
     };
   }
 
-  private async projectDTO(tx: Tx, a: Actor, p: ProjectRow): Promise<VoiceProjectDTO> {
+  protected async projectDTO(tx: Tx, a: Actor, p: ProjectRow): Promise<VoiceProjectDTO> {
     const segs = await this.segRows(tx, p.id);
     const ids = segs.map((s) => s.id);
     const takes = ids.length ? await tx.select().from(voiceTakes).where(inArray(voiceTakes.segmentId, ids)).orderBy(desc(voiceTakes.version)) : [];
@@ -189,7 +193,28 @@ export class VoiceService {
     });
     const [pr] = p.projectId ? await tx.select({ id: projects.id, name: projects.name }).from(projects).where(eq(projects.id, p.projectId)) : [];
     const [ch] = p.channelId ? await tx.select({ id: channels.id, name: channels.name }).from(channels).where(eq(channels.id, p.channelId)) : [];
+    // Narração inteira (Voiceover Architect)
+    const fullText = fullTextOf(segs);
+    const fulls = await tx.select().from(voiceFullTakes).where(eq(voiceFullTakes.voiceProjectId, p.id)).orderBy(desc(voiceFullTakes.version));
+    const fcur = fulls.find((t) => t.id === p.currentFullTakeId) ?? null;
+    const fcand = fulls.find((t) => t.status === "candidate" && t.id !== p.currentFullTakeId) ?? null;
+    const fjob = (await tx.select().from(voiceJobs).where(and(eq(voiceJobs.voiceProjectId, p.id), eq(voiceJobs.kind, "full"))).orderBy(desc(voiceJobs.createdAt)).limit(1))[0];
+    const ffresh = fcur ? fcur.hash === audioHash(fullText, settings) : false;
+    const fbusy = fjob && ["queued", "running"].includes(fjob.status) ? fjob : null;
+    const ferror = fjob?.status === "failed" && (!fcur || fjob.createdAt > fcur.createdAt) ? fjob.error : null;
+    const fstatus = fbusy ? (fbusy.status === "running" ? "generating" : "queued") : fcand ? "review" : !fcur ? (ferror ? "error" : "missing") : ffresh ? "ready" : "outdated";
+    const [sp] = await tx.select({ n: sql<number>`coalesce(sum(${usageEvents.credits}), 0)::int` }).from(usageEvents).where(and(eq(usageEvents.workspaceId, p.workspaceId), eq(usageEvents.refType, "voice_project"), eq(usageEvents.refId, p.id)));
+    const lastAsm = (await tx.select().from(voiceJobs).where(and(eq(voiceJobs.voiceProjectId, p.id), eq(voiceJobs.kind, "assemble"), eq(voiceJobs.status, "done"))).orderBy(desc(voiceJobs.createdAt)).limit(1))[0];
+    const asmRes = lastAsm?.result as AssemblyResult | undefined;
+    const outputs: VoiceProjectDTO["outputs"] = [];
+    if (fcur) outputs.push({ kind: "full", fileId: fcur.fileId, srtFileId: null, durationMs: fcur.durationMs, label: `Narração inteira v${fcur.version}`, createdAt: iso(fcur.createdAt)! });
+    if (asmRes) outputs.push({ kind: "assembly", fileId: asmRes.fileId, srtFileId: asmRes.srtFileId, durationMs: asmRes.durationMs, label: `Montagem frase a frase (${asmRes.format.toUpperCase()})`, createdAt: iso(lastAsm!.finishedAt ?? lastAsm!.createdAt)! });
+    const approval = p.exportApproval ? ExportApproval.safeParse(p.exportApproval).data ?? null : null;
     return {
+      full: { status: fstatus, text: fullText, chars: fullText.length, estimatedCredits: fullText ? creditsFor({ model: settings.modelId, inputTokens: fullText.length, outputTokens: 0 }) : 0, current: fcur ? this.takeDTO(fcur, true) : null, candidate: fcand ? this.takeDTO(fcand, false) : null, takes: fulls.length, lastError: ferror },
+      budget: { limit: p.budgetCredits, spent: sp?.n ?? 0 },
+      exportApproval: approval && outputs.some((o) => o.fileId === approval.fileId) ? approval : null,
+      outputs,
       id: p.id, name: p.name, script: p.script, source: p.source as VoiceProjectDTO["source"], sourceRef: p.sourceRef, project: pr ?? null, channel: ch ?? null,
       settings, segmentation: Segmentation.parse(p.segmentation ?? {}), assembly: asm, revision: p.revision, segments, totals, updatedAt: iso(p.updatedAt)!,
     };
@@ -238,10 +263,10 @@ export class VoiceService {
     return this.get(a, id);
   }
 
-  private async touch(tx: Tx, id: string) {
+  protected async touch(tx: Tx, id: string) {
     await tx.update(voiceProjects).set({ revision: sql`${voiceProjects.revision} + 1`, updatedAt: new Date() }).where(eq(voiceProjects.id, id));
   }
-  private async renumber(tx: Tx, pid: string, ordered: string[]) {
+  protected async renumber(tx: Tx, pid: string, ordered: string[]) {
     for (const [i, sid] of ordered.entries()) await tx.update(voiceSegments).set({ position: i, updatedAt: new Date() }).where(eq(voiceSegments.id, sid));
     void pid;
   }
@@ -278,7 +303,7 @@ export class VoiceService {
 
   /* ---------------- Segmentos ---------------- */
 
-  private async loadSeg(tx: Tx, a: Actor, sid: string) {
+  protected async loadSeg(tx: Tx, a: Actor, sid: string) {
     const [s] = await tx.select().from(voiceSegments).where(and(eq(voiceSegments.id, sid), eq(voiceSegments.workspaceId, a.workspaceId), isNull(voiceSegments.removedAt)));
     if (!s) throw new VoiceError("not_found", "Frase não encontrada.");
     return s;
@@ -410,6 +435,29 @@ export class VoiceService {
     return this.get(a, pid);
   }
 
+  /** Limite de créditos da narração: gasto registrado + estimativa da operação não pode passar do limite. */
+  protected async assertBudget(tx: Tx, a: Actor, p: ProjectRow, estimate: number) {
+    try {
+      await this.d.credits.assertCanSpend(tx, a.workspaceId);
+    } catch (e) {
+      if (e instanceof InsufficientCreditsError) throw new VoiceError("insufficient_credits", e.message);
+      throw e;
+    }
+    if (p.budgetCredits == null) return;
+    const [sp] = await tx.select({ n: sql<number>`coalesce(sum(${usageEvents.credits}), 0)::int` }).from(usageEvents).where(and(eq(usageEvents.workspaceId, a.workspaceId), eq(usageEvents.refType, "voice_project"), eq(usageEvents.refId, p.id)));
+    const spent = sp?.n ?? 0;
+    if (spent + estimate > p.budgetCredits) throw new VoiceError("budget_exceeded", `Limite de créditos desta narração: ${p.budgetCredits}. Já usados: ${spent}; esta operação estima ${estimate}. Aumente o limite para continuar.`);
+  }
+
+  /** Exportar (baixar, enviar ao projeto, vídeo ou Short) só depois da revisão aprovada para aquele arquivo. */
+  protected async assertExportable(tx: Tx, a: Actor, fileId: string) {
+    const rows = await tx.select({ id: voiceProjects.id, approval: voiceProjects.exportApproval }).from(voiceProjects).where(and(eq(voiceProjects.workspaceId, a.workspaceId), sql`(${voiceProjects.exportApproval}->>'fileId' = ${fileId} or ${voiceProjects.exportApproval}->>'srtFileId' = ${fileId})`));
+    if (!rows.length) throw new VoiceError("review_required", "Revise e aprove a narração antes de exportar (aba Revisão e exportação).");
+  }
+  async assertDownloadable(a: Actor, fileId: string) {
+    await this.tx(a, (tx) => this.assertExportable(tx, a, fileId));
+  }
+
   /* ---------------- Geração (assíncrona) ---------------- */
 
   /**
@@ -435,12 +483,7 @@ export class VoiceService {
         if (!m) throw new VoiceError("validation_error", `Modelo “${cfg.modelId}” indisponível na conta ElevenLabs.`);
         if (t.text.length > Math.min(m.maxChars, HARD_MAX)) throw new VoiceError("validation_error", `A frase ${t.number} passa do limite do modelo.`);
       }
-      try {
-        await this.d.credits.assertCanSpend(tx, a.workspaceId);
-      } catch (e) {
-        if (e instanceof InsufficientCreditsError) throw new VoiceError("insufficient_credits", e.message);
-        throw e;
-      }
+      await this.assertBudget(tx, a, p, targets.reduce((n, t) => n + creditsFor({ model: effective(p, segs.find((s) => s.id === t.id)!).modelId, inputTokens: t.text.length, outputTokens: 0 }), 0));
       const rows = await tx.insert(voiceJobs).values(targets.map((t) => ({ workspaceId: a.workspaceId, voiceProjectId: pid, segmentId: t.id, kind: "generate" as const, input: { force: Boolean(input.force), number: t.number }, createdBy: a.userId }))).returning();
       await tx.update(voiceSegments).set({ lastError: null }).where(inArray(voiceSegments.id, targets.map((t) => t.id)));
       return rows.map((r) => r.id);
@@ -485,7 +528,7 @@ export class VoiceService {
       });
       const fileId = await this.storeFile(a, { buf: res.audio, name: `frase-${ctx.number}-v${ctx.next}.mp3`, mimeType: res.mimeType });
       const takeId = await this.tx(a, async (tx) => {
-        const credits = await this.d.credits.charge(tx, a, { provider: "elevenlabs", model: ctx.cfg.modelId, inputTokens: res.characters, outputTokens: 0 }, { purpose: "voice.tts", refType: "voice_segment", refId: ctx.s.id });
+        const credits = await this.d.credits.charge(tx, a, { provider: "elevenlabs", model: ctx.cfg.modelId, inputTokens: res.characters, outputTokens: 0 }, { purpose: "voice.tts", refType: "voice_project", refId: ctx.p.id });
         const first = !ctx.s.currentTakeId;
         if (!first) await this.supersede(tx, ctx.s.id, null);
         const [t] = await tx.insert(voiceTakes).values({ workspaceId: a.workspaceId, segmentId: ctx.s.id, version: ctx.next, text: ctx.s.text, settings: ctx.cfg, hash: ctx.hash, fileId, durationMs: metrics.durationMs, alignment: res.alignment, metrics, requestId: res.requestId, characters: res.characters, credits, status: first ? "approved" : "candidate", createdBy: a.userId }).returning();
@@ -502,7 +545,7 @@ export class VoiceService {
   }
 
   /** Uma candidata por vez: a anterior ainda não aprovada fica no histórico como descartada. */
-  private async supersede(tx: Tx, segmentId: string, keep: string | null) {
+  protected async supersede(tx: Tx, segmentId: string, keep: string | null) {
     const conds = [eq(voiceTakes.segmentId, segmentId), eq(voiceTakes.status, "candidate")];
     await tx.update(voiceTakes).set({ status: "discarded" }).where(keep ? and(...conds, sql`${voiceTakes.id} <> ${keep}`) : and(...conds));
   }
@@ -557,19 +600,18 @@ export class VoiceService {
   /* ---------------- Voiceover Review ---------------- */
 
   /** Confere a pronúncia: transcreve o áudio aprovado (ElevenLabs Speech-to-Text) e compara com o texto. */
-  async transcribe(a: Actor, pid: string, input: { segmentIds?: string[] }) {
+  async transcribe(a: Actor, pid: string, input: { segmentIds?: string[]; full?: boolean }) {
     if (!this.d.tts.available) throw new VoiceError("unavailable", "ElevenLabs não configurada (ELEVENLABS_API_KEY ausente).");
     const jobId = await this.tx(a, async (tx) => {
-      const dto = await this.projectDTO(tx, a, await this.loadProject(tx, a, pid));
-      const targets = dto.segments.filter((s) => s.current && (!input.segmentIds || input.segmentIds.includes(s.id)));
-      if (!targets.length) throw new VoiceError("conflict", "Nenhuma frase com áudio para conferir.");
-      try {
-        await this.d.credits.assertCanSpend(tx, a.workspaceId);
-      } catch (e) {
-        if (e instanceof InsufficientCreditsError) throw new VoiceError("insufficient_credits", e.message);
-        throw e;
-      }
-      const [j] = await tx.insert(voiceJobs).values({ workspaceId: a.workspaceId, voiceProjectId: pid, kind: "transcribe", input: { takeIds: targets.map((s) => s.current!.id) }, createdBy: a.userId }).returning();
+      const p = await this.loadProject(tx, a, pid);
+      const dto = await this.projectDTO(tx, a, p);
+      const full = input.full ? dto.full.current : null;
+      if (input.full && !full) throw new VoiceError("conflict", "A narração inteira ainda não foi gerada.");
+      const targets = input.full ? [] : dto.segments.filter((s) => s.current && (!input.segmentIds || input.segmentIds.includes(s.id)));
+      if (!input.full && !targets.length) throw new VoiceError("conflict", "Nenhuma frase com áudio para conferir.");
+      const seconds = full ? Math.ceil(full.durationMs / 1000) : targets.reduce((n, s) => n + Math.max(1, Math.ceil(s.current!.durationMs / 1000)), 0);
+      await this.assertBudget(tx, a, p, creditsFor({ model: ELEVEN_STT_MODEL, inputTokens: seconds, outputTokens: 0 }));
+      const [j] = await tx.insert(voiceJobs).values({ workspaceId: a.workspaceId, voiceProjectId: pid, kind: "transcribe", input: { takeIds: targets.map((s) => s.current!.id), fullTakeIds: full ? [full.id] : [] }, createdBy: a.userId }).returning();
       return j!.id;
     });
     this.enqueue(jobId);
@@ -580,6 +622,22 @@ export class VoiceService {
     const a = { userId: job.createdBy, workspaceId: job.workspaceId };
     const ids = (job.input as { takeIds: string[] }).takeIds;
     let checked = 0;
+    for (const id of (job.input as { fullTakeIds?: string[] }).fullTakeIds ?? []) {
+      if (signal.aborted) throw new Error("Cancelado.");
+      const { take, path } = await this.tx(a, async (tx) => {
+        const [take] = await tx.select().from(voiceFullTakes).where(and(eq(voiceFullTakes.id, id), eq(voiceFullTakes.workspaceId, a.workspaceId)));
+        return take ? { take, path: this.d.storage.localPath((await this.fileOf(tx, a, take.fileId)).storageKey) } : { take: null, path: "" };
+      });
+      if (!take) continue;
+      const res = await this.d.tts.transcribe({ audio: await readFile(path), fileName: `narracao-${take.version}.mp3`, languageCode: VoiceConfig.parse(take.settings).languageCode, signal });
+      const cmp = compareWords(take.text, res.text);
+      await this.tx(a, async (tx) => {
+        await this.d.credits.charge(tx, a, { provider: "elevenlabs", model: ELEVEN_STT_MODEL, inputTokens: Math.max(1, Math.ceil(take.durationMs / 1000)), outputTokens: 0 }, { purpose: "voice.stt", refType: "voice_project", refId: job.voiceProjectId });
+        await tx.update(voiceFullTakes).set({ transcript: { text: res.text, ...cmp, checkedAt: new Date().toISOString() } }).where(eq(voiceFullTakes.id, take.id));
+        await this.touch(tx, job.voiceProjectId);
+      });
+      checked++;
+    }
     for (const id of ids) {
       if (signal.aborted) throw new Error("Cancelado.");
       const { take, path, lang } = await this.tx(a, async (tx) => {
@@ -592,7 +650,7 @@ export class VoiceService {
       const res = await this.d.tts.transcribe({ audio: await readFile(path), fileName: `frase-${take.version}.mp3`, languageCode: lang, signal });
       const cmp = compareWords(take.text, res.text);
       await this.tx(a, async (tx) => {
-        await this.d.credits.charge(tx, a, { provider: "elevenlabs", model: ELEVEN_STT_MODEL, inputTokens: Math.max(1, Math.ceil(take.durationMs / 1000)), outputTokens: 0 }, { purpose: "voice.stt", refType: "voice_take", refId: take.id });
+        await this.d.credits.charge(tx, a, { provider: "elevenlabs", model: ELEVEN_STT_MODEL, inputTokens: Math.max(1, Math.ceil(take.durationMs / 1000)), outputTokens: 0 }, { purpose: "voice.stt", refType: "voice_project", refId: job.voiceProjectId });
         await tx.update(voiceTakes).set({ transcript: { text: res.text, ...cmp, checkedAt: new Date().toISOString() } }).where(eq(voiceTakes.id, take.id));
         await this.touch(tx, job.voiceProjectId);
       });
@@ -691,7 +749,7 @@ export class VoiceService {
     const ctrl = new AbortController();
     this.running.set(id, ctrl);
     try {
-      const result = job.kind === "generate" ? await this.runGenerate(job, ctrl.signal) : job.kind === "assemble" ? await this.runAssemble(job) : await this.runTranscribe(job, ctrl.signal);
+      const result = job.kind === "generate" ? await this.runGenerate(job, ctrl.signal) : job.kind === "assemble" ? await this.runAssemble(job) : job.kind === "full" ? await this.runFull(job, ctrl.signal) : await this.runTranscribe(job, ctrl.signal);
       await asSystem(this.d.db, (tx) => tx.update(voiceJobs).set({ status: "done", result, error: null, finishedAt: new Date(), updatedAt: new Date() }).where(and(eq(voiceJobs.id, id), eq(voiceJobs.status, "running"))));
     } catch (e) {
       const cancelled = ctrl.signal.aborted || (e instanceof TTSError && e.code === "cancelled");
@@ -705,9 +763,14 @@ export class VoiceService {
     }
   }
 
-  private jobDTO(j: JobRow): VoiceJobDTO {
+  /** Narração inteira (implementada no Voiceover Architect). */
+  protected async runFull(_job: JobRow, _signal: AbortSignal): Promise<unknown> {
+    throw new Error("Geração da narração inteira indisponível.");
+  }
+
+  protected jobDTO(j: JobRow): VoiceJobDTO {
     const n = (j.input as { number?: number }).number;
-    const label = j.kind === "generate" ? `Gerar frase ${n ?? ""}${(j.input as { force?: boolean }).force ? " (nova versão)" : ""}` : j.kind === "assemble" ? "Montar narração completa" : "Conferir pronúncia (Speech-to-Text)";
+    const label = j.kind === "generate" ? `Gerar frase ${n ?? ""}${(j.input as { force?: boolean }).force ? " (nova versão)" : ""}` : j.kind === "assemble" ? "Montar narração completa" : j.kind === "full" ? `Gerar narração inteira${(j.input as { force?: boolean }).force ? " (nova versão)" : ""}` : "Conferir pronúncia (Speech-to-Text)";
     return { id: j.id, kind: j.kind, status: j.status, error: j.error, segmentId: j.segmentId, label, result: j.result ?? null, createdAt: iso(j.createdAt)!, finishedAt: iso(j.finishedAt) };
   }
   async jobsByIds(a: Actor, ids: string[]) {
@@ -765,7 +828,7 @@ export class VoiceService {
     });
   }
 
-  async importSource(a: Actor, ref: string) {
+  async importSource(a: Actor, ref: string): Promise<{ text: string; source: VoiceProjectDTO["source"]; sourceRef: string }> {
     const [kind, id] = ref.split(":") as [string, string];
     if (!id || !/^[0-9a-f-]{36}$/.test(id)) throw new VoiceError("validation_error", "Origem inválida.");
     return this.tx(a, async (tx) => {
@@ -813,17 +876,24 @@ export class VoiceService {
     await this.tx(a, async (tx) => {
       await this.checkRefs(tx, a, projectId, null);
       const f = await this.fileOf(tx, a, fileId);
+      await this.assertExportable(tx, a, fileId);
       await tx.insert(projectFiles).values({ workspaceId: a.workspaceId, projectId, fileId: f.id, category: categoryOfMime(f.mimeType), source: "upload", addedBy: a.userId }).onConflictDoNothing();
     });
   }
   async toVideo(a: Actor, fileId: string, videoId: string) {
     if (!this.d.integrations?.addToVideo) throw new VoiceError("unavailable", "Integração com o Visual Studio indisponível.");
-    await this.tx(a, (tx) => this.fileOf(tx, a, fileId));
+    await this.tx(a, async (tx) => {
+      await this.fileOf(tx, a, fileId);
+      await this.assertExportable(tx, a, fileId);
+    });
     return this.d.integrations.addToVideo(a, videoId, fileId);
   }
   async toShort(a: Actor, fileId: string, shortId: string) {
     if (!this.d.integrations?.addToShort) throw new VoiceError("unavailable", "Integração com o Shorts Architect indisponível.");
-    await this.tx(a, (tx) => this.fileOf(tx, a, fileId));
+    await this.tx(a, async (tx) => {
+      await this.fileOf(tx, a, fileId);
+      await this.assertExportable(tx, a, fileId);
+    });
     return this.d.integrations.addToShort(a, shortId, fileId);
   }
 }

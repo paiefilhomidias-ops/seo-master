@@ -197,6 +197,20 @@
       "when": 1795997528766,
       "tag": "0027_sentence_sync_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796048461304,
+      "tag": "0028_voiceover_architect",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796048462304,
+      "tag": "0029_voiceover_architect_rls",
+      "breakpoints": true
     }
   ]
 }
