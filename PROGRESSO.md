@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 29/11/2026 (Bloco 11 concluído, incluindo a Fase 2 — edição de vídeo). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 30/11/2026 (Bloco 14 — ElevenLabs Sentence Sync concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -20,12 +20,14 @@
 | 20 | Projects & AI Workspace | ✅ Concluído (canais sem conexão com o YouTube) |
 | 16 | Channel Architect (canais) | ✅ Concluído (YouTube Data API pronta para chave; Gemini/Analytics pendentes) |
 | 11 | Visual Production Studio | ✅ Concluído: imagem (Fase 1) e vídeo (Fase 2); Gemini pronto para chave |
+| 14 | ElevenLabs Sentence Sync | ✅ Concluído (API oficial pronta para chave `ELEVENLABS_API_KEY`) |
 
-**Testes:** 100 testes automatizados + 11 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, Channel Architect, Visual Studio com vídeo), todos passando após a Fase 2 do Bloco 11.
+**Testes:** 109 testes automatizados + 12 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync), todos passando após o Bloco 14.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
 - **Gemini (imagens):** opcional, variável `GEMINI_API_KEY` (modelo `gemini-2.5-flash-image`). Sem ela, o Visual Studio usa só ilustração vetorial e envios, e mostra o Gemini como não configurado.
+- **ElevenLabs (voz):** opcional, variável `ELEVENLABS_API_KEY`. Sem ela, o Sentence Sync prepara roteiro e frases, mas não gera áudio (a interface informa).
 - **YouTube Data API:** opcional, variável `YOUTUBE_API_KEY` (dados públicos de canais na reformulação). Sem ela, o usuário informa os dados.
 - **Processamento de vídeo** usa `ffmpeg`/`ffprobe` (com libx264, aac, libass) e fontes Inter instalados no servidor — requisito de produção.
 - **Código no GitHub:** `paiefilhomidias-ops/seo-master`, branch `claude/kind-ritchie-pljtam` (ainda sem pull request para `main`).
@@ -185,6 +187,20 @@ Detalhes em `docs/modules/VISUAL-STUDIO.md`. Fase 1 = edição visual de imagem;
 **Arquivos criados (Bloco 11):** `modules/visual/**` (imaging, service, routes; ui/: api, VisualHome, CompositionEditor; test/visual.test.ts), `packages/ai/src/image.ts`, `packages/contracts/src/visual.ts`, `packages/db/migrations/0022_visual_studio.sql`, `0023_visual_studio_rls.sql`, `apps/web/components/VisualRoutes.tsx`, `apps/web/app/(platform)/visual/**`, `e2e/visual.cjs`, `e2e/fixtures/referencia.png`, `docs/modules/VISUAL-STUDIO.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/ai/src/{index,models,registry}.ts`, `packages/agents/src/system.ts`, `packages/agent-core/src/execute.ts`, `packages/agent-core/test/core.test.ts`, `packages/contracts/src/index.ts`, `packages/ui/src/icons.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/{app,config}.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/core.cjs`, `e2e/README.md`.
 
+### Bloco 14 — ElevenLabs Sentence Sync (`modules/voice`, rotas `/narracao`, `/narracao/:id`)
+Detalhes em `docs/modules/SENTENCE-SYNC.md`.
+- **Adaptador oficial ElevenLabs** (`packages/ai/src/tts.ts`): vozes da conta (sem clonagem), modelos, assinatura, text-to-speech com tempos por caractere e contexto vizinho, speech-to-text (`scribe_v1`); erros mapeados; chave só no servidor.
+- **Divisão inteligente** determinística (pontuação, abreviações, números, Markdown, colchetes, parágrafos, listas, tamanho-alvo) e edição manual (editar, separar, unir, inserir, reordenar, remover, pausa e voz por frase); redivisão preserva os áudios de frases idênticas.
+- **Sincronização texto ↔ áudio**: cada frase guarda texto original/editado, versões de áudio com configuração exata, duração, tempos por palavra, medições, transcrição, créditos e estado; impressão digital detecta áudio desatualizado.
+- **Regeneração seletiva**: só o que mudou é gerado; "Regenerar Frase" cria candidata para comparar e aprovar; restaurar versões; reaproveitamento sem custo.
+- **Montagem** com pausas (padrão e por frase), aparar silêncios, MP3/WAV/M4A e legendas SRT com tempos reais; reprodução em sequência.
+- **Voiceover Review** só com medições reais (ritmo, volume, pausas, continuidade, saturação) e pronúncia via STT; naturalidade/entonação/fluidez declaradas como não avaliadas.
+- **Integrações**: Script Agent e Shorts (importar roteiro), documentos (TXT/MD/SRT/VTT/DOCX), projetos (arquivos), Visual Studio (faixa de narração do vídeo), Shorts (mídia de narração), créditos por frase.
+- Banco: `voice_projects`, `voice_segments`, `voice_takes`, `voice_jobs` — migrações `0026`, `0027`.
+
+**Arquivos criados (Bloco 14):** `packages/ai/src/tts.ts`, `packages/ai/test/tts.test.ts`, `packages/contracts/src/voice.ts`, `modules/voice/**` (split, audio, service, routes, fake [só testes], ui/: api, shared, VoiceHome, VoiceEditor; test/voice.test.ts), `packages/db/migrations/0026_sentence_sync.sql`, `0027_sentence_sync_rls.sql`, `apps/web/components/VoiceRoutes.tsx`, `apps/web/app/(platform)/narracao/**`, `e2e/voice.cjs`, `docs/modules/SENTENCE-SYNC.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/ai/src/{index,models,registry}.ts`, `packages/contracts/src/index.ts`, `packages/agents/src/catalog.ts`, `modules/visual/src/video.ts` (faixa a partir de arquivo), `modules/shorts/src/service.ts` (narração gerada), `modules/shorts/src/ui/{ScriptPanel,EditPanels}.tsx`, `apps/api/src/{app,config}.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `packages/agent-core/test/core.test.ts`, `e2e/core.cjs`, `e2e/README.md`, `docs/modules/SHORTS-ARCHITECT.md`.
+
 ---
 
 ## Decisões importantes
@@ -235,7 +251,7 @@ seo-master/
 │  │  ├─ src/ (app.ts, server.ts, auth.ts, files.ts, storage.ts, config.ts)
 │  │  └─ test/ (api.test.ts, e2e-server.ts — servidor com IA de teste)
 │  └─ web/                      Next.js
-│     ├─ app/(platform)/        rotas: / e chat/:id (AI Workspace), projetos/*, busca, canais/*, visual/*, ideias, sigma, agentes/* (inclui agentes/core), canvas/*, equipes/*, shorts/*, design-system, [module] (em breve)
+│     ├─ app/(platform)/        rotas: / e chat/:id (AI Workspace), projetos/*, busca, canais/*, visual/*, narracao/*, ideias, sigma, agentes/* (inclui agentes/core), canvas/*, equipes/*, shorts/*, design-system, [module] (em breve)
 │     ├─ components/            sidebar, rotas cliente dos módulos, providers
 │     └─ lib/modules.ts         registro de navegação dos módulos
 ├─ modules/
@@ -243,6 +259,7 @@ seo-master/
 │  ├─ sigma/                    Sigma Agent (core, engine, runner, service, planner, policy, prompts, routes, ui/)
 │  ├─ canvas/                   Agent Canvas (derive, service, routes com SSE, ui/)
 │  ├─ teams/                    AI Teams (context, service, routes, ui/)
+│  ├─ voice/                    ElevenLabs Sentence Sync (divisão, áudio ffmpeg, versões, montagem, revisão, ui/)
 │  ├─ visual/                   Visual Production Studio (imaging ffmpeg, service, routes, ui/)
 │  ├─ channels/                 Channel Architect (entrevista, manual versionado, reformulação, peças SVG/PNG, YouTube Data API, ui/)
 │  ├─ workspace/                Projects & AI Workspace (projetos, conversas, arquivos, tarefas, agenda, notificações, busca, ui/)
@@ -251,17 +268,17 @@ seo-master/
 ├─ packages/
 │  ├─ ui/                       Design System (tokens, componentes, chat, ícones, theme.css)
 │  ├─ contracts/                Schemas Zod compartilhados (ideas, sigma, agents, studio)
-│  ├─ db/                       Esquema Drizzle, migrações 0000–0025, RLS
+│  ├─ db/                       Esquema Drizzle, migrações 0000–0027, RLS
 │  ├─ ai/                       Provedores de IA, registro de provedores e saúde, catálogo de modelos, provedor de teste
 │  ├─ agent-core/               Agent Core: execução única, execuções, memória, comunicação, tarefas, monitor, rotas /api/core
 │  ├─ agents/                   Catálogo de agentes, agentes de sistema, contexto com orçamento, compilador de instruções, executor
 │  ├─ billing/                  Planos e créditos
 │  ├─ events/                   Despachante do outbox e ChangeHub (tempo real)
 │  └─ config/                   tsconfig base
-├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core, workspace, channels, visual) + fixtures de mídia
+├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core, workspace, channels, visual, voice) + fixtures de mídia
 └─ docs/
    ├─ ARQUITETURA.md, DESIGN-SYSTEM.md
-   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE, PROJECTS-WORKSPACE, CHANNEL-ARCHITECT, VISUAL-STUDIO)
+   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE, PROJECTS-WORKSPACE, CHANNEL-ARCHITECT, VISUAL-STUDIO, SENTENCE-SYNC)
 ```
 
 ---
@@ -269,9 +286,17 @@ seo-master/
 ## O que ainda falta
 
 ### Próximo passo recomendado
-Conexão com o YouTube por OAuth (Analytics, publicação dos vídeos exportados e dos Shorts, módulos Métricas e SpySEO),
-que depende de credenciais OAuth do Google Cloud. Alternativa sem credenciais: Thumbnail Architect usando a biblioteca
-e o editor de composição, ou textos/legendas animados no editor de vídeo.
+Configurar `ELEVENLABS_API_KEY` (e `ANTHROPIC_API_KEY`/`GEMINI_API_KEY`) e validar com vozes reais. Em seguida:
+conexão com o YouTube por OAuth (publicação dos vídeos e Shorts, Analytics, Métricas, SpySEO), que depende de
+credenciais OAuth do Google Cloud; ou, sem credenciais novas, transcrição automática no Shorts Architect usando o
+Speech-to-Text da ElevenLabs já integrado.
+
+### Pendências do Bloco 14
+- [ ] Testar com a API real da ElevenLabs (tudo foi verificado com um provedor de voz de teste e com o formato oficial das requisições).
+- [ ] VoiceScript Architect e Voiceover Architect não existem; a revisão de narração vive dentro do Sentence Sync.
+- [ ] Naturalidade, entonação e fluidez não são avaliadas (sem provedor de análise perceptiva).
+- [ ] Sigma: as tarefas do Sigma ainda não disparam a geração de narração automaticamente (importação manual do roteiro).
+- [ ] Usar o Speech-to-Text no Shorts Architect para transcrição automática dos vídeos enviados.
 
 ### Pendências do Bloco 11
 - [ ] Vídeo: textos e legendas animados, quadros-chave de recorte/profundidade, narração por voz sintética (sem provedor de TTS integrado), edição de vídeo gravado dentro do editor de cenas.

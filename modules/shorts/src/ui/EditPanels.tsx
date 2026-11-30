@@ -341,7 +341,7 @@ export function AudioPanel({ d, doc, updateDoc, onApply }: Props) {
         </div>
       </section>
       <Uploader d={d} onApply={onApply} roles={[{ value: "narration", label: "Narração (sua voz ou voz autorizada)", accept: "audio/mpeg,audio/wav,audio/mp4,audio/x-m4a,.m4a" }, { value: "music", label: "Música / trilha licenciada", accept: "audio/mpeg,audio/wav,audio/mp4,audio/x-m4a,.m4a" }]} />
-      <InlineAlert tone="neutral">Geração de narração com vozes sintéticas (Voiceover Architect / ElevenLabs) ainda não está integrada. Use gravações próprias ou vozes autorizadas.</InlineAlert>
+      <InlineAlert tone="neutral">Narração com voz sintética: gere no ElevenLabs Sentence Sync e use “Usar no Short” — ela chega aqui como narração. Também dá para enviar gravações próprias ou vozes autorizadas.</InlineAlert>
       <section>
         <L>Arquivos de áudio</L>
         {audios.length ? (

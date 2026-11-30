@@ -133,7 +133,7 @@ export function ScriptPanel({ d, draft, setDraft, updateDoc, act, busy }: { d: S
         <div><L htmlFor="s-cta">Chamada para ação</L><Input id="s-cta" value={s.cta} maxLength={300} onChange={(e) => setScript((x) => ({ ...x, cta: e.target.value }))} /></div>
         <div><L htmlFor="s-notes">Notas de produção</L><Textarea id="s-notes" rows={2} value={s.notes} maxLength={2000} onChange={(e) => setScript((x) => ({ ...x, notes: e.target.value }))} className="min-h-0" /></div>
       </section>
-      <p className="text-xs text-fg-subtle">Narração por voz sintética depende do Voiceover Architect (Bloco 13, ainda não integrado). Por enquanto, grave sua narração e envie na aba Áudio.</p>
+      <p className="text-xs text-fg-subtle">Para narração por voz sintética, use o ElevenLabs Sentence Sync (importa este roteiro, gera frase a frase e envia a narração a este Short). Também dá para enviar uma gravação própria na aba Áudio.</p>
     </div>
   );
 }

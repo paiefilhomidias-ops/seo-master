@@ -554,6 +554,19 @@ export class ShortsService {
     return this.get(actor, shortId);
   }
 
+  /** Narração gerada em outro módulo (ex.: ElevenLabs Sentence Sync) adicionada como mídia de narração. */
+  async addGeneratedAudio(actor: Actor, shortId: string, fileId: string) {
+    const { mediaId, key, name } = await this.tx(actor, async (tx) => {
+      await this.load(tx, actor, shortId);
+      const [row] = await tx.select().from(files).where(and(eq(files.id, fileId), eq(files.workspaceId, actor.workspaceId)));
+      if (!row || row.deletedAt || MIME_KIND[row.mimeType] !== "audio") throw new ShortsError("validation_error", "O arquivo não é um áudio deste workspace.");
+      const [m] = await tx.insert(shortsMedia).values({ workspaceId: actor.workspaceId, shortId, fileId, kind: "audio", role: "narration", rights: "generated", rightsConfirmedAt: new Date(), createdBy: actor.userId }).returning();
+      return { mediaId: m!.id, key: row.storageKey, name: row.name };
+    });
+    await this.measure(actor, shortId, mediaId, this.deps.storage.localPath(key), "audio", name);
+    return this.get(actor, shortId);
+  }
+
   /** Arquivos do projeto do Sigma vinculado (anexos), utilizáveis como mídia. */
   async projectFiles(actor: Actor, shortId: string) {
     const s = await this.tx(actor, (tx) => this.load(tx, actor, shortId));

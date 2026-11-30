@@ -15,8 +15,8 @@ Rotas: `/shorts` (biblioteca), `/shorts/pesquisa` (pesquisa e ideias), `/shorts/
 | Pesquisa de oportunidades | **Real** — busca na web do provedor de IA; fontes anexadas pelo código. Sem métricas privadas de outros canais. |
 | Roteiro, revisões, ajuste de duração, SEO, correções | **Real** — agentes contratados (Shorts Architect; Research Agent e SEO Agent quando contratados). Consome créditos. |
 | Transcrição automática do áudio (voz → texto) | **Não integrado** (requer provedor) |
-| Narração por voz sintética (Voiceover Architect / ElevenLabs) | **Não integrado** — envie narração própria ou autorizada |
-| ElevenLabs Sentence Sync | **Não integrado** (Bloco 14) |
+| Narração por voz sintética (ElevenLabs) | Pelo **ElevenLabs Sentence Sync** (Bloco 14): importa o roteiro do Short e envia a narração montada como mídia de narração |
+| ElevenLabs Sentence Sync | **Integrado** (Bloco 14) — ver `docs/modules/SENTENCE-SYNC.md` |
 | Geração de imagens/cenas (Visual Production Studio) | **Não integrado** (Bloco 11) — envie imagens próprias |
 | Publicação/agendamento no YouTube | **Não integrado** (YouTube Data API) — exportação de MP4, SRT e metadados para publicação manual |
 

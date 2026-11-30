@@ -287,7 +287,8 @@ describe("API do Agent Core", () => {
     expect(providers.find((p: { id: string }) => p.id === "anthropic")).toMatchObject({ integrated: true });
     // Gemini (imagens) tem adaptador, mas sem chave fica indisponível; os demais não são integrados.
     expect(providers.find((p: { id: string }) => p.id === "google")).toMatchObject({ integrated: true, configured: false, available: false });
-    for (const id of ["elevenlabs", "manus", "notebooklm"]) expect(providers.find((p: { id: string }) => p.id === id)).toMatchObject({ integrated: false });
+    expect(providers.find((p: { id: string }) => p.id === "elevenlabs")).toMatchObject({ integrated: true, configured: false, available: false });
+    for (const id of ["manus", "notebooklm"]) expect(providers.find((p: { id: string }) => p.id === id)).toMatchObject({ integrated: false });
     const agents = (await app.inject({ method: "GET", url: "/api/core/agents", headers: A })).json();
     expect(agents.some((x: { slug: string; kind: string }) => x.slug === "sigma" && x.kind === "system")).toBe(true);
 
@@ -402,6 +403,24 @@ describe("API do Channel Architect", () => {
     expect(d.json().decisions).toEqual({ name: "preserve" });
     // Sem manual ainda: exportação responde 404 com mensagem.
     expect((await app.inject({ method: "GET", url: `/api/channels/${s0.channelId}/manual.md`, headers: A })).statusCode).toBe(404);
+    await app.close();
+  });
+});
+
+describe("API do ElevenLabs Sentence Sync", () => {
+  it("sem chave: status honesto, roteiro dividido e geração recusada com 503", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sm-api-voice-"));
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai: new FakeProvider(), db: { kind: "pglite" }, background: false });
+    const A = { cookie: "sm_dev_user=demo-a" };
+    const B = { cookie: "sm_dev_user=demo-b" };
+    expect((await app.inject({ method: "GET", url: "/api/voice/status", headers: A })).json()).toMatchObject({ available: false, quota: null });
+    expect((await app.inject({ method: "GET", url: "/api/voice/voices", headers: A })).json()).toEqual([]);
+    const v = (await app.inject({ method: "POST", url: "/api/voice/projects", headers: A, payload: { name: "Ep. 1", script: "Olá. Tudo bem? Vamos começar." } })).json();
+    expect(v.segments.map((s: { text: string; status: string }) => [s.text, s.status])).toEqual([["Olá.", "missing"], ["Tudo bem?", "missing"], ["Vamos começar.", "missing"]]);
+    const gen = await app.inject({ method: "POST", url: `/api/voice/projects/${v.id}/generate`, headers: A, payload: {} });
+    expect(gen.statusCode).toBe(503);
+    expect(gen.json().error.message).toContain("ELEVENLABS_API_KEY");
+    expect((await app.inject({ method: "GET", url: `/api/voice/projects/${v.id}`, headers: B })).statusCode).toBe(404);
     await app.close();
   });
 });

@@ -46,9 +46,9 @@ export const PROVIDERS: ProviderDescriptor[] = [
     name: "ElevenLabs",
     catalogName: null,
     capabilities: ["voice_generation"],
-    integrated: false,
+    integrated: true,
     envKey: "ELEVENLABS_API_KEY",
-    note: "Planejado para narração e sincronização frase a frase (Blocos 13 e 14). O adaptador ainda não foi implementado nem testado.",
+    note: "Narração frase a frase (ElevenLabs Sentence Sync) pela API oficial: vozes da conta, modelos, text-to-speech com tempos e speech-to-text para conferir a pronúncia. Sem clonagem de voz.",
   },
   {
     id: "manus",

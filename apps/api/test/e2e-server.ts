@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FakeProvider, type StructuredRequest } from "@seo-master/ai";
 import type { Briefing } from "@seo-master/contracts";
+import { FakeTTSProvider } from "@seo-master/module-voice";
 import { buildApp } from "../src/app";
 import { loadConfig } from "../src/config";
 
@@ -273,5 +274,8 @@ ai.on("visual.vector", async () => {
     compositionTips: ["Deixar espaço para texto à direita"], references: [{ group: "Estilo", items: ["Ilustração flat editorial"] }],
   }));
 
-const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")) }), { ai });
+// Voz: provedor de TESTE (MP3 real gerado com ffmpeg) — em produção só existe o adaptador oficial da ElevenLabs.
+const tts = new FakeTTSProvider();
+tts.mishear = (t) => t.replace(/simples/g, "simplórios");
+const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")) }), { ai, tts });
 await app.listen({ port: Number(process.env.PORT ?? 4000), host: "127.0.0.1" });

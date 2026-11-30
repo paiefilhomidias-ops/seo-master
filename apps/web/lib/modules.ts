@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import {
-  BarChart3, Bot, Calendar, Sigma, Clapperboard, FolderKanban, Image, Lightbulb, MessageSquare, Network, Radar, Send, Settings, Users, Workflow,
+  AudioLines, BarChart3, Bot, Calendar, Sigma, Clapperboard, FolderKanban, Image, Lightbulb, MessageSquare, Network, Radar, Send, Settings, Users, Workflow,
 } from "@seo-master/ui/icons";
 
 /**
@@ -23,6 +23,7 @@ export const modules: PlatformModule[] = [
   { slug: "canais", label: "Channel Architect", description: "Crie ou reformule canais: identidade, estratégia e diretrizes.", icon: Network, section: "Criar", ready: true },
   { slug: "shorts", label: "Shorts Architect", description: "Ideias, roteiros, cortes, montagem vertical, legendas e SEO de Shorts.", icon: Clapperboard, section: "Criar", ready: true },
   { slug: "visual", label: "Visual Studio", description: "Cenas, elementos, Asset Creator, composições em camadas, vídeos com animações, transições e áudio, e direção visual.", icon: Image, section: "Criar", ready: true },
+  { slug: "narracao", label: "Sentence Sync", description: "Narração frase a frase com ElevenLabs: versões, regeneração seletiva, montagem e revisão.", icon: AudioLines, section: "Criar", ready: true },
   { slug: "sigma", label: "Sigma Agent", description: "Coordene a equipe de agentes do plano à entrega.", icon: Sigma, section: "Agentes", ready: true },
   { slug: "agentes", label: "Agentes", description: "Contrate, crie e gerencie agentes especializados.", icon: Bot, section: "Agentes", ready: true },
   { slug: "equipes", label: "Equipes", description: "Monte equipes de agentes coordenadas pelo Sigma Agent.", icon: Users, section: "Agentes", ready: true },

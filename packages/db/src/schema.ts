@@ -1390,3 +1390,108 @@ export const visualVideoVersions = pgTable(
   },
   (t) => [index("visual_video_versions_idx").on(t.videoId, t.revision)],
 );
+
+/* ---------------- ElevenLabs Sentence Sync (Bloco 14) ---------------- */
+
+/** Narração frase a frase: roteiro, configuração de voz padrão, divisão e montagem. */
+export const voiceProjects = pgTable(
+  "voice_projects",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    name: text("name").notNull(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    channelId: uuid("channel_id").references(() => channels.id, { onDelete: "set null" }),
+    /** manual | script_agent | shorts | document */
+    source: text("source").notNull().default("manual"),
+    sourceRef: text("source_ref"),
+    script: text("script").notNull().default(""),
+    /** Voz, modelo, idioma, estilo e parâmetros padrão. */
+    settings: jsonb("settings").notNull().default(sql`'{}'::jsonb`),
+    /** Tamanho-alvo dos segmentos e opções de limpeza. */
+    segmentation: jsonb("segmentation").notNull().default(sql`'{}'::jsonb`),
+    /** Pausas, aparar silêncios e formato de exportação. */
+    assembly: jsonb("assembly").notNull().default(sql`'{}'::jsonb`),
+    revision: integer("revision").notNull().default(1),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("voice_projects_ws_idx").on(t.workspaceId, t.updatedAt)],
+);
+
+/** Frase/segmento do roteiro. `currentTakeId` = áudio aprovado (as demais tomadas ficam no histórico). */
+export const voiceSegments = pgTable(
+  "voice_segments",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    voiceProjectId: uuid("voice_project_id").notNull().references(() => voiceProjects.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    originalText: text("original_text").notNull(),
+    text: text("text").notNull(),
+    /** Pausa após o segmento (ms); nula = padrão do projeto (frase ou parágrafo). */
+    pauseAfterMs: integer("pause_after_ms"),
+    paragraphEnd: boolean("paragraph_end").notNull().default(false),
+    /** Configuração de voz própria do segmento (nula = padrão do projeto). */
+    override: jsonb("override"),
+    currentTakeId: uuid("current_take_id"),
+    lastError: text("last_error"),
+    /** Segmentos removidos ou unidos continuam guardados com suas tomadas. */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("voice_segments_project_idx").on(t.voiceProjectId, t.position)],
+);
+
+/** Tomada (versão de áudio) de um segmento: texto e configuração exatos usados, arquivo, tempos e medições. */
+export const voiceTakes = pgTable(
+  "voice_takes",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    segmentId: uuid("segment_id").notNull().references(() => voiceSegments.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    text: text("text").notNull(),
+    settings: jsonb("settings").notNull(),
+    /** Impressão digital de texto + configuração: evita gerar de novo o que não mudou. */
+    hash: text("hash").notNull(),
+    fileId: uuid("file_id").notNull().references(() => files.id),
+    durationMs: integer("duration_ms").notNull(),
+    alignment: jsonb("alignment"),
+    /** Medições reais do áudio (ffmpeg) e conferência por transcrição (STT), quando feita. */
+    metrics: jsonb("metrics"),
+    transcript: jsonb("transcript"),
+    requestId: text("request_id"),
+    characters: integer("characters").notNull().default(0),
+    credits: integer("credits").notNull().default(0),
+    status: text("status", { enum: ["candidate", "approved", "discarded"] }).notNull().default("candidate"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("voice_takes_version_uq").on(t.segmentId, t.version), index("voice_takes_hash_idx").on(t.segmentId, t.hash)],
+);
+
+/** Trabalhos assíncronos (gerar frase, montar narração, conferir pronúncia) com fila e retomada. */
+export const voiceJobs = pgTable(
+  "voice_jobs",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    voiceProjectId: uuid("voice_project_id").notNull().references(() => voiceProjects.id, { onDelete: "cascade" }),
+    segmentId: uuid("segment_id"),
+    kind: text("kind", { enum: ["generate", "assemble", "transcribe"] }).notNull(),
+    status: text("status", { enum: ["queued", "running", "done", "failed", "cancelled"] }).notNull().default("queued"),
+    input: jsonb("input").notNull(),
+    result: jsonb("result"),
+    error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("voice_jobs_project_idx").on(t.voiceProjectId, t.createdAt), index("voice_jobs_status_idx").on(t.status)],
+);

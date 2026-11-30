@@ -157,7 +157,7 @@ describe("Agent Core — execução", () => {
     expect(pickModels({ kind: "hired", def: def("seo-agent"), hireId: "h", settings: { model: { primary: "claude-haiku-5-5", fallback: "claude-sonnet-5-5" } } })).toEqual({ primary: "claude-haiku-5-5", fallback: "claude-sonnet-5-5", source: "hire" });
     expect(pickModels({ kind: "hired", def: def("seo-agent"), hireId: "h", settings: { model: { primary: "gemini", fallback: null } } }).source).toBe("platform");
     const providers = (setup(ai).svc).providers();
-    expect(providers.map((p) => [p.id, p.integrated, p.available])).toEqual([["anthropic", true, true], ["google", true, false], ["elevenlabs", false, false], ["manus", false, false], ["notebooklm", false, false]]);
+    expect(providers.map((p) => [p.id, p.integrated, p.available])).toEqual([["anthropic", true, true], ["google", true, false], ["elevenlabs", true, false], ["manus", false, false], ["notebooklm", false, false]]);
   });
 });
 

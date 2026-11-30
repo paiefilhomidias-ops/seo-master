@@ -1,0 +1,171 @@
+import { z } from "zod";
+
+/* =====================================================================
+ * ElevenLabs Sentence Sync (Bloco 14): roteiro dividido em frases, áudio
+ * por frase com versões, regeneração seletiva, montagem e revisão.
+ * ===================================================================== */
+
+export const VoiceParams = z.object({
+  stability: z.number().min(0).max(1).default(0.5),
+  similarityBoost: z.number().min(0).max(1).default(0.75),
+  /** Exagero de estilo — só tem efeito em modelos que aceitam `style`. */
+  style: z.number().min(0).max(1).default(0),
+  useSpeakerBoost: z.boolean().default(true),
+  speed: z.number().min(0.7).max(1.2).default(1),
+});
+export type VoiceParams = z.infer<typeof VoiceParams>;
+
+/** Estilos de narração = combinações dos parâmetros oficiais de voz (não são vozes diferentes). */
+export const NARRATION_STYLES = {
+  natural: { label: "Natural", params: { stability: 0.5, similarityBoost: 0.75, style: 0, speed: 1 } },
+  calmo: { label: "Calmo", params: { stability: 0.7, similarityBoost: 0.75, style: 0, speed: 0.94 } },
+  documental: { label: "Documental", params: { stability: 0.65, similarityBoost: 0.8, style: 0.1, speed: 0.96 } },
+  expressivo: { label: "Expressivo", params: { stability: 0.3, similarityBoost: 0.8, style: 0.45, speed: 1 } },
+  energetico: { label: "Energético", params: { stability: 0.35, similarityBoost: 0.8, style: 0.3, speed: 1.1 } },
+} as const;
+export type NarrationStyle = keyof typeof NARRATION_STYLES | "custom";
+
+export const VoiceConfig = z.object({
+  voiceId: z.string().max(100).nullable().default(null),
+  voiceName: z.string().max(200).default(""),
+  modelId: z.string().max(100).default("eleven_multilingual_v2"),
+  /** ISO 639-1; só é imposto nos modelos que aceitam `language_code`. */
+  languageCode: z.string().max(10).nullable().default("pt"),
+  style: z.enum(["natural", "calmo", "documental", "expressivo", "energetico", "custom"]).default("natural"),
+  params: VoiceParams.default(VoiceParams.parse({})),
+});
+export type VoiceConfig = z.infer<typeof VoiceConfig>;
+
+export const Segmentation = z.object({
+  /** sentence = uma frase por segmento; target = junta frases curtas até o tamanho-alvo. */
+  mode: z.enum(["sentence", "target"]).default("sentence"),
+  targetChars: z.number().int().min(40).max(1_000).default(220),
+  stripMarkdown: z.boolean().default(true),
+  /** Remove indicações de cena entre colchetes, ex.: [música sobe]. */
+  dropBracketed: z.boolean().default(true),
+});
+export type Segmentation = z.infer<typeof Segmentation>;
+
+export const AUDIO_EXPORT_FORMATS = ["mp3", "wav", "m4a"] as const;
+export const Assembly = z.object({
+  sentencePauseMs: z.number().int().min(0).max(5_000).default(350),
+  paragraphPauseMs: z.number().int().min(0).max(8_000).default(800),
+  /** Apara silêncios das pontas de cada frase (medidos), mantendo uma margem. */
+  trimSilence: z.boolean().default(true),
+  format: z.enum(AUDIO_EXPORT_FORMATS).default("mp3"),
+});
+export type Assembly = z.infer<typeof Assembly>;
+
+export const VOICE_SOURCES = ["manual", "script_agent", "shorts", "document"] as const;
+export const VoiceProjectInput = z.object({
+  name: z.string().trim().min(1).max(120),
+  script: z.string().max(100_000).default(""),
+  source: z.enum(VOICE_SOURCES).default("manual"),
+  sourceRef: z.string().max(200).nullable().default(null),
+  projectId: z.uuid().nullable().default(null),
+  channelId: z.uuid().nullable().default(null),
+  settings: VoiceConfig.optional(),
+  segmentation: Segmentation.optional(),
+});
+export const UpdateVoiceProjectInput = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  settings: VoiceConfig.optional(),
+  segmentation: Segmentation.optional(),
+  assembly: Assembly.optional(),
+  projectId: z.uuid().nullable().optional(),
+  channelId: z.uuid().nullable().optional(),
+  archived: z.boolean().optional(),
+});
+export const SplitScriptInput = z.object({ script: z.string().trim().min(1).max(100_000), segmentation: Segmentation.optional(), source: z.enum(VOICE_SOURCES).optional(), sourceRef: z.string().max(200).nullable().optional() });
+export const SegmentPatchInput = z.object({
+  text: z.string().trim().min(1).max(5_000).optional(),
+  pauseAfterMs: z.number().int().min(0).max(8_000).nullable().optional(),
+  override: VoiceConfig.nullable().optional(),
+});
+export const GenerateSegmentsInput = z.object({
+  /** Sem ids: gera só o que falta ou está desatualizado. */
+  segmentIds: z.array(z.uuid()).max(500).optional(),
+  /** Nova versão mesmo que o áudio atual esteja em dia (Regenerar Frase). */
+  force: z.boolean().default(false),
+});
+export const AssembleInput = z.object({ allowOutdated: z.boolean().default(false) });
+
+export const SEGMENT_STATUS = ["missing", "queued", "generating", "ready", "outdated", "review", "error"] as const;
+export type SegmentStatus = (typeof SEGMENT_STATUS)[number];
+
+export const AudioMetrics = z.object({
+  durationMs: z.number(),
+  meanDb: z.number().nullable(),
+  peakDb: z.number().nullable(),
+  leadingSilenceMs: z.number(),
+  trailingSilenceMs: z.number(),
+  /** Pausas internas ≥ 400 ms (início/fim em s). */
+  pauses: z.array(z.object({ start: z.number(), end: z.number() })),
+  /** Caracteres falados por segundo (texto / duração sem as pontas de silêncio). */
+  charsPerSec: z.number(),
+});
+export type AudioMetrics = z.infer<typeof AudioMetrics>;
+export const TakeTranscript = z.object({ text: z.string(), wer: z.number(), missing: z.array(z.string()), extra: z.array(z.string()), checkedAt: z.string() });
+export type TakeTranscript = z.infer<typeof TakeTranscript>;
+
+export const TakeDTO = z.object({
+  id: z.string(), version: z.number(), text: z.string(), config: VoiceConfig, fileId: z.string(), durationMs: z.number(),
+  status: z.enum(["candidate", "approved", "discarded"]), current: z.boolean(), characters: z.number(), credits: z.number(),
+  metrics: AudioMetrics.nullable(), transcript: TakeTranscript.nullable(),
+  /** Palavras com tempos (a partir do alinhamento por caractere devolvido pela ElevenLabs). */
+  words: z.array(z.object({ text: z.string(), start: z.number(), end: z.number() })),
+  createdAt: z.string(),
+});
+export type TakeDTO = z.infer<typeof TakeDTO>;
+
+export const SegmentDTO = z.object({
+  id: z.string(), number: z.number(), text: z.string(), originalText: z.string(), edited: z.boolean(),
+  pauseAfterMs: z.number().nullable(), effectivePauseMs: z.number(), paragraphEnd: z.boolean(),
+  override: VoiceConfig.nullable(), voiceName: z.string(), status: z.enum(SEGMENT_STATUS),
+  current: TakeDTO.nullable(), candidate: TakeDTO.nullable(), takes: z.number(), lastError: z.string().nullable(),
+});
+export type SegmentDTO = z.infer<typeof SegmentDTO>;
+
+export const VoiceProjectDTO = z.object({
+  id: z.string(), name: z.string(), script: z.string(), source: z.enum(VOICE_SOURCES), sourceRef: z.string().nullable(),
+  project: z.object({ id: z.string(), name: z.string() }).nullable(), channel: z.object({ id: z.string(), name: z.string() }).nullable(),
+  settings: VoiceConfig, segmentation: Segmentation, assembly: Assembly, revision: z.number(),
+  segments: z.array(SegmentDTO),
+  totals: z.object({ segments: z.number(), ready: z.number(), missing: z.number(), outdated: z.number(), review: z.number(), durationMs: z.number(), pendingChars: z.number(), estimatedCredits: z.number() }),
+  updatedAt: z.string(),
+});
+export type VoiceProjectDTO = z.infer<typeof VoiceProjectDTO>;
+
+export const VoiceJobDTO = z.object({
+  id: z.string(), kind: z.enum(["generate", "assemble", "transcribe"]), status: z.enum(["queued", "running", "done", "failed", "cancelled"]),
+  error: z.string().nullable(), segmentId: z.string().nullable(), label: z.string(), result: z.unknown(), createdAt: z.string(), finishedAt: z.string().nullable(),
+});
+export type VoiceJobDTO = z.infer<typeof VoiceJobDTO>;
+
+export const AssemblyResult = z.object({
+  fileId: z.string(), srtFileId: z.string(), format: z.enum(AUDIO_EXPORT_FORMATS), durationMs: z.number(), revision: z.number(),
+  timings: z.array(z.object({ segmentId: z.string(), number: z.number(), start: z.number(), end: z.number() })),
+  outdated: z.array(z.number()),
+});
+export type AssemblyResult = z.infer<typeof AssemblyResult>;
+
+export const VoiceStatusDTO = z.object({
+  available: z.boolean(), provider: z.string(), note: z.string(),
+  quota: z.object({ tier: z.string(), used: z.number(), limit: z.number(), resetsAt: z.string().nullable() }).nullable(),
+});
+export type VoiceStatusDTO = z.infer<typeof VoiceStatusDTO>;
+
+/** Revisão da narração: só medições realmente feitas; o resto aparece como “não avaliado”. */
+export const VoiceReviewDTO = z.object({
+  generatedAt: z.string(),
+  overall: z.object({ durationMs: z.number(), wordsPerMinute: z.number().nullable(), medianCharsPerSec: z.number().nullable(), loudnessSpreadDb: z.number().nullable(), checkedPronunciation: z.number(), segments: z.number() }),
+  items: z.array(z.object({
+    segmentId: z.string(), number: z.number(), severity: z.enum(["alta", "média", "baixa"]),
+    aspect: z.enum(["ritmo", "pausas", "volume", "pronúncia", "continuidade", "atualização"]), message: z.string(),
+  })),
+  notEvaluated: z.array(z.object({ aspect: z.string(), reason: z.string() })),
+});
+export type VoiceReviewDTO = z.infer<typeof VoiceReviewDTO>;
+
+export const ScriptSourceDTO = z.object({ kind: z.enum(["script_agent", "shorts"]), ref: z.string(), title: z.string(), detail: z.string(), createdAt: z.string() });
+export type ScriptSourceDTO = z.infer<typeof ScriptSourceDTO>;

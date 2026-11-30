@@ -10,3 +10,4 @@ export * from "./core";
 export * from "./workspace";
 export * from "./channels";
 export * from "./visual";
+export * from "./voice";

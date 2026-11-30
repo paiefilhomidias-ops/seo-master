@@ -1,5 +1,6 @@
 import type { ModelInfoDTO } from "@seo-master/contracts";
 import { GEMINI_IMAGE_MODEL } from "./image";
+import { ELEVEN_STT_MODEL, ttsPricePerM } from "./tts";
 
 /**
  * Catálogo de modelos. Só são "disponíveis" os modelos cujo provedor tem
@@ -63,6 +64,7 @@ export function modelSpec(id: string | undefined | null) {
 
 /** Preço por milhão de tokens; modelos desconhecidos usam o preço do modelo padrão (conservador). */
 export function priceOf(model: string) {
+  if (model.startsWith("eleven_") || model === ELEVEN_STT_MODEL) return { inputPerM: ttsPricePerM(model), outputPerM: 0 };
   if (model === GEMINI_IMAGE_MODEL.id) return { inputPerM: GEMINI_IMAGE_MODEL.inputPerM, outputPerM: GEMINI_IMAGE_MODEL.outputPerM };
   const m = MODEL_CATALOG.find((x) => x.implemented && (model === x.id || model.startsWith(x.id)));
   return m ? { inputPerM: m.inputPerM, outputPerM: m.outputPerM } : { inputPerM: 4, outputPerM: 20 };

@@ -18,4 +18,5 @@ node e2e/core.cjs /tmp/e2e-out          # Agent Core: painel, tarefas, memória,
 node e2e/workspace.cjs /tmp/e2e-out     # Projects & AI Workspace
 node e2e/channels.cjs /tmp/e2e-out      # Channel Architect
 node e2e/visual.cjs /tmp/e2e-out        # Visual Production Studio (ffmpeg com librsvg, libwebp, libx264)
+node e2e/voice.cjs /tmp/e2e-out         # ElevenLabs Sentence Sync (provedor de voz de teste; ffmpeg com libmp3lame)
 ```

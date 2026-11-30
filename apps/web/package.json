@@ -25,7 +25,8 @@
     "@tanstack/react-query": "5.108.4",
     "next": "16.4.6",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "@seo-master/module-voice": "workspace:*"
   },
   "devDependencies": {
     "@seo-master/config": "workspace:*",

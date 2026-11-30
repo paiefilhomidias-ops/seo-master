@@ -162,6 +162,26 @@ export class VideoStudioService extends VisualService {
     });
   }
 
+  /** Adiciona como faixa de áudio um arquivo já existente (ex.: narração montada no Sentence Sync). */
+  async addAudioFile(a: Actor, id: string, fileId: string, kind: AudioClip["kind"] = "narration") {
+    const { path, name } = await this.tx(a, async (tx) => {
+      await this.loadVideo(tx, a, id);
+      const f = await this.fileOf(tx, fileId);
+      if (f.workspaceId !== a.workspaceId || !AUDIO_MIME.test(f.mimeType)) throw new VisualError("validation_error", "O arquivo não é um áudio deste workspace.");
+      return { path: this.d.storage.localPath(f.storageKey), name: f.name };
+    });
+    let duration: number;
+    try {
+      ({ duration } = await probeAudio(path));
+    } catch {
+      throw new VisualError("validation_error", "O arquivo não contém áudio legível.");
+    }
+    const v = await this.getVideo(a, id);
+    const start = Math.max(0, ...v.timeline.audio.filter((c) => c.kind === kind).map((c) => c.start + c.duration));
+    const clip: AudioClip = { id: sid(), fileId, name: name.slice(0, 200), kind, start: Math.round(start * 100) / 100, trimStart: 0, duration: Math.round(Math.min(duration, MAX_VIDEO_SEC) * 1000) / 1000, sourceDuration: duration, volume: 1, fadeIn: 0, fadeOut: 0 };
+    return this.saveVideo(a, id, { revision: v.revision, timeline: { scenes: v.timeline.scenes, audio: [...v.timeline.audio, clip] } });
+  }
+
   /** Exportação do vídeo completo (MP4 H.264 + AAC) como trabalho assíncrono. */
   async exportVideo(a: Actor, id: string) {
     const jobId = await this.tx(a, async (tx) => {

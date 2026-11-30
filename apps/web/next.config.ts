@@ -4,7 +4,7 @@ import type { NextConfig } from "next";
 const API_ORIGIN = process.env.API_ORIGIN ?? "http://127.0.0.1:4000";
 
 const config: NextConfig = {
-  transpilePackages: ["@seo-master/ui", "@seo-master/module-ideas", "@seo-master/module-sigma", "@seo-master/module-agents", "@seo-master/module-canvas", "@seo-master/module-teams", "@seo-master/module-shorts", "@seo-master/module-workspace", "@seo-master/module-channels", "@seo-master/module-visual", "@seo-master/contracts"],
+  transpilePackages: ["@seo-master/ui", "@seo-master/module-ideas", "@seo-master/module-sigma", "@seo-master/module-agents", "@seo-master/module-canvas", "@seo-master/module-teams", "@seo-master/module-shorts", "@seo-master/module-workspace", "@seo-master/module-channels", "@seo-master/module-visual", "@seo-master/module-voice", "@seo-master/contracts"],
   poweredByHeader: false,
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_ORIGIN}/api/:path*` }];

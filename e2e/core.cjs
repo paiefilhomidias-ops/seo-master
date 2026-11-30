@@ -39,7 +39,8 @@ const B = 'http://localhost:3100';
     await tab('Provedores');
     await p.getByTestId('provider-anthropic').getByText('Sem uso ainda').waitFor();
     await p.getByTestId('provider-google').getByText('Sem credencial').waitFor();
-    for (const id of ['elevenlabs', 'manus', 'notebooklm']) await p.getByTestId(`provider-${id}`).getByText('Não integrado').waitFor();
+    await p.getByTestId('provider-elevenlabs').getByText('Sem uso ainda').waitFor(); // provedor de voz de teste no servidor E2E
+    for (const id of ['manus', 'notebooklm']) await p.getByTestId(`provider-${id}`).getByText('Não integrado').waitFor();
   });
 
   await step('comunicação: instrução ao agente', async () => {
