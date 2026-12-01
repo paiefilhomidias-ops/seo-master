@@ -11,7 +11,7 @@ export type CoreActor = { userId: string; workspaceId: string };
 export type AgentRef =
   | { kind: "hired"; def: AgentDefinition; hireId: string; settings?: HireSettings }
   | { kind: "sandbox"; def: AgentDefinition }
-  | { kind: "system"; slug: "sigma" | "idea-studio" | "studio-assistant" | "assistant" | "channel-architect" | "scene-architect" | "visual-director" | "asset-creator" | "voiceover-architect" | "knowledge-studio" };
+  | { kind: "system"; slug: "sigma" | "idea-studio" | "studio-assistant" | "assistant" | "channel-architect" | "scene-architect" | "visual-director" | "asset-creator" | "voiceover-architect" | "knowledge-studio" | "spyseo-analyst" };
 
 export type CoreTool = "web_research" | "vision" | "file_reading";
 

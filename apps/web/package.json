@@ -27,7 +27,8 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "@seo-master/module-voice": "workspace:*",
-    "@seo-master/module-knowledge": "workspace:*"
+    "@seo-master/module-knowledge": "workspace:*",
+    "@seo-master/module-spyseo": "workspace:*"
   },
   "devDependencies": {
     "@seo-master/config": "workspace:*",

@@ -19,6 +19,7 @@ import { ChannelService, YouTubeDataClient, registerChannelRoutes } from "@seo-m
 import { VideoStudioService, registerVisualRoutes } from "@seo-master/module-visual";
 import { VoiceoverService, registerVoiceRoutes } from "@seo-master/module-voice";
 import { KnowledgeService, registerKnowledgeRoutes, type SafeFetchDeps } from "@seo-master/module-knowledge";
+import { SpyService, YouTubePublicClient, registerSpyRoutes } from "@seo-master/module-spyseo";
 import { ElevenLabsProvider, GeminiImageProvider, type ImageProvider, type TTSProvider } from "@seo-master/ai";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
@@ -36,7 +37,7 @@ declare module "fastify" {
   }
 }
 
-export type AppOverrides = { ai?: AIProvider; image?: ImageProvider; tts?: TTSProvider; web?: SafeFetchDeps; storage?: FileStorage; db?: DbConfig; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean };
+export type AppOverrides = { ai?: AIProvider; image?: ImageProvider; tts?: TTSProvider; web?: SafeFetchDeps; /** fetch da YouTube Data API e das miniaturas públicas (testes). */ youtube?: { fetch: typeof fetch; imageFetch?: typeof fetch; apiKey?: string }; storage?: FileStorage; db?: DbConfig; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean };
 
 export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const app = Fastify({
@@ -97,6 +98,14 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     db: handle.db, tts, credits, storage: media, log: app.log, core: agentCoreService,
     integrations: { addToVideo: (a, videoId, fileId) => visual.addAudioFile(a, videoId, fileId, "narration"), addToShort: (a, shortId, fileId) => shorts.addGeneratedAudio(a, shortId, fileId) },
   });
+  const spy = new SpyService({
+    db: handle.db, core: agentCoreService, storage: media, log: app.log, imageFetch: overrides.youtube?.imageFetch,
+    youtube: new YouTubePublicClient({ apiKey: overrides.youtube?.apiKey ?? config.YOUTUBE_API_KEY, fetch: overrides.youtube?.fetch }),
+    integrations: {
+      toKnowledge: (a, libraryId, title, text) => knowledge.addText(a, libraryId, { title, text, kind: "text", category: "SpySEO" }),
+      askSigma: async (a, text, fileId) => ({ id: (await sigma.create(a, { text, attachmentIds: [fileId] })).id }),
+    },
+  });
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
   app.decorate("sigma", sigma);
@@ -113,6 +122,9 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       const kbJobs = await knowledge.resumeAll();
       if (kbJobs) app.log.info({ kbJobs }, "processamento de fontes retomado");
       const voiceJobs = await voice.resumeAll();
+      const spyJobs = await spy.resumeAll();
+      if (spyJobs) app.log.info({ spyJobs }, "coletas do SpySEO retomadas");
+      spy.startScheduler();
       if (voiceJobs) app.log.info({ voiceJobs }, "trabalhos de voz retomados");
       if (chats) app.log.info({ chats }, "gerações de conversas interrompidas pelo reinício marcadas para nova tentativa");
       if (coreTasks) app.log.info({ coreTasks }, "tarefas do Agent Core retomadas");
@@ -130,6 +142,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     await workspace.idle();
     await visual.idle();
     await voice.idle();
+    spy.stopScheduler();
+    await spy.idle();
     await knowledge.idle();
     await handle.close();
   });
@@ -169,6 +183,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerVisualRoutes(api, { service: visual, getActor: getSession });
       registerVoiceRoutes(api, { service: voice, getActor: getSession });
       registerKnowledgeRoutes(api, { service: knowledge, getActor: getSession });
+      registerSpyRoutes(api, { service: spy, getActor: getSession });
     },
     { prefix: "/api" },
   );

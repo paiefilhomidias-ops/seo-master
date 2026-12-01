@@ -30,7 +30,7 @@ export const modules: PlatformModule[] = [
   { slug: "equipes", label: "Equipes", description: "Monte equipes de agentes coordenadas pelo Sigma Agent.", icon: Users, section: "Agentes", ready: true },
   { slug: "canvas", label: "Agent Canvas", description: "Acompanhe visualmente o trabalho dos agentes.", icon: Workflow, section: "Agentes", ready: true },
   { slug: "metricas", label: "Métricas", description: "Desempenho dos seus canais em um só lugar.", icon: BarChart3, section: "Crescer", ready: false },
-  { slug: "spyseo", label: "SpySEO", description: "Análise de concorrentes com dados públicos.", icon: Radar, section: "Crescer", ready: false },
+  { slug: "spyseo", label: "SpySEO", description: "Inteligência competitiva com dados públicos do YouTube: concorrentes, comparação, monitoramento e relatórios.", icon: Radar, section: "Crescer", ready: true },
   { slug: "agenda", label: "Agenda", description: "Calendário de produção e publicação.", icon: Calendar, section: "Negócio", ready: false },
   { slug: "telegram", label: "Telegram", description: "Comande a plataforma e receba alertas pelo Telegram.", icon: Send, section: "Negócio", ready: false },
   { slug: "admin", label: "Administração", description: "Plano, créditos, equipe e configurações do negócio.", icon: Settings, section: "Negócio", ready: false },

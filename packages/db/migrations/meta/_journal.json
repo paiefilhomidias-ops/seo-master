@@ -225,6 +225,20 @@
       "when": 1796082159177,
       "tag": "0031_knowledge_studio_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796084106505,
+      "tag": "0032_spyseo",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796084107505,
+      "tag": "0033_spyseo_rls",
+      "breakpoints": true
     }
   ]
 }

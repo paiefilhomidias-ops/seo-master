@@ -65,6 +65,17 @@ export const SYSTEM_AGENTS: (AgentDefinition & { icon: string; module: string })
   },
   {
     ...base,
+    slug: "spyseo-analyst",
+    name: "SpySEO",
+    icon: "Radar",
+    module: "spyseo",
+    role: "Analisa dados públicos de canais do YouTube e propõe oportunidades originais",
+    description: "Interpreta títulos, thumbnails e estratégias de conteúdo observáveis de concorrentes, separando dados coletados, interpretação e recomendações.",
+    capabilities: ["Análise de títulos", "Análise de thumbnails", "Estratégia de conteúdo", "Relatórios competitivos"],
+    instructions: "Você é o analista do SpySEO, a inteligência competitiva do SEO Master.",
+  },
+  {
+    ...base,
     slug: "knowledge-studio",
     name: "SEO Knowledge Studio",
     icon: "Brain",

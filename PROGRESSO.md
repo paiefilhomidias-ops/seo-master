@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 01/12/2026 (Bloco 17 — SEO Knowledge Studio concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 01/12/2026 (Bloco 18 — SpySEO concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -23,8 +23,9 @@
 | 14 | ElevenLabs Sentence Sync | ✅ Concluído (API oficial pronta para chave `ELEVENLABS_API_KEY`) |
 | 13 | Voiceover Architect | ✅ Concluído (incorpora o Sentence Sync; mesma chave ElevenLabs) |
 | 17 | SEO Knowledge Studio | ✅ Concluído (nativo, sem NotebookLM; recuperação pelo Agent Core) |
+| 18 | SpySEO | ✅ Concluído (YouTube Data API pronta para chave `YOUTUBE_API_KEY`; YouTube Analytics pendente) |
 
-**Testes:** 115 testes automatizados + 14 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio), todos passando após o Bloco 17.
+**Testes:** 121 testes automatizados + 15 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO), todos passando após o Bloco 18.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
@@ -228,6 +229,17 @@ Detalhes em `docs/modules/KNOWLEDGE-STUDIO.md`. Nativo (sem NotebookLM).
 **Arquivos criados (Bloco 17):** `packages/agent-core/src/knowledge.ts`, `packages/contracts/src/knowledge.ts`, `modules/knowledge/**` (extract, fetch, service, routes; ui/: api, KnowledgeHome, LibraryPage; test/knowledge.test.ts), `packages/db/migrations/0030_knowledge_studio.sql`, `0031_knowledge_studio_rls.sql`, `apps/web/components/KnowledgeRoutes.tsx`, `apps/web/app/(platform)/conhecimento/**`, `e2e/knowledge.cjs`, `docs/modules/KNOWLEDGE-STUDIO.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/agent-core/src/{index,tasks,execute}.ts`, `packages/agents/src/{types,executor,system}.ts`, `packages/ai/src/registry.ts`, `packages/contracts/src/index.ts`, `modules/sigma/src/{engine,service}.ts`, `modules/workspace/src/conversations.ts`, `modules/shorts/src/service.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/app.ts`, `apps/api/test/e2e-server.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/README.md`.
 
+### Bloco 18 — SpySEO (`modules/spyseo`, rotas `/spyseo`, `/spyseo/:id`)
+Detalhes em `docs/modules/SPYSEO.md`. Somente dados públicos (YouTube Data API v3, chave `YOUTUBE_API_KEY`).
+- **Concorrentes**: cadastro por @/ID/endereço; sugestões por nicho/subnicho/público/temas/formatos pela busca oficial (101 unidades); papel (seu canal × concorrente), categoria, etiquetas, anotações, projeto/canal.
+- **Coleta assíncrona** com snapshot datado (origem YouTube Data API), até 100 vídeos recentes, histórico por vídeo, eventos (vídeos novos, números públicos, ritmo), **monitoramento** diário/semanal/mensal com resumo do período, atualização manual, **cota diária por workspace** com consumo visível.
+- **Análises** locais (indicadores, formatos, dias da semana, títulos, períodos) e com IA pelo Agent Core (`spyseo-analyst`): títulos (sugestões parecidas com as dos concorrentes ou longas são descartadas), thumbnails (visão), estratégia e relatório estratégico.
+- **Comparação** seu canal × concorrentes com gráficos (uma métrica por gráfico, tabela sempre disponível) e **relatórios** que separam dados coletados, interpretação e recomendações; Markdown, projeto, Knowledge Studio e **pedido ao Sigma**.
+- Métricas privadas (CTR, retenção, impressões) só do próprio canal, informadas pelo usuário. Banco: 8 tabelas `spy_*` — migrações `0032`, `0033`.
+
+**Arquivos criados (Bloco 18):** `packages/contracts/src/spyseo.ts`, `modules/spyseo/**` (youtube, analysis, service, routes, testing; ui/: api, charts, ReportView, SpyHome, ChannelPage; test/spyseo.test.ts), `packages/db/migrations/0032_spyseo.sql`, `0033_spyseo_rls.sql`, `apps/web/components/SpyRoutes.tsx`, `apps/web/app/(platform)/spyseo/**`, `e2e/spyseo.cjs`, `docs/modules/SPYSEO.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, `packages/contracts/src/index.ts`, `packages/agents/src/system.ts`, `packages/agent-core/src/execute.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/app.ts`, `apps/api/test/e2e-server.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/README.md`.
+
 ---
 
 ## Decisões importantes
@@ -278,7 +290,7 @@ seo-master/
 │  │  ├─ src/ (app.ts, server.ts, auth.ts, files.ts, storage.ts, config.ts)
 │  │  └─ test/ (api.test.ts, e2e-server.ts — servidor com IA de teste)
 │  └─ web/                      Next.js
-│     ├─ app/(platform)/        rotas: / e chat/:id (AI Workspace), projetos/*, busca, canais/*, visual/*, narracao/*, ideias, sigma, agentes/* (inclui agentes/core), canvas/*, equipes/*, shorts/*, design-system, [module] (em breve)
+│     ├─ app/(platform)/        rotas: / e chat/:id (AI Workspace), projetos/*, busca, canais/*, visual/*, narracao/*, ideias, sigma, agentes/* (inclui agentes/core), canvas/*, equipes/*, shorts/*, conhecimento/*, spyseo/*, design-system, [module] (em breve)
 │     ├─ components/            sidebar, rotas cliente dos módulos, providers
 │     └─ lib/modules.ts         registro de navegação dos módulos
 ├─ modules/
@@ -286,6 +298,7 @@ seo-master/
 │  ├─ sigma/                    Sigma Agent (core, engine, runner, service, planner, policy, prompts, routes, ui/)
 │  ├─ canvas/                   Agent Canvas (derive, service, routes com SSE, ui/)
 │  ├─ teams/                    AI Teams (context, service, routes, ui/)
+│  ├─ spyseo/                   SpySEO (YouTube Data API com cota, coleta/monitoramento, análises, relatórios, ui/)
 │  ├─ knowledge/                SEO Knowledge Studio (extração, leitura segura de links, índice, chat RAG, estúdio, acesso, ui/)
 │  ├─ voice/                    Voiceover Architect + ElevenLabs Sentence Sync (adaptação, narração inteira, frases, montagem, revisão/exportação, biblioteca, ui/)
 │  ├─ visual/                   Visual Production Studio (imaging ffmpeg, service, routes, ui/)
@@ -296,17 +309,17 @@ seo-master/
 ├─ packages/
 │  ├─ ui/                       Design System (tokens, componentes, chat, ícones, theme.css)
 │  ├─ contracts/                Schemas Zod compartilhados (ideas, sigma, agents, studio)
-│  ├─ db/                       Esquema Drizzle, migrações 0000–0031, RLS
+│  ├─ db/                       Esquema Drizzle, migrações 0000–0033, RLS
 │  ├─ ai/                       Provedores de IA, registro de provedores e saúde, catálogo de modelos, provedor de teste
 │  ├─ agent-core/               Agent Core: execução única, execuções, memória, comunicação, tarefas, monitor, rotas /api/core
 │  ├─ agents/                   Catálogo de agentes, agentes de sistema, contexto com orçamento, compilador de instruções, executor
 │  ├─ billing/                  Planos e créditos
 │  ├─ events/                   Despachante do outbox e ChangeHub (tempo real)
 │  └─ config/                   tsconfig base
-├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core, workspace, channels, visual, voice, voiceover, knowledge) + fixtures de mídia
+├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core, workspace, channels, visual, voice, voiceover, knowledge, spyseo) + fixtures de mídia
 └─ docs/
    ├─ ARQUITETURA.md, DESIGN-SYSTEM.md
-   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE, PROJECTS-WORKSPACE, CHANNEL-ARCHITECT, VISUAL-STUDIO, SENTENCE-SYNC, VOICEOVER-ARCHITECT, KNOWLEDGE-STUDIO)
+   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE, PROJECTS-WORKSPACE, CHANNEL-ARCHITECT, VISUAL-STUDIO, SENTENCE-SYNC, VOICEOVER-ARCHITECT, KNOWLEDGE-STUDIO, SPYSEO)
 ```
 
 ---
@@ -314,17 +327,23 @@ seo-master/
 ## O que ainda falta
 
 ### Próximo passo recomendado
-Configurar as chaves (Anthropic, ElevenLabs, Gemini) e validar com conteúdo real. Em seguida: conexão com o YouTube por
-OAuth (publicação, Analytics, Métricas, SpySEO — o SpySEO poderá salvar análises em bibliotecas); ou, sem credenciais
-novas, busca semântica (embeddings) no Knowledge Studio, que depende de um provedor de embeddings, ou OCR para PDFs
-digitalizados.
+Configurar as chaves (Anthropic, YouTube Data API, ElevenLabs, Gemini) e validar com conteúdo real — o SpySEO já
+funciona assim que `YOUTUBE_API_KEY` estiver definida. Em seguida: conexão com o YouTube por OAuth (YouTube Analytics
+para as métricas privadas do próprio canal no SpySEO e no módulo Métricas, e publicação).
+
+### Pendências do Bloco 18
+- [ ] YouTube Analytics API (OAuth do canal) para CTR, retenção e impressões do próprio canal; hoje: informadas pelo usuário.
+- [ ] Testar com a API real (respostas verificadas com dados simulados no formato oficial) e com o Claude real.
+- [ ] Coleta além dos 100 vídeos mais recentes (histórico completo custa mais cota; hoje: recentes + "mais vistos" sob demanda).
+- [ ] Agendador em processo (um servidor); com vários servidores, mover para fila distribuída.
+- [ ] Thumbnail Architect e Channel Architect como consumidores diretos dos relatórios (hoje: via Knowledge Studio e projeto).
 
 ### Pendências do Bloco 17
 - [ ] Busca semântica por embeddings (hoje: índice textual com radicais e sinônimos exatos; perguntas com palavras muito diferentes das fontes podem não achar trechos). Requer um provedor de embeddings.
 - [ ] OCR para PDFs digitalizados (falham com o motivo).
 - [ ] Transcrições automáticas de vídeos do YouTube (exigem acesso oficial às legendas por OAuth); hoje: SRT/VTT enviados.
 - [ ] Agentes com acesso de atualização registram entregas aprovadas pelo Sigma; não editam fontes existentes.
-- [ ] SpySEO, AI Teams como grupo de acesso e Thumbnail Architect como módulo próprio ainda não existem (os agentes de equipes acessam pelas autorizações individuais).
+- [ ] AI Teams como grupo de acesso e Thumbnail Architect como módulo próprio ainda não existem (os agentes de equipes acessam pelas autorizações individuais).
 - [ ] Testar com o Claude real (respostas verificadas com o provedor de teste e com a validação de citações no servidor).
 
 ### Pendências do Bloco 13
@@ -398,6 +417,6 @@ digitalizados.
 - [ ] Autenticação real (Supabase Auth) e banco/armazenamento no Supabase.
 - [ ] Definir valores reais de planos e créditos.
 - [ ] Provedores de imagem, voz e vídeo (avatares fotorrealistas, narração, Shorts).
-- [ ] Módulos ainda "em breve": Métricas, SpySEO, Agenda, Telegram, Administração, SEO Knowledge Studio.
+- [ ] Módulos ainda "em breve": Métricas, Agenda, Telegram, Administração.
 - [ ] Fila distribuída (BullMQ) e Supabase Realtime para rodar com vários servidores.
 - [ ] Leitura de PDF nos arquivos de conhecimento dos agentes.

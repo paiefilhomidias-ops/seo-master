@@ -1783,3 +1783,162 @@ export const kbNotes = pgTable(
   },
   (t) => [index("kb_notes_library_idx").on(t.libraryId, t.createdAt)],
 );
+
+/* ---------------- SpySEO (Bloco 18) ---------------- */
+
+/** Canais acompanhados (concorrentes e o canal protagonista do usuário). Só dados públicos. */
+export const spyChannels = pgTable(
+  "spy_channels",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    youtubeChannelId: text("youtube_channel_id").notNull(),
+    title: text("title").notNull(),
+    handle: text("handle"),
+    description: text("description").notNull().default(""),
+    country: text("country"),
+    channelPublishedAt: timestamp("channel_published_at", { withTimezone: true }),
+    thumbnailUrl: text("thumbnail_url"),
+    uploadsPlaylistId: text("uploads_playlist_id"),
+    /** protagonist = canal do próprio usuário (referência da comparação). */
+    role: text("role", { enum: ["competitor", "protagonist"] }).notNull().default("competitor"),
+    niche: text("niche").notNull().default(""),
+    category: text("category").notNull().default(""),
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    notes: text("notes").notNull().default(""),
+    /** Canal da plataforma (Channel Architect) ligado ao protagonista. */
+    channelId: uuid("channel_id").references(() => channels.id, { onDelete: "set null" }),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    monitor: text("monitor", { enum: ["none", "daily", "weekly", "monthly"] }).notNull().default("weekly"),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    nextSyncAt: timestamp("next_sync_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    /** Métricas privadas informadas pelo próprio usuário (só para o protagonista). */
+    ownerMetrics: jsonb("owner_metrics"),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("spy_channels_ws_yt_uq").on(t.workspaceId, t.youtubeChannelId), index("spy_channels_next_idx").on(t.nextSyncAt)],
+);
+
+/** Fotografia dos números públicos do canal a cada coleta (data e origem). */
+export const spySnapshots = pgTable(
+  "spy_snapshots",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    spyChannelId: uuid("spy_channel_id").notNull().references(() => spyChannels.id, { onDelete: "cascade" }),
+    takenAt: timestamp("taken_at", { withTimezone: true }).notNull().defaultNow(),
+    source: text("source").notNull().default("youtube_data_api"),
+    /** Nulo quando o canal oculta o número de inscritos. */
+    subscribers: bigint("subscribers", { mode: "number" }),
+    views: bigint("views", { mode: "number" }),
+    videoCount: integer("video_count"),
+  },
+  (t) => [index("spy_snapshots_channel_idx").on(t.spyChannelId, t.takenAt)],
+);
+
+export const spyVideos = pgTable(
+  "spy_videos",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    spyChannelId: uuid("spy_channel_id").notNull().references(() => spyChannels.id, { onDelete: "cascade" }),
+    youtubeVideoId: text("youtube_video_id").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    durationSec: integer("duration_sec"),
+    thumbnailUrl: text("thumbnail_url"),
+    liveBroadcast: text("live_broadcast"),
+    views: bigint("views", { mode: "number" }),
+    likes: bigint("likes", { mode: "number" }),
+    comments: bigint("comments", { mode: "number" }),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    statsAt: timestamp("stats_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("spy_videos_uq").on(t.spyChannelId, t.youtubeVideoId), index("spy_videos_pub_idx").on(t.spyChannelId, t.publishedAt)],
+);
+
+/** Histórico de números públicos de cada vídeo (evolução observável). */
+export const spyVideoStats = pgTable(
+  "spy_video_stats",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    spyVideoId: uuid("spy_video_id").notNull().references(() => spyVideos.id, { onDelete: "cascade" }),
+    takenAt: timestamp("taken_at", { withTimezone: true }).notNull().defaultNow(),
+    views: bigint("views", { mode: "number" }),
+    likes: bigint("likes", { mode: "number" }),
+    comments: bigint("comments", { mode: "number" }),
+  },
+  (t) => [index("spy_video_stats_idx").on(t.spyVideoId, t.takenAt)],
+);
+
+/** Histórico de monitoramento: novos vídeos, mudanças de números e de ritmo de publicação. */
+export const spyEvents = pgTable(
+  "spy_events",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    spyChannelId: uuid("spy_channel_id").notNull().references(() => spyChannels.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    detail: text("detail").notNull(),
+    data: jsonb("data").notNull().default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (t) => [index("spy_events_channel_idx").on(t.spyChannelId, t.createdAt)],
+);
+
+/** Relatórios: análises (títulos, thumbnails, estratégia), comparações, estratégicos e resumos do monitoramento. */
+export const spyReports = pgTable(
+  "spy_reports",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    channelIds: jsonb("channel_ids").notNull(),
+    /** { collected, interpretation, recommendations, limitations } */
+    data: jsonb("data").notNull(),
+    period: text("period"),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("spy_reports_ws_idx").on(t.workspaceId, t.createdAt)],
+);
+
+export const spyJobs = pgTable(
+  "spy_jobs",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    spyChannelId: uuid("spy_channel_id").notNull().references(() => spyChannels.id, { onDelete: "cascade" }),
+    trigger: text("trigger", { enum: ["manual", "schedule", "added"] }).notNull(),
+    status: text("status", { enum: ["queued", "running", "done", "failed", "cancelled"] }).notNull().default("queued"),
+    error: text("error"),
+    units: integer("units").notNull().default(0),
+    attempts: integer("attempts").notNull().default(0),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("spy_jobs_status_idx").on(t.status), index("spy_jobs_channel_idx").on(t.spyChannelId, t.createdAt)],
+);
+
+/** Consumo de cota da YouTube Data API (unidades oficiais) por dia e workspace. */
+export const spyQuota = pgTable(
+  "spy_quota",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    day: text("day").notNull(),
+    units: integer("units").notNull().default(0),
+  },
+  (t) => [uniqueIndex("spy_quota_uq").on(t.workspaceId, t.day)],
+);

@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { FakeProvider, type StructuredRequest } from "@seo-master/ai";
 import type { Briefing } from "@seo-master/contracts";
 import { FakeTTSProvider } from "@seo-master/module-voice";
+import { FakeYouTube, sampleChannels } from "@seo-master/module-spyseo";
 import { buildApp } from "../src/app";
 import { loadConfig } from "../src/config";
 
@@ -300,8 +301,25 @@ const web = {
   lookup: async (host: string) => [{ address: host.startsWith("interno") ? "10.0.0.8" : "93.184.216.34" }],
   fetch: (async (url: string) => (PAGES[url] ? new Response(PAGES[url], { headers: { "content-type": "text/html; charset=utf-8" } }) : new Response("não encontrado", { status: 404 }))) as unknown as typeof fetch,
 };
+// SpySEO: respostas da YouTube Data API SIMULADAS (formato oficial) e análises roteirizadas.
+const yt = new FakeYouTube(sampleChannels());
+const ins = (text: string) => ({ text: `[teste] ${text}`, basedOn: "títulos coletados" });
+ai.on("spyseo.titles", async () => {
+  await wait(300);
+  return {
+    interpretation: { structures: [ins("Número + benefício")], recurringThemes: [ins("Reserva de emergência")], keywordUse: [], clarity: "[teste] Títulos diretos", curiosity: "[teste] Perguntas", valuePropositions: [], communicationPatterns: [], popularTraits: [ins("Listas numeradas")] },
+    recommendations: { opportunities: ["[teste] Orçamento para casais"], originalTitles: [{ title: "Orçamento a dois sem brigas", rationale: "[teste] lacuna observada" }, { title: "7 hábitos financeiros que mudaram minha vida", rationale: "cópia" }] },
+  };
+}).on("spyseo.strategic", async () => {
+  await wait(300);
+  return {
+    interpretation: { summary: "[teste] Concorrentes publicam mais vídeos médios.", patterns: [ins("Listas numeradas")], strategies: [{ channel: "Finanças Claras", observation: "[teste] Séries semanais" }], evolution: [] },
+    recommendations: { opportunities: ["[teste] Explorar orçamento familiar"], originalTitles: [{ title: "Quanto custa morar sozinho em 2026", rationale: "[teste]" }], thumbnailRecommendations: ["[teste] Um número grande"], videoIdeas: [{ title: "[teste] Planilha a dois", angle: "casais" }], differentials: ["[teste] Linguagem simples"] },
+  };
+});
+
 // Voz: provedor de TESTE (MP3 real gerado com ffmpeg) — em produção só existe o adaptador oficial da ElevenLabs.
 const tts = new FakeTTSProvider();
 tts.mishear = (t) => t.replace(/simples/g, "simplórios");
-const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")) }), { ai, tts, web });
+const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")) }), { ai, tts, web, youtube: { fetch: yt.fetch, imageFetch: yt.imageFetch, apiKey: "e2e-teste" } });
 await app.listen({ port: Number(process.env.PORT ?? 4000), host: "127.0.0.1" });
