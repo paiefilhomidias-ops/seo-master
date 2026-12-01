@@ -3,6 +3,7 @@ import { AgentTaskOutput, type CoreTaskDTO, type CoreTaskStatus } from "@seo-mas
 import { TASK_NOTE, renderTaskPrompt, type TaskContext } from "@seo-master/agents";
 import { agentRuns, agentTasks, asSystem, files, projects, withUser, type Database, type Tx } from "@seo-master/db";
 import { channelGuidelinesFor } from "./channels";
+import { knowledgeTextFor } from "./knowledge";
 import { CommsBus } from "./comms";
 import { CoreError } from "./errors";
 import type { AgentCore, CoreActor } from "./execute";
@@ -204,8 +205,10 @@ export class CoreTaskService {
         const feedback = ((claimed.history as { event: string; detail: string }[]) ?? []).filter((h) => h.event === "alterações pedidas").at(-1)?.detail;
         const prev = claimed.result as { summary?: string } | null;
         const channelGuidelines = await channelGuidelinesFor(tx, { workspaceId: actor.workspaceId, projectId: claimed.projectId, agentSlug: agent.def.slug, system: false });
+        const knowledge = await knowledgeTextFor(tx, { workspaceId: actor.workspaceId, agentSlug: agent.def.slug, projectId: claimed.projectId, query: [claimed.title, claimed.objective, claimed.instructions, claimed.expectedOutput].filter(Boolean).join("\n"), userId: actor.userId });
         const ctx: TaskContext = {
           channelGuidelines,
+          knowledge,
           projectName: project?.name ?? "Tarefa avulsa",
           objective: claimed.objective,
           briefing: null,

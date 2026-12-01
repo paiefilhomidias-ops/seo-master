@@ -18,6 +18,7 @@ import { WorkspaceService, registerWorkspaceRoutes } from "@seo-master/module-wo
 import { ChannelService, YouTubeDataClient, registerChannelRoutes } from "@seo-master/module-channels";
 import { VideoStudioService, registerVisualRoutes } from "@seo-master/module-visual";
 import { VoiceoverService, registerVoiceRoutes } from "@seo-master/module-voice";
+import { KnowledgeService, registerKnowledgeRoutes, type SafeFetchDeps } from "@seo-master/module-knowledge";
 import { ElevenLabsProvider, GeminiImageProvider, type ImageProvider, type TTSProvider } from "@seo-master/ai";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
@@ -35,7 +36,7 @@ declare module "fastify" {
   }
 }
 
-export type AppOverrides = { ai?: AIProvider; image?: ImageProvider; tts?: TTSProvider; storage?: FileStorage; db?: DbConfig; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean };
+export type AppOverrides = { ai?: AIProvider; image?: ImageProvider; tts?: TTSProvider; web?: SafeFetchDeps; storage?: FileStorage; db?: DbConfig; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean };
 
 export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const app = Fastify({
@@ -91,6 +92,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const channelsService = new ChannelService({ db: handle.db, core: agentCoreService, directory, storage: media, youtube: new YouTubeDataClient({ apiKey: config.YOUTUBE_API_KEY }), log: app.log });
   // Visual Production Studio: geração (Gemini/vetor), Asset Creator, composição e clipe de profundidade.
   const visual = new VideoStudioService({ db: handle.db, core: agentCoreService, credits, image, storage: media, log: app.log });
+  const knowledge = new KnowledgeService({ db: handle.db, core: agentCoreService, storage: media, web: overrides.web, log: app.log });
   const voice = new VoiceoverService({
     db: handle.db, tts, credits, storage: media, log: app.log, core: agentCoreService,
     integrations: { addToVideo: (a, videoId, fileId) => visual.addAudioFile(a, videoId, fileId, "narration"), addToShort: (a, shortId, fileId) => shorts.addGeneratedAudio(a, shortId, fileId) },
@@ -108,6 +110,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       const chats = await workspace.conversations.recover();
       const visualJobs = await visual.resumeAll();
       if (visualJobs) app.log.info({ visualJobs }, "trabalhos visuais retomados");
+      const kbJobs = await knowledge.resumeAll();
+      if (kbJobs) app.log.info({ kbJobs }, "processamento de fontes retomado");
       const voiceJobs = await voice.resumeAll();
       if (voiceJobs) app.log.info({ voiceJobs }, "trabalhos de voz retomados");
       if (chats) app.log.info({ chats }, "gerações de conversas interrompidas pelo reinício marcadas para nova tentativa");
@@ -126,6 +130,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     await workspace.idle();
     await visual.idle();
     await voice.idle();
+    await knowledge.idle();
     await handle.close();
   });
 
@@ -163,6 +168,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerChannelRoutes(api, { service: channelsService, getActor: getSession });
       registerVisualRoutes(api, { service: visual, getActor: getSession });
       registerVoiceRoutes(api, { service: voice, getActor: getSession });
+      registerKnowledgeRoutes(api, { service: knowledge, getActor: getSession });
     },
     { prefix: "/api" },
   );

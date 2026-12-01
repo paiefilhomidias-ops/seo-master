@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { AgentRef, CoreTool } from "@seo-master/agent-core";
+import { knowledgeTextFor } from "@seo-master/agent-core";
 import { modelSpec, type AIContentPart, type AIMessage } from "@seo-master/ai";
 import { DEFAULT_CONTEXT_BUDGET, SYSTEM_AGENTS, assembleContext, type AgentDefinition, type ContextSection, type HireSettings } from "@seo-master/agents";
 import {
@@ -488,6 +489,12 @@ export class ConversationService extends WorkspaceBase {
             sections = ctx.sections;
             projectFilesRead = ctx.files;
           }
+        }
+        // SEO Knowledge Studio: trechos das bibliotecas autorizadas a quem responde (recuperação pelo Agent Core).
+        const lastUser = [...history].reverse().find((m) => m.role === "user" && m.kind !== "event");
+        if (lastUser) {
+          const knowledge = await knowledgeTextFor(tx, { workspaceId: actor.workspaceId, agentSlug: responder.slug, projectId: c.projectId, query: lastUser.content, userId: actor.userId });
+          if (knowledge) sections.push({ tag: "base_de_conhecimento", body: knowledge, priority: 2, untrusted: true, minChars: 3_000 });
         }
         if (responder.kind === "sigma") {
           const agents = cands.filter((x) => x.ref.kind === "hired");

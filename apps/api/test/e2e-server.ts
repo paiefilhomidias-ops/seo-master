@@ -281,8 +281,27 @@ ai.on("voice.adapt", async (r) => {
   const adapted = src.replace(/Sr\./g, "senhor").replace(/R\$ 2\.500,00/g, "dois mil e quinhentos reais").replace(/\b3 meses/g, "três meses");
   return { adapted, changes: [{ original: "Sr.", adapted: "senhor", kind: "pronúncia", reason: "[teste] Abreviação por extenso" }, { original: "R$ 2.500,00", adapted: "dois mil e quinhentos reais", kind: "pronúncia", reason: "[teste] Valor por extenso" }], notes: "" };
 });
+// SEO Knowledge Studio: respostas determinísticas que citam o 1º trecho recuperado; páginas públicas simuladas (sem rede).
+ai.on("knowledge.chat", async (r) => {
+  await wait(300);
+  const content = String(r.messages.at(-1)!.content);
+  const first = content.match(/<trecho id="1"[^>]*>\n([\s\S]*?)\n<\/trecho>/)?.[1] ?? "";
+  return { answer: `Segundo as fontes: ${first.slice(0, 160)} [1]`, statements: [{ text: first.slice(0, 120), basis: "fonte", citations: [1] }, { text: "[teste] Vale testar isso no seu canal.", basis: "interpretação", citations: [] }], insufficient: false, followUps: ["[teste] Como medir isso?"] };
+}).on("knowledge.studio.*", async (r) => {
+  await wait(300);
+  const mind = r.purpose.endsWith("mindmap");
+  return { title: mind ? "[teste] Mapa mental" : "[teste] Resumo das fontes", markdown: "- Ponto principal tirado das fontes [1]", mindmap: mind ? [{ id: "r", parent: null, label: "Tema central", citations: [1] }, { id: "a", parent: "r", label: "Ramo A", citations: [] }] : [] };
+});
+const PAGES: Record<string, string> = {
+  "https://exemplo.com/miniaturas": "<html><head><title>Guia de miniaturas</title></head><body><h1>Miniaturas</h1><p>Miniaturas com rostos expressivos aumentam a taxa de cliques.</p></body></html>",
+  "https://exemplo.com/miniaturas-v2": "<html><head><title>Guia de miniaturas</title></head><body><h1>Miniaturas</h1><p>Use no máximo três palavras grandes na miniatura.</p></body></html>",
+};
+const web = {
+  lookup: async (host: string) => [{ address: host.startsWith("interno") ? "10.0.0.8" : "93.184.216.34" }],
+  fetch: (async (url: string) => (PAGES[url] ? new Response(PAGES[url], { headers: { "content-type": "text/html; charset=utf-8" } }) : new Response("não encontrado", { status: 404 }))) as unknown as typeof fetch,
+};
 // Voz: provedor de TESTE (MP3 real gerado com ffmpeg) — em produção só existe o adaptador oficial da ElevenLabs.
 const tts = new FakeTTSProvider();
 tts.mishear = (t) => t.replace(/simples/g, "simplórios");
-const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")) }), { ai, tts });
+const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")) }), { ai, tts, web });
 await app.listen({ port: Number(process.env.PORT ?? 4000), host: "127.0.0.1" });

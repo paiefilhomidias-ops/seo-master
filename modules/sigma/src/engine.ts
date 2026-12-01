@@ -1,4 +1,4 @@
-import { channelGuidelinesFor } from "@seo-master/agent-core";
+import { channelGuidelinesFor, knowledgeTextFor, recordAgentDeliverable } from "@seo-master/agent-core";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   AgentTaskOutput,
@@ -177,9 +177,12 @@ export class SigmaEngine {
     const inbox = await this.core.comms.inbox(tx, actor.workspaceId, task.agentSlug, projectId);
     // Diretrizes do canal do projeto (Manual aprovado), só para agentes autorizados no canal.
     const channelGuidelines = await channelGuidelinesFor(tx, { workspaceId: actor.workspaceId, projectId, agentSlug: task.agentSlug, system: false });
+    // SEO Knowledge Studio: trechos das bibliotecas autorizadas a este agente (recuperação pelo Agent Core).
+    const knowledge = await knowledgeTextFor(tx, { workspaceId: actor.workspaceId, agentSlug: task.agentSlug, projectId, query: [task.title, task.description, task.expectedOutput].join("\n"), userId: actor.userId });
 
     return {
       channelGuidelines,
+      knowledge,
       teams: teams.map((t) => ({
         name: t.name,
         objective: t.objective,
@@ -367,6 +370,9 @@ export class SigmaEngine {
       if (review.verdict === "accept") {
         await tx.update(taskResults).set({ status: "accepted", review }).where(eq(taskResults.id, latest.id));
         await tx.update(projectTasks).set({ status: "done", finishedAt: new Date(), updatedAt: new Date() }).where(eq(projectTasks.id, task.id));
+        // SEO Knowledge Studio: agentes com acesso de atualização registram a entrega aprovada nas bibliotecas autorizadas.
+        const out = latest.output as { deliverable?: string };
+        if (out.deliverable) await recordAgentDeliverable(tx, { workspaceId: actor.workspaceId, userId: actor.userId, agentSlug: task.agentSlug, agentName, projectId, title: `${task.key} — ${task.title}`, text: out.deliverable });
         await this.core.addActivity(tx, actor, projectId, {
           type: "task_done",
           actor: "sigma",

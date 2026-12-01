@@ -65,6 +65,17 @@ export const SYSTEM_AGENTS: (AgentDefinition & { icon: string; module: string })
   },
   {
     ...base,
+    slug: "knowledge-studio",
+    name: "SEO Knowledge Studio",
+    icon: "Brain",
+    module: "knowledge",
+    role: "Responde e produz materiais com base nas fontes das bibliotecas de conhecimento",
+    description: "Consulta trechos recuperados das fontes, cita cada informação e separa o que está nas fontes do que é interpretação.",
+    capabilities: ["Respostas com citações", "Resumos e relatórios", "Guias de estudo e glossários", "Mapas mentais"],
+    instructions: "Você é o assistente do SEO Knowledge Studio do SEO Master.",
+  },
+  {
+    ...base,
     slug: "voiceover-architect",
     name: "Voiceover Architect",
     icon: "AudioLines",

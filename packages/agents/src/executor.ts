@@ -82,6 +82,7 @@ export function taskSections(ctx: TaskContext): ContextSection[] {
     { tag: "briefing", priority: 3, untrusted: true, minChars: 3_000, body: ctx.briefing ? JSON.stringify(ctx.briefing, null, 2) : "" },
     { tag: "diretivas_do_projeto", priority: 2, body: ctx.directives.map((d) => `- [${d.kind}] ${d.content}`).join("\n") },
     { tag: "diretrizes_do_canal", priority: 2, minChars: 2_000, body: ctx.channelGuidelines ? `Siga a identidade e as diretrizes aprovadas do canal (tom, estrutura, títulos, thumbnails, chamadas para ação):\n${ctx.channelGuidelines}` : "" },
+    { tag: "base_de_conhecimento", priority: 2, untrusted: true, minChars: 3_000, body: ctx.knowledge ?? "" },
     { tag: "conhecimento_compartilhado", priority: 5, body: ctx.sharedKnowledge.map((k) => `- ${k}`).join("\n") },
     { tag: "licoes_anteriores", priority: 4, body: ctx.agentMemory.map((k) => `- ${k}`).join("\n") },
     { tag: "materiais_anexados", priority: 6, untrusted: true, minChars: 4_000, body: ctx.files.map((f) => `## ${f.name}\n${f.excerpt}`).join("\n\n") },

@@ -211,6 +211,20 @@
       "when": 1796048462304,
       "tag": "0029_voiceover_architect_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796082158177,
+      "tag": "0030_knowledge_studio",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796082159177,
+      "tag": "0031_knowledge_studio_rls",
+      "breakpoints": true
     }
   ]
 }

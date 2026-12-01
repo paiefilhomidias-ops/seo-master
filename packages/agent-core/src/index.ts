@@ -8,3 +8,4 @@ export * from "./monitor";
 export * from "./service";
 export * from "./routes";
 export * from "./channels";
+export * from "./knowledge";

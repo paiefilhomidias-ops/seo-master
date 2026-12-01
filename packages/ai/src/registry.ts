@@ -66,7 +66,7 @@ export const PROVIDERS: ProviderDescriptor[] = [
     capabilities: ["knowledge_sources"],
     integrated: false,
     envKey: null,
-    note: "Sem integração. Se não houver API oficial adequada, a base de conhecimento nativa (SEO Knowledge Studio) será usada.",
+    note: "Sem API oficial adequada. O SEO Master usa a base de conhecimento nativa — SEO Knowledge Studio — com índice e recuperação próprios.",
   },
 ];
 

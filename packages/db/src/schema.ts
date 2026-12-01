@@ -12,6 +12,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  customType,
 } from "drizzle-orm/pg-core";
 
 /*
@@ -1564,4 +1565,221 @@ export const voicePresets = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("voice_presets_ws_idx").on(t.workspaceId, t.updatedAt)],
+);
+
+/* ---------------- SEO Knowledge Studio (Bloco 17) ---------------- */
+
+/** Vetor de busca textual do Postgres (português com radicais + palavras exatas, sem acentos). */
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+
+export const kbLibraries = pgTable(
+  "kb_libraries",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    objective: text("objective").notNull().default(""),
+    category: text("category").notNull().default(""),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    channelId: uuid("channel_id").references(() => channels.id, { onDelete: "set null" }),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("kb_libraries_ws_idx").on(t.workspaceId, t.updatedAt)],
+);
+
+/** Quem pode usar a biblioteca: agentes (com modo e fontes permitidas), projetos e canais. */
+export const kbAccess = pgTable(
+  "kb_access",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    libraryId: uuid("library_id").notNull().references(() => kbLibraries.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["agent", "project", "channel"] }).notNull(),
+    ref: text("ref").notNull(),
+    mode: text("mode", { enum: ["read", "write"] }).notNull().default("read"),
+    /** Fontes visíveis ao agente (nulo = todas). */
+    sourceIds: jsonb("source_ids"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("kb_access_uq").on(t.libraryId, t.kind, t.ref)],
+);
+
+export const kbSources = pgTable(
+  "kb_sources",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    libraryId: uuid("library_id").notNull().references(() => kbLibraries.id, { onDelete: "cascade" }),
+    /** file | url | text | transcript | agent_output */
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    category: text("category").notNull().default(""),
+    fileId: uuid("file_id").references(() => files.id),
+    url: text("url"),
+    mimeType: text("mime_type"),
+    status: text("status", { enum: ["pending", "processing", "ready", "failed"] }).notNull().default("pending"),
+    error: text("error"),
+    version: integer("version").notNull().default(1),
+    chars: integer("chars").notNull().default(0),
+    chunkCount: integer("chunk_count").notNull().default(0),
+    topics: text("topics").array().notNull().default(sql`'{}'::text[]`),
+    /** Metadados da extração (páginas, planilhas, título da página, origem). */
+    meta: jsonb("meta").notNull().default(sql`'{}'::jsonb`),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("kb_sources_library_idx").on(t.libraryId, t.createdAt)],
+);
+
+/** Versões de uma fonte (arquivo/link/texto e o texto extraído), preservadas ao substituir. */
+export const kbSourceVersions = pgTable(
+  "kb_source_versions",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    sourceId: uuid("source_id").notNull().references(() => kbSources.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    fileId: uuid("file_id").references(() => files.id),
+    url: text("url"),
+    /** Texto de entrada (fontes de texto) ou extraído (após o processamento). */
+    text: text("text"),
+    chars: integer("chars").notNull().default(0),
+    note: text("note").notNull().default(""),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("kb_source_versions_uq").on(t.sourceId, t.version)],
+);
+
+/** Segmentos indexados da versão ATUAL de cada fonte (versões antigas saem do índice). */
+export const kbChunks = pgTable(
+  "kb_chunks",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    libraryId: uuid("library_id").notNull().references(() => kbLibraries.id, { onDelete: "cascade" }),
+    sourceId: uuid("source_id").notNull().references(() => kbSources.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    ordinal: integer("ordinal").notNull(),
+    text: text("text").notNull(),
+    page: integer("page"),
+    section: text("section"),
+    charStart: integer("char_start").notNull(),
+    charEnd: integer("char_end").notNull(),
+    tsv: tsvector("tsv").notNull(),
+  },
+  (t) => [index("kb_chunks_source_idx").on(t.sourceId, t.ordinal), index("kb_chunks_tsv_idx").using("gin", t.tsv)],
+);
+
+export const kbJobs = pgTable(
+  "kb_jobs",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    libraryId: uuid("library_id").notNull().references(() => kbLibraries.id, { onDelete: "cascade" }),
+    sourceId: uuid("source_id").notNull().references(() => kbSources.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    status: text("status", { enum: ["queued", "running", "done", "failed", "cancelled"] }).notNull().default("queued"),
+    error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("kb_jobs_status_idx").on(t.status)],
+);
+
+/** Histórico de atualizações da biblioteca (fontes, acesso, configurações). */
+export const kbEvents = pgTable(
+  "kb_events",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    libraryId: uuid("library_id").notNull().references(() => kbLibraries.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    detail: text("detail").notNull(),
+    actorId: uuid("actor_id").references(() => users.id),
+    agentSlug: text("agent_slug"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("kb_events_library_idx").on(t.libraryId, t.createdAt)],
+);
+
+/** Consultas à base (chat, ferramentas e agentes): pergunta e segmentos recuperados. */
+export const kbQueries = pgTable(
+  "kb_queries",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    libraryId: uuid("library_id").notNull().references(() => kbLibraries.id, { onDelete: "cascade" }),
+    origin: text("origin", { enum: ["chat", "studio", "agent"] }).notNull(),
+    agentSlug: text("agent_slug"),
+    projectId: uuid("project_id"),
+    query: text("query").notNull(),
+    chunkIds: jsonb("chunk_ids").notNull().default(sql`'[]'::jsonb`),
+    userId: uuid("user_id").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("kb_queries_library_idx").on(t.libraryId, t.createdAt)],
+);
+
+export const kbConversations = pgTable(
+  "kb_conversations",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    libraryId: uuid("library_id").notNull().references(() => kbLibraries.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("kb_conversations_library_idx").on(t.libraryId, t.updatedAt)],
+);
+
+export const kbMessages = pgTable(
+  "kb_messages",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    conversationId: uuid("conversation_id").notNull().references(() => kbConversations.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    content: text("content").notNull(),
+    /** Citações: segmentos efetivamente recuperados (com cópia do trecho e versão da fonte). */
+    citations: jsonb("citations").notNull().default(sql`'[]'::jsonb`),
+    statements: jsonb("statements").notNull().default(sql`'[]'::jsonb`),
+    insufficient: boolean("insufficient").notNull().default(false),
+    sourceIds: jsonb("source_ids"),
+    status: text("status", { enum: ["complete", "error"] }).notNull().default("complete"),
+    error: text("error"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("kb_messages_conv_idx").on(t.conversationId, t.createdAt)],
+);
+
+/** Materiais gerados pelas ferramentas de estudo (resumos, guias, mapas mentais…). */
+export const kbNotes = pgTable(
+  "kb_notes",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    libraryId: uuid("library_id").notNull().references(() => kbLibraries.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    sourceIds: jsonb("source_ids").notNull(),
+    content: jsonb("content").notNull(),
+    citations: jsonb("citations").notNull().default(sql`'[]'::jsonb`),
+    coverage: jsonb("coverage").notNull().default(sql`'{}'::jsonb`),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("kb_notes_library_idx").on(t.libraryId, t.createdAt)],
 );

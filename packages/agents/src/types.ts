@@ -107,5 +107,7 @@ export type TaskContext = {
   /** Equipes do projeto às quais o agente pertence (papel, líder, colegas, acordos). */
   /** Diretrizes do canal do projeto (Manual de Identidade aprovado), quando o agente está autorizado no canal. */
   channelGuidelines?: string | null;
+  /** Trechos recuperados das bibliotecas do SEO Knowledge Studio autorizadas ao agente (pelo Agent Core). */
+  knowledge?: string | null;
   teams?: { name: string; objective: string; norms: string; responsibility: string; isLeader: boolean; leaderName: string | null; teammates: { name: string; responsibility: string }[] }[];
 };

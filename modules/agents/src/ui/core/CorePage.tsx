@@ -19,7 +19,7 @@ const TABS: { id: CoreTab; label: string }[] = [
   { id: "tasks", label: "Tarefas" },
 ];
 
-const MODULE_LABEL: Record<string, string> = { voice: "Voiceover Architect", marketplace: "Marketplace", studio: "AI Agent Studio", workflows: "Workflows", sigma: "Sigma", ideas: "Idea Studio", shorts: "Shorts Architect", teams: "Equipes", core: "Tarefas do Core", workspace: "AI Workspace", channels: "Channel Architect", visual: "Visual Studio" };
+const MODULE_LABEL: Record<string, string> = { knowledge: "Knowledge Studio", voice: "Voiceover Architect", marketplace: "Marketplace", studio: "AI Agent Studio", workflows: "Workflows", sigma: "Sigma", ideas: "Idea Studio", shorts: "Shorts Architect", teams: "Equipes", core: "Tarefas do Core", workspace: "AI Workspace", channels: "Channel Architect", visual: "Visual Studio" };
 const modLabel = (m: string) => MODULE_LABEL[m] ?? m;
 const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const num = (n: number) => n.toLocaleString("pt-BR");
