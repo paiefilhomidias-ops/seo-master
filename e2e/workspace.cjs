@@ -134,20 +134,23 @@ const B = 'http://localhost:3100';
   await step('tarefas: criar com agente e prazo, delegar, aprovar; notificação', async () => {
     await p.getByRole('tab', { name: /Tarefas/ }).click();
     await p.getByRole('button', { name: 'Nova tarefa' }).click();
-    await p.getByLabel('Título').fill('Pesquisar 5 temas');
-    await p.getByLabel('Prazo').fill(new Date().toISOString().slice(0, 10));
-    await p.getByLabel('Agente responsável').selectOption({ label: 'Research Agent' });
+    const d = p.getByTestId('new-task');
+    await d.getByLabel('Título').fill('Pesquisar 5 temas');
+    await d.getByLabel('Prazo').fill(new Date().toISOString().slice(0, 10));
+    await d.getByLabel('Agente responsável').selectOption({ label: 'Research Agent' });
     await p.getByRole('dialog').getByRole('button', { name: 'Criar tarefa' }).click();
-    const card = p.getByTestId('work-task').filter({ hasText: 'Pesquisar 5 temas' });
-    await card.getByRole('button', { name: 'Delegar a Research Agent' }).click();
-    await card.getByRole('button', { name: 'Aprovar resultado' }).waitFor({ timeout: 20000 });
-    await card.getByText(/Resultado: \[teste\] 5 episódios definidos/).waitFor();
+    const panel = p.getByTestId('task-panel');
+    await panel.getByRole('button', { name: 'Enviar para Research Agent' }).click();
+    await panel.getByRole('button', { name: 'Aprovar resultado' }).waitFor({ timeout: 20000 });
+    await panel.getByText(/\[teste\] 5 episódios definidos/).first().waitFor();
     await p.getByRole('button', { name: /Notificações: \d+ não lida/ }).click({ timeout: 35000 });
-    await p.getByRole('dialog', { name: 'Notificações' }).getByText('Resultado de “Pesquisar 5 temas” aguardando sua aprovação').waitFor();
-    await p.getByRole('button', { name: 'Fechar' }).click();
-    await card.getByRole('button', { name: 'Aprovar resultado' }).click();
-    await p.getByRole('radio', { name: 'Concluídas' }).click();
-    await p.getByTestId('work-task').filter({ hasText: 'Pesquisar 5 temas' }).getByText('Concluída', { exact: true }).waitFor();
+    const nd = p.getByRole('dialog', { name: 'Notificações' });
+    await nd.getByText('Resultado de “Pesquisar 5 temas” aguardando sua aprovação').waitFor();
+    await nd.getByRole('button', { name: 'Fechar' }).click();
+    await panel.getByRole('button', { name: 'Aprovar resultado' }).click();
+    await panel.getByTestId('execution').getByText('Concluída', { exact: true }).waitFor({ timeout: 15000 });
+    await panel.getByRole('button', { name: 'Fechar' }).click();
+    await p.getByTestId('task-row').filter({ hasText: 'Pesquisar 5 temas' }).getByText('Concluído').waitFor({ timeout: 15000 });
   });
 
   await step('calendário do projeto', async () => {

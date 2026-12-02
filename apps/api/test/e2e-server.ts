@@ -302,6 +302,14 @@ const web = {
   lookup: async (host: string) => [{ address: host.startsWith("interno") ? "10.0.0.8" : "93.184.216.34" }],
   fetch: (async (url: string) => (PAGES[url] ? new Response(PAGES[url], { headers: { "content-type": "text/html; charset=utf-8" } }) : new Response("não encontrado", { status: 404 }))) as unknown as typeof fetch,
 };
+// SEO Master Workspace: distribuição roteirizada do Sigma (primeira tarefa → Script Agent).
+ai.on("workspace.distribute", async (r) => {
+  await wait(200);
+  const text = String((r.messages[0] as { content: string }).content);
+  const blocks = [...text.matchAll(/id=([0-9a-f-]{36}) \| tipo=([^|]+)\|[\s\S]*?título: ([^\n]+)/g)].map((m) => ({ id: m[1]!, script: /Roteiro/i.test(m[2]!) || /Roteiro/i.test(m[3]!) }));
+  return { assignments: blocks.map((b) => ({ taskId: b.id, agentSlug: b.script ? "script-agent" : null, reason: b.script ? "[teste] Tarefa de roteiro" : "[teste] Nenhum agente contratado serve" })), notes: "[teste] Contrate um SEO Agent para tarefas de otimização." };
+});
+
 // SpySEO: respostas da YouTube Data API SIMULADAS (formato oficial) e análises roteirizadas.
 const yt = new FakeYouTube(sampleChannels());
 const ins = (text: string) => ({ text: `[teste] ${text}`, basedOn: "títulos coletados" });

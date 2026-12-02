@@ -178,6 +178,7 @@ export function NotificationsBell({ Link, compact }: { Link: LinkComp; compact?:
               </ul>
             )}
           </div>
+          <div className="border-t border-line px-3 py-2 text-right"><Link href="/workspace?view=notificacoes" className="text-xs text-fg-muted hover:text-fg" onClick={() => setOpen(false)}>Ver histórico completo</Link></div>
         </div>
       )}
     </div>

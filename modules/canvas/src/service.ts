@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import {
   CanvasLayout,
   Delivery,
@@ -15,6 +15,8 @@ import {
 } from "@seo-master/contracts";
 import {
   agentHires,
+  agentTasks,
+  workTasks,
   agentTeamMembers,
   agentTeams,
   canvasLayouts,
@@ -128,6 +130,38 @@ export class CanvasService {
     const d = agentDetail(this.toState(c), c.detail, slug, c.agentsInfo.find((a) => a.slug === slug));
     if (!d) throw new SigmaError("not_found", "Agente não encontrado neste projeto.");
     return d;
+  }
+
+  /**
+   * Tarefas do SEO Master Workspace atribuídas a agentes neste projeto (Bloco 21):
+   * o Workspace organiza; aqui aparece a execução — responsável, situação,
+   * dependências, resultado, aprovações pendentes e falhas.
+   */
+  async workTasks(actor: Actor, projectId: string) {
+    await this.assertAccess(actor, projectId);
+    // Fora da transação: sigma.agents abre a sua própria (PGlite tem uma só conexão).
+    const agents = await this.deps.sigma.agents(actor);
+    return this.tx(actor, async (tx) => {
+      const rows = await tx.select().from(workTasks).where(and(eq(workTasks.projectId, projectId), isNotNull(workTasks.agentSlug))).orderBy(asc(workTasks.createdAt));
+      const coreIds = rows.map((r) => r.coreTaskId).filter((x): x is string => Boolean(x));
+      const cores = coreIds.length ? await tx.select().from(agentTasks).where(inArray(agentTasks.id, coreIds)) : [];
+      const depIds = [...new Set(cores.flatMap((c) => c.dependsOn))];
+      const deps = depIds.length ? await tx.select({ id: agentTasks.id, title: agentTasks.title, status: agentTasks.status }).from(agentTasks).where(inArray(agentTasks.id, depIds)) : [];
+      const name = (slug: string) => (slug === "spyseo" ? "SpySEO" : agents.find((a) => a.slug === slug)?.name ?? slug);
+      return rows.map((t) => {
+        const c = cores.find((x) => x.id === t.coreTaskId);
+        const x = t.execution as { status: string; summary: string | null; error: string | null } | null;
+        const state = c ? c.status : x ? (x.status === "running" ? "running" : x.status) : "not_started";
+        return {
+          id: t.id, title: t.title, agentSlug: t.agentSlug!, agentName: name(t.agentSlug!), state,
+          awaitingApproval: c?.status === "awaiting_approval" ? c.approvalStage : null,
+          dependsOn: (c?.dependsOn ?? []).map((d) => deps.find((y) => y.id === d)).filter(Boolean).map((d) => ({ title: d!.title, status: d!.status })),
+          result: (c?.result as { summary?: string } | null)?.summary ?? x?.summary ?? null,
+          error: c?.lastError ?? x?.error ?? null,
+          dueDate: t.dueDate, href: `/workspace?tarefa=${t.id}`,
+        };
+      });
+    });
   }
 
   /** Salva posições e grupos. Não altera tarefas nem execução. */

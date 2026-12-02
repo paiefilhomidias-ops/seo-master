@@ -222,7 +222,7 @@ describe("Projects & AI Workspace", () => {
     expect((await ws.tasks.get(A, t.id)).coreTask).toMatchObject({ status: "awaiting_approval", summary: "Pesquisa pronta" });
     await wait(50);
     const notes1 = await ws.notifications.list(A);
-    expect(notes1.some((n) => n.kind === "agent_task_awaiting_approval" && n.href === `/projetos/${pid}?tab=tarefas`)).toBe(true);
+    expect(notes1.some((n) => n.kind === "agent_task_awaiting_approval" && n.href === `/workspace?tarefa=${t.id}`)).toBe(true);
     expect(notes1.some((n) => n.kind === "task_due")).toBe(true);
     expect(await ws.notifications.list(B)).toHaveLength(0);
     await core.tasks.approve(A, del.coreTask!.id);

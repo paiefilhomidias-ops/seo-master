@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { cn } from "../lib/cn";
 import { Button, IconButton } from "./Button";
@@ -18,6 +18,8 @@ export type DialogProps = {
 
 export function Dialog({ open, onClose, title, description, children, footer, className }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Id único por diálogo: diálogos aninhados (ex.: confirmação dentro de um formulário) mantêm o próprio nome acessível.
+  const titleId = useId();
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -29,14 +31,14 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
       ref={ref}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
-      aria-labelledby="sm-dialog-title"
+      aria-labelledby={titleId}
       className={cn(
         "m-auto w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-line-strong bg-ink-850 p-0 text-fg shadow-lg backdrop:bg-black/70 open:animate-scale-in",
         className,
       )}
     >
       <div className="p-5">
-        <h2 id="sm-dialog-title" className="text-base font-semibold tracking-tight">{title}</h2>
+        <h2 id={titleId} className="text-base font-semibold tracking-tight">{title}</h2>
         {description && <div className="mt-1.5 text-sm text-fg-muted">{description}</div>}
         {children && <div className="mt-4">{children}</div>}
       </div>

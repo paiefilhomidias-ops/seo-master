@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import {
-  AudioLines, BarChart3, Bot, Brain, Calendar, Sigma, Clapperboard, FolderKanban, Image, Lightbulb, MessageSquare, Network, Radar, Send, Settings, Users, Workflow,
+  AudioLines, BarChart3, Bot, Brain, LayoutGrid, Sigma, Clapperboard, FolderKanban, Image, Lightbulb, MessageSquare, Network, Radar, Send, Settings, Users, Workflow,
 } from "@seo-master/ui/icons";
 
 /**
@@ -31,7 +31,7 @@ export const modules: PlatformModule[] = [
   { slug: "canvas", label: "Agent Canvas", description: "Acompanhe visualmente o trabalho dos agentes.", icon: Workflow, section: "Agentes", ready: true },
   { slug: "metricas", label: "YouTube Analytics", description: "Desempenho oficial dos seus canais conectados: indicadores, vídeos, Shorts, comparações, histórico e relatórios.", icon: BarChart3, section: "Crescer", ready: true },
   { slug: "spyseo", label: "SpySEO", description: "Inteligência competitiva com dados públicos do YouTube: concorrentes, comparação, monitoramento e relatórios.", icon: Radar, section: "Crescer", ready: true },
-  { slug: "agenda", label: "Agenda", description: "Calendário de produção e publicação.", icon: Calendar, section: "Negócio", ready: false },
+  { slug: "workspace", label: "Workspace", description: "Central de produtividade: tarefas (lista, Kanban, calendário, linha do tempo), agenda, calendário editorial dos canais, agentes executando tarefas e notificações.", icon: LayoutGrid, section: "Negócio", ready: true },
   { slug: "telegram", label: "Telegram", description: "Comande a plataforma e receba alertas pelo Telegram.", icon: Send, section: "Negócio", ready: false },
   { slug: "admin", label: "Administração", description: "Plano, créditos, equipe e configurações do negócio.", icon: Settings, section: "Negócio", ready: false },
 ];

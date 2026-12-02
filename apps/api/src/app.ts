@@ -115,6 +115,18 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       ownerMetricsFromAnalytics: (a, youtubeChannelId) => analytics.ownerMetricsFor(a, youtubeChannelId),
     },
   });
+  // SEO Master Workspace (Bloco 21): o SpySEO executa tarefas de análise de concorrentes (relatório estratégico real).
+  workspace.setSpyExecutor({
+    available: async (a) => (await spy.list(a)).some((c) => c.lastSyncedAt),
+    run: async (a, t) => {
+      const synced = (await spy.list(a)).filter((c) => c.lastSyncedAt);
+      if (!synced.length) throw new Error("Nenhum canal do SpySEO coletado ainda.");
+      const ids = [...synced.filter((c) => c.role === "protagonist"), ...synced.filter((c) => c.role !== "protagonist")].slice(0, 6).map((c) => c.id);
+      const r = await spy.createReport(a, { kind: "strategic", channelIds: ids, instructions: `${t.title}\n${t.description}`.slice(0, 1_000), projectId: t.projectId });
+      const an = r.data.interpretation as { summary?: string } | null;
+      return { reportId: r.id, title: r.title, summary: an?.summary ?? "Relatório estratégico gerado." };
+    },
+  });
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
   app.decorate("sigma", sigma);
@@ -137,6 +149,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       const ytaJobs = await analytics.resumeAll();
       if (ytaJobs) app.log.info({ ytaJobs }, "sincronizações do YouTube Analytics retomadas");
       analytics.startScheduler();
+      workspace.notifications.startScheduler();
       if (voiceJobs) app.log.info({ voiceJobs }, "trabalhos de voz retomados");
       if (chats) app.log.info({ chats }, "gerações de conversas interrompidas pelo reinício marcadas para nova tentativa");
       if (coreTasks) app.log.info({ coreTasks }, "tarefas do Agent Core retomadas");
@@ -157,6 +170,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     spy.stopScheduler();
     await spy.idle();
     analytics.stopScheduler();
+    workspace.notifications.stopScheduler();
     await analytics.idle();
     await knowledge.idle();
     await handle.close();

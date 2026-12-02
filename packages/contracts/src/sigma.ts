@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { patchOf } from "./patch";
 import { AttachmentDTO, Briefing } from "./ideas";
 
 /* =====================================================================
@@ -384,6 +385,6 @@ export const SigmaSendInput = z.object({
   attachmentIds: z.array(z.uuid()).max(10).default([]),
 });
 export const UpdatePlanInput = z.object({ data: ExecutionPlan, baseVersion: z.number().int() });
-export const UpdateSettingsInput = ProjectSettings.partial();
+export const UpdateSettingsInput = patchOf(ProjectSettings);
 export const TaskActionInput = z.object({ feedback: z.string().max(5_000).optional(), agentSlug: z.string().optional() });
 export const AddSharedKnowledgeInput = z.object({ content: z.string().trim().min(1).max(2_000) });

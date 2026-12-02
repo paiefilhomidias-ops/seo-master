@@ -31,6 +31,7 @@ export function registerCanvasRoutes(app: FastifyInstance, deps: { service: Canv
   app.get("/canvas/projects/:id/tasks/:key", handle((r, a) => { const p = TaskParams.parse(r.params); return service.taskDetail(a, p.id, p.key); }));
   app.get("/canvas/projects/:id/agents/:slug", handle((r, a) => { const p = AgentParams.parse(r.params); return service.agentDetail(a, p.id, p.slug); }));
   app.get("/canvas/projects/:id/history", handle((r, a) => service.history(a, id(r))));
+  app.get("/canvas/projects/:id/work-tasks", handle((r, a) => service.workTasks(a, id(r))));
   app.put("/canvas/projects/:id/layout", handle((r, a) => { const b = SaveLayoutInput.parse(r.body); return service.saveLayout(a, id(r), b.data, b.baseVersion); }));
   app.delete("/canvas/projects/:id/layout", handle((r, a) => service.resetLayout(a, id(r))));
   app.put("/canvas/projects/:id/flow", handle((r, a) => { const b = UpdatePlanInput.parse(r.body); return service.proposeFlow(a, id(r), b.data, b.baseVersion); }));

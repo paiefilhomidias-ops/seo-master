@@ -401,7 +401,7 @@ export class AnalyticsService {
       await tx.insert(ytaSnapshots).values({ workspaceId: ws, connectionId: connId, subscribers: ch.subscribers, views: ch.views, videoCount: ch.videoCount });
       const now = new Date();
       for (const v of vids) {
-        const vals = { title: v.title, publishedAt: v.publishedAt ? new Date(v.publishedAt) : null, durationSec: v.durationSec, thumbnailUrl: v.thumbnailUrl, privacyStatus: v.privacyStatus, liveBroadcast: v.liveBroadcast, views: v.views, likes: v.likes, comments: v.comments, statsAt: now };
+        const vals = { title: v.title, publishedAt: v.publishedAt ? new Date(v.publishedAt) : null, durationSec: v.durationSec, thumbnailUrl: v.thumbnailUrl, privacyStatus: v.privacyStatus, publishAt: v.publishAt ? new Date(v.publishAt) : null, liveBroadcast: v.liveBroadcast, views: v.views, likes: v.likes, comments: v.comments, statsAt: now };
         await tx.insert(ytaVideos).values({ workspaceId: ws, connectionId: connId, youtubeVideoId: v.id, ...vals }).onConflictDoUpdate({ target: [ytaVideos.connectionId, ytaVideos.youtubeVideoId], set: vals });
       }
     });

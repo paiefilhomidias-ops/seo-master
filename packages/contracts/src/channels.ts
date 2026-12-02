@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { patchOf } from "./patch";
 import { AttachmentDTO } from "./ideas";
 
 /*
@@ -218,7 +219,7 @@ export const StartChannelInput = z.object({
   handle: z.string().trim().max(200).nullable().default(null),
 });
 export const ChannelTurnInput = z.object({ text: z.string().max(20_000).default(""), attachmentIds: z.array(z.uuid()).max(10).default([]) });
-export const UpdateFactsInput = ChannelFacts.partial();
+export const UpdateFactsInput = patchOf(ChannelFacts);
 export const GenerateSectionInput = z.object({ feedback: z.string().trim().max(4_000).default("") });
 export const EditManualInput = z.object({ manual: ChannelManual });
 export const GenerateAssetInput = z.object({ kind: z.enum(["logo", "profile", "banner", "thumbnail_template"]), instructions: z.string().trim().max(2_000).default(""), basedOn: z.uuid().nullable().default(null) });

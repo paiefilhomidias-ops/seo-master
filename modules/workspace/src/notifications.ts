@@ -1,7 +1,8 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, like } from "drizzle-orm";
 import type { CoreTaskEvent } from "@seo-master/agent-core";
 import type { NotificationDTO } from "@seo-master/contracts";
-import { asSystem, notifications, projects, workTasks } from "@seo-master/db";
+import { asSystem, notifications, projects, workSettings, workTasks, workspaces } from "@seo-master/db";
+import type { AgendaService } from "./events";
 import { WorkspaceBase, iso, today, type Actor, type WorkspaceDeps } from "./deps";
 import type { WorkTaskService } from "./tasks";
 
@@ -16,8 +17,41 @@ const SIGMA_STATUS: Record<string, { title: string; body: string }> = {
 
 /** Notificações por usuário: tarefas de agentes, situação do Sigma e prazos próximos. */
 export class NotificationService extends WorkspaceBase {
+  agenda: AgendaService | null = null;
   constructor(d: WorkspaceDeps, private readonly tasks: WorkTaskService) {
     super(d);
+  }
+
+  /** Canais de aviso: só dentro da plataforma; externos dependem de integrações configuradas (ainda não há). */
+  channels() {
+    return { inApp: true, telegram: { configured: false, reason: "A integração com o Telegram ainda não foi implementada." }, email: { configured: false, reason: "O envio de e-mails ainda não foi configurado no servidor." } };
+  }
+
+  /** Lembretes de tarefas e eventos que já venceram (uma notificação por ocorrência). */
+  async checkReminders(workspaceId: string, now = new Date()) {
+    await asSystem(this.d.db, async (tx) => {
+      for (const { t, at } of await this.tasks.dueReminders(tx, workspaceId, now))
+        for (const uid of new Set([t.createdBy, t.assigneeId].filter((u): u is string => Boolean(u))))
+          await tx.insert(notifications).values({ workspaceId, userId: uid, kind: "reminder", title: `Lembrete: ${t.title}`, body: `Prazo ${t.dueDate!.split("-").reverse().join("/")}${t.dueTime ? ` às ${t.dueTime}` : ""}.`, href: `/workspace?tarefa=${t.id}`, projectId: t.projectId, dedupeKey: `remind:task:${t.id}:${t.dueDate}:${at.toISOString()}` }).onConflictDoNothing();
+      if (this.agenda)
+        for (const { e, date, start } of await this.agenda.dueEventReminders(tx, workspaceId, now))
+          await tx.insert(notifications).values({ workspaceId, userId: e.createdBy, kind: "reminder", title: `Lembrete: ${e.title}`, body: `Começa ${start.toISOString()}.`, href: `/workspace?view=agenda&evento=${e.id}`, projectId: e.projectId, dedupeKey: `remind:event:${e.id}:${date}` }).onConflictDoNothing();
+    });
+  }
+  /** Varredura periódica de todos os workspaces (lembretes no horário, mesmo sem ninguém na tela). */
+  async tick(now = new Date()) {
+    const ids = await asSystem(this.d.db, (tx) => tx.select({ id: workspaces.id }).from(workspaces));
+    for (const w of ids) await this.checkReminders(w.id, now).catch((e) => this.d.log?.error({ err: e }, "lembretes do workspace"));
+  }
+  private timer: ReturnType<typeof setInterval> | null = null;
+  startScheduler(ms = 60_000) {
+    if (this.timer) return;
+    this.timer = setInterval(() => void this.tick(), ms);
+    this.timer.unref?.();
+  }
+  stopScheduler() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
   }
 
   /** Gravação de sistema (eventos de segundo plano não têm requisição do usuário). */
@@ -32,7 +66,7 @@ export class NotificationService extends WorkspaceBase {
   /** Tarefa do Agent Core mudou: avisa quem a criou (no projeto, aponta para a tarefa do projeto). */
   onCoreTask = async (e: CoreTaskEvent) => {
     const linked = await asSystem(this.d.db, async (tx) => (await tx.select({ id: workTasks.id, projectId: workTasks.projectId }).from(workTasks).where(eq(workTasks.coreTaskId, e.taskId)))[0]);
-    const href = linked?.projectId ? `/projetos/${linked.projectId}?tab=tarefas` : "/agentes/core?tab=tasks";
+    const href = linked ? `/workspace?tarefa=${linked.id}` : "/agentes/core?tab=tasks";
     const who = this.d.core.name(e.agentSlug);
     const title =
       e.status === "failed" ? `Falha na tarefa “${e.title}”` : e.status === "done" ? `${who} concluiu “${e.title}”` : e.stage === "start" ? `Autorize ${who} a começar “${e.title}”` : `Resultado de “${e.title}” aguardando sua aprovação`;
@@ -58,18 +92,20 @@ export class NotificationService extends WorkspaceBase {
         workspaceId: actor.workspaceId, userId: actor.userId, kind: "task_due",
         title: late ? `Tarefa atrasada: ${t.title}` : t.dueDate === t0 ? `Prazo hoje: ${t.title}` : `Prazo amanhã: ${t.title}`,
         body: `Prazo ${t.dueDate}${t.dueTime ? ` às ${t.dueTime}` : ""}.`,
-        href: t.projectId ? `/projetos/${t.projectId}?tab=tarefas` : "/projetos?view=agenda",
+        href: `/workspace?tarefa=${t.id}`,
         projectId: t.projectId, dedupeKey: `due:${t.id}:${t.dueDate}:${late ? "late" : t.dueDate === t0 ? "today" : "soon"}`,
       });
     }
   }
 
-  async list(actor: Actor, opts: { unread?: boolean; limit?: number } = {}): Promise<NotificationDTO[]> {
+  async list(actor: Actor, opts: { unread?: boolean; limit?: number; offset?: number; kind?: string } = {}): Promise<NotificationDTO[]> {
     await this.checkDue(actor);
+    await this.checkReminders(actor.workspaceId);
     return this.tx(actor, async (tx) => {
       const conds = [eq(notifications.userId, actor.userId), eq(notifications.workspaceId, actor.workspaceId)];
       if (opts.unread) conds.push(isNull(notifications.readAt));
-      const rows = await tx.select().from(notifications).where(and(...conds)).orderBy(desc(notifications.createdAt)).limit(Math.min(opts.limit ?? 50, 200));
+      if (opts.kind) conds.push(like(notifications.kind, `${opts.kind}%`));
+      const rows = await tx.select().from(notifications).where(and(...conds)).orderBy(desc(notifications.createdAt)).limit(Math.min(opts.limit ?? 50, 200)).offset(opts.offset ?? 0);
       const pIds = [...new Set(rows.map((r) => r.projectId).filter((x): x is string => Boolean(x)))];
       const ps = pIds.length ? await tx.select({ id: projects.id, name: projects.name }).from(projects).where(inArray(projects.id, pIds)) : [];
       return rows.map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, href: r.href, project: ps.find((p) => p.id === r.projectId) ?? null, read: Boolean(r.readAt), createdAt: iso(r.createdAt)! }));

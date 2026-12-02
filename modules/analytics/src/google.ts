@@ -31,7 +31,7 @@ const isoDuration = (s?: string | null) => {
 const num = (v: unknown) => (v === undefined || v === null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
 
 export type MyChannel = { id: string; title: string; handle: string | null; description: string; country: string | null; publishedAt: string | null; thumbnailUrl: string | null; uploads: string | null; subscribers: number | null; views: number | null; videoCount: number | null };
-export type MyVideo = { id: string; title: string; publishedAt: string | null; durationSec: number | null; thumbnailUrl: string | null; privacyStatus: string | null; liveBroadcast: string | null; views: number | null; likes: number | null; comments: number | null };
+export type MyVideo = { id: string; title: string; publishedAt: string | null; durationSec: number | null; thumbnailUrl: string | null; privacyStatus: string | null; publishAt: string | null; liveBroadcast: string | null; views: number | null; likes: number | null; comments: number | null };
 export type AnalyticsResult = { columnHeaders: { name: string; columnType: string; dataType: string }[]; rows: (string | number)[][] };
 
 export class GoogleClient {
@@ -134,10 +134,10 @@ export class GoogleClient {
   async videos(token: string, ids: string[]): Promise<MyVideo[]> {
     const out: MyVideo[] = [];
     for (let i = 0; i < ids.length; i += 50) {
-      const r = await this.api<{ items?: { id: string; snippet?: { title?: string; publishedAt?: string; liveBroadcastContent?: string; thumbnails?: { medium?: { url?: string }; default?: { url?: string } } }; contentDetails?: { duration?: string }; status?: { privacyStatus?: string }; statistics?: { viewCount?: string; likeCount?: string; commentCount?: string } }[] }>(token, this.data("videos", { part: "snippet,contentDetails,statistics,status", id: ids.slice(i, i + 50).join(","), maxResults: "50" }));
+      const r = await this.api<{ items?: { id: string; snippet?: { title?: string; publishedAt?: string; liveBroadcastContent?: string; thumbnails?: { medium?: { url?: string }; default?: { url?: string } } }; contentDetails?: { duration?: string }; status?: { privacyStatus?: string; publishAt?: string }; statistics?: { viewCount?: string; likeCount?: string; commentCount?: string } }[] }>(token, this.data("videos", { part: "snippet,contentDetails,statistics,status", id: ids.slice(i, i + 50).join(","), maxResults: "50" }));
       for (const v of r.items ?? []) out.push({
         id: v.id, title: v.snippet?.title ?? "", publishedAt: v.snippet?.publishedAt ?? null, durationSec: isoDuration(v.contentDetails?.duration), thumbnailUrl: v.snippet?.thumbnails?.medium?.url ?? v.snippet?.thumbnails?.default?.url ?? null,
-        privacyStatus: v.status?.privacyStatus ?? null, liveBroadcast: v.snippet?.liveBroadcastContent ?? null, views: num(v.statistics?.viewCount), likes: num(v.statistics?.likeCount), comments: num(v.statistics?.commentCount),
+        privacyStatus: v.status?.privacyStatus ?? null, publishAt: v.status?.publishAt ?? null, liveBroadcast: v.snippet?.liveBroadcastContent ?? null, views: num(v.statistics?.viewCount), likes: num(v.statistics?.likeCount), comments: num(v.statistics?.commentCount),
       });
     }
     return out;

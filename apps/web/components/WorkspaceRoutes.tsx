@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ConversationView, PROJECT_TABS, ProjectPage, ProjectsHome, SearchPage, type HomeView, type LinkComp, type ProjectTab } from "@seo-master/module-workspace/ui";
+import { ConversationView, PROJECT_TABS, ProjectPage, ProjectsHome, SearchPage, WorkspaceHub, type HomeView, type LinkComp, type ProjectTab } from "@seo-master/module-workspace/ui";
 
 const L = Link as unknown as LinkComp;
 
@@ -32,4 +32,10 @@ export function ProjectRoute() {
 
 export function SearchRoute() {
   return <SearchPage Link={L} initialQuery={useSearchParams().get("q") ?? ""} />;
+}
+
+/** SEO Master Workspace (/workspace): painel, tarefas, agenda, editorial, notificações e ajustes. */
+export function WorkspaceHubRoute() {
+  const sp = useSearchParams();
+  return <WorkspaceHub params={{ view: sp.get("view"), tarefa: sp.get("tarefa"), evento: sp.get("evento"), conteudo: sp.get("conteudo"), modo: sp.get("modo") }} onNavigate={useNav()} />;
 }

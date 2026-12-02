@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 02/12/2026 (Bloco 19 — YouTube Analytics concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 02/12/2026 (Bloco 21 — SEO Master Workspace concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -25,8 +25,9 @@
 | 17 | SEO Knowledge Studio | ✅ Concluído (nativo, sem NotebookLM; recuperação pelo Agent Core) |
 | 18 | SpySEO | ✅ Concluído (YouTube Data API pronta para chave `YOUTUBE_API_KEY`; importa métricas do próprio canal do YouTube Analytics) |
 | 19 | YouTube Analytics | ✅ Concluído (OAuth 2.0 + Data, Analytics e Reporting APIs; aguardando credenciais OAuth do Google) |
+| 21 | SEO Master Workspace (tarefas, agenda, calendário editorial) | ✅ Concluído (avisos só no app; Telegram/e-mail não configurados) |
 
-**Testes:** 130 testes automatizados + 16 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics), todos passando após o Bloco 19.
+**Testes:** 137 testes automatizados + 17 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics), todos passando após o Bloco 21.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
@@ -253,6 +254,21 @@ Detalhes em `docs/modules/YOUTUBE-ANALYTICS.md` (inclui o que a documentação o
 **Arquivos criados (Bloco 19):** `packages/contracts/src/analytics.ts`, `packages/agent-core/src/analytics.ts`, `packages/ui/src/components/Charts.tsx`, `modules/analytics/**` (crypto, google, periods, service, queries, reports, routes, testing; ui/: api, parts, AnalyticsHome, ConnectionPage, VideoPage, ReportsTab; test/analytics.test.ts), `packages/db/migrations/0034_youtube_analytics.sql`, `0035_youtube_analytics_rls.sql`, `apps/web/components/AnalyticsRoutes.tsx`, `apps/web/app/(platform)/metricas/**`, `e2e/analytics.cjs`, `docs/modules/YOUTUBE-ANALYTICS.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, `packages/contracts/src/{index,spyseo}.ts`, `packages/agents/src/{system,types,executor}.ts`, `packages/agent-core/src/{execute,tasks,index}.ts`, `packages/ui/src/{index,icons}.ts`, `modules/sigma/src/{engine,service}.ts`, `modules/shorts/src/service.ts`, `modules/spyseo/src/{service,routes}.ts`, `modules/spyseo/src/ui/{api,charts,ChannelPage,ReportView}.tsx`, `modules/spyseo/test/spyseo.test.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/{app,config}.ts`, `apps/api/test/e2e-server.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/README.md`.
 
+### Bloco 21 — SEO Master Workspace (`modules/workspace`, rota `/workspace`)
+Detalhes em `docs/modules/SEO-MASTER-WORKSPACE.md`. Estende o Bloco 20 (mesmas tabelas de tarefas e notificações).
+- **Painel**: tarefas por status, atrasadas, próximos prazos, projetos ativos com progresso real, vídeos em produção, publicações confirmadas, atividade dos agentes, eventos e notificações.
+- **Tarefas completas**: projeto, canal, responsável, agente, equipe, tipo, início/prazo, prioridade, status, subtarefas, anexos, comentários, histórico; criar, editar, duplicar, excluir com confirmação, concluir, reabrir.
+- **Status personalizáveis** (com categoria), refletidos em todas as visões; **visões** Lista (paginada), Kanban, Calendário, Linha do tempo, Por projeto, Por canal; filtros e pesquisa.
+- **Agenda** dia/semana/mês com eventos, reuniões, produção, lembretes, prazos automáticos, recorrência (diária/semanal/mensal/personalizada, sem duplicar), fuso do workspace, arrastar para mover.
+- **Calendário editorial** por canal (ideia → pronto; vídeo/Short/live); "publicado/agendado" só com confirmação pela conexão YouTube Analytics do canal.
+- **Agentes**: atribuição manual, envio ao Agent Core com aprovação, distribuição proposta pelo Sigma, SpySEO executando relatórios reais; progresso de agente "não mensurável" (sem porcentagem inventada).
+- **Agent Canvas**: painel "Tarefas do Workspace" (estado, aprovação, dependências, resultado, erros). **Notificações**: histórico, filtros, lembretes no app.
+- Banco: migrações `0036`, `0037` (6 tabelas novas + colunas em `work_tasks`, `yta_videos.publish_at`).
+- Correções: PATCH parcial apagava campos (`.partial()` do Zod 4 aplicava `default`) — helper `patchOf`; títulos de diálogos aninhados com id duplicado.
+
+**Arquivos criados (Bloco 21):** `modules/workspace/src/{schedule,events,hub}.ts`, `modules/workspace/src/ui/hub/{api.ts,TaskPanel.tsx,TaskViews.tsx,Agenda.tsx,Editorial.tsx,Hub.tsx,index.ts}`, `modules/workspace/test/hub.test.ts`, `modules/canvas/src/ui/WorkTasksPanel.tsx`, `packages/contracts/src/patch.ts`, `packages/db/migrations/0036_seo_master_workspace.sql`, `0037_seo_master_workspace_rls.sql`, `apps/web/app/(platform)/workspace/page.tsx`, `e2e/workspace-hub.cjs`, `docs/modules/SEO-MASTER-WORKSPACE.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, `packages/contracts/src/{workspace,index,channels,knowledge,sigma}.ts`, `packages/ui/src/{icons.ts,components/Overlay.tsx}`, `modules/workspace/src/{tasks,notifications,service,routes,index}.ts`, `modules/workspace/src/ui/{TasksPanel,SearchAndNotifications,index}.tsx`, `modules/workspace/test/workspace.test.ts`, `modules/canvas/src/{service,routes}.ts`, `modules/canvas/src/ui/CanvasBoard.tsx`, `modules/canvas/test/canvas.test.ts`, `modules/analytics/src/{google,service}.ts`, `apps/api/src/app.ts`, `apps/api/test/e2e-server.ts`, `apps/web/{lib/modules.ts,components/WorkspaceRoutes.tsx}`, `e2e/workspace.cjs`, `e2e/README.md`.
+
 ---
 
 ## Decisões importantes
@@ -317,23 +333,23 @@ seo-master/
 │  ├─ voice/                    Voiceover Architect + ElevenLabs Sentence Sync (adaptação, narração inteira, frases, montagem, revisão/exportação, biblioteca, ui/)
 │  ├─ visual/                   Visual Production Studio (imaging ffmpeg, service, routes, ui/)
 │  ├─ channels/                 Channel Architect (entrevista, manual versionado, reformulação, peças SVG/PNG, YouTube Data API, ui/)
-│  ├─ workspace/                Projects & AI Workspace (projetos, conversas, arquivos, tarefas, agenda, notificações, busca, ui/)
+│  ├─ workspace/                Projects & AI Workspace + SEO Master Workspace (projetos, conversas, arquivos, tarefas, status, agenda, editorial, notificações, busca, ui/)
 │  ├─ shorts/                   Shorts Architect (media, captions, render ffmpeg, jobs, ai, service, routes, ui/)
 │  └─ agents/                   Marketplace + Studio + workflows (directory, service, studio, workflows, svg, ui/)
 ├─ packages/
 │  ├─ ui/                       Design System (tokens, componentes, chat, ícones, theme.css)
 │  ├─ contracts/                Schemas Zod compartilhados (ideas, sigma, agents, studio)
-│  ├─ db/                       Esquema Drizzle, migrações 0000–0035, RLS
+│  ├─ db/                       Esquema Drizzle, migrações 0000–0037, RLS
 │  ├─ ai/                       Provedores de IA, registro de provedores e saúde, catálogo de modelos, provedor de teste
 │  ├─ agent-core/               Agent Core: execução única, execuções, memória, comunicação, tarefas, monitor, rotas /api/core
 │  ├─ agents/                   Catálogo de agentes, agentes de sistema, contexto com orçamento, compilador de instruções, executor
 │  ├─ billing/                  Planos e créditos
 │  ├─ events/                   Despachante do outbox e ChangeHub (tempo real)
 │  └─ config/                   tsconfig base
-├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core, workspace, channels, visual, voice, voiceover, knowledge, spyseo, analytics) + fixtures de mídia
+├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core, workspace, workspace-hub, channels, visual, voice, voiceover, knowledge, spyseo, analytics) + fixtures de mídia
 └─ docs/
    ├─ ARQUITETURA.md, DESIGN-SYSTEM.md
-   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE, PROJECTS-WORKSPACE, CHANNEL-ARCHITECT, VISUAL-STUDIO, SENTENCE-SYNC, VOICEOVER-ARCHITECT, KNOWLEDGE-STUDIO, SPYSEO, YOUTUBE-ANALYTICS)
+   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE, PROJECTS-WORKSPACE, CHANNEL-ARCHITECT, VISUAL-STUDIO, SENTENCE-SYNC, VOICEOVER-ARCHITECT, KNOWLEDGE-STUDIO, SPYSEO, YOUTUBE-ANALYTICS, SEO-MASTER-WORKSPACE)
 ```
 
 ---
@@ -344,7 +360,15 @@ seo-master/
 Configurar as credenciais e validar com dados reais: Anthropic (IA), YouTube Data API (`YOUTUBE_API_KEY`) e o cliente
 OAuth do Google para o YouTube Analytics (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`,
 `GOOGLE_OAUTH_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`), com um canal real de usuário de teste. Depois: publicação e
-agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), ou Agenda/Telegram.
+agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e avisos externos do Workspace (Telegram/e-mail).
+
+### Pendências do Bloco 21
+- [ ] Avisos externos (Telegram, e-mail): dependem de integração configurada; hoje só no app (Ajustes informa).
+- [ ] Agendador de lembretes em processo (um servidor); fila distribuída para vários servidores.
+- [ ] Publicação/agendamento real no YouTube (escopo de envio da Data API); hoje o editorial só confirma pelo YouTube Analytics do canal (sem conexão = "não verificável").
+- [ ] Recorrência por "n-ésimo dia da semana do mês" (ex.: 2ª terça); hoje: diária, semanal (dias), mensal (dia do mês), com intervalo e fim.
+- [ ] Arrastar na visão "dia" da agenda e redimensionar eventos; hoje: mover arrastando em mês/semana e editar horário no diálogo.
+- [ ] Permissões por pessoa (hoje: membros do workspace; escrita para owner/admin/editor, como no Bloco 20).
 
 ### Pendências do Bloco 19
 - [ ] Validar com o Google real (cliente OAuth, usuário de teste, canal real); verificação do app pelo Google para uso público (escopos sensíveis).
@@ -402,7 +426,7 @@ agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), ou Agend
 ### Pendências do Bloco 20
 - [ ] Respostas em streaming token a token (hoje: geração assíncrona com indicador real e interrupção).
 - [x] Canais com identidade e diretrizes (Bloco 16); conexão OAuth com o YouTube ainda pendente.
-- [ ] Módulos Agenda e Telegram para lembretes externos.
+- [x] Agenda (Bloco 21). Telegram para lembretes externos ainda pendente.
 - [ ] Extração de texto de DOCX/XLSX e transcrição de áudio/vídeo para o contexto dos agentes.
 - [ ] Papéis por pessoa dentro do workspace (hoje: membros compartilham projetos e conversas; escrita para owner/admin/editor).
 - [ ] Armazenamento em nuvem e fila distribuída para gerações com vários servidores.

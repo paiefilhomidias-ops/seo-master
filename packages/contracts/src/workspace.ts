@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { patchOf } from "./patch";
 import { AttachmentDTO } from "./ideas";
 import { ActivityDTO, ProjectStatus } from "./sigma";
 import { CoreTaskStatus } from "./core";
@@ -38,7 +39,7 @@ export const ProjectInput = z.object({
   dueDate: Day.nullable().default(null),
 });
 export type ProjectInput = z.infer<typeof ProjectInput>;
-export const UpdateProjectInput = ProjectInput.partial().extend({ preferences: ProjectPreferences.optional() });
+export const UpdateProjectInput = patchOf(ProjectInput).extend({ preferences: ProjectPreferences.optional() });
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;
 
 export const ProjectSummaryDTO = z.object({
@@ -248,53 +249,227 @@ export const AttachFilesInput = z.object({ fileIds: z.array(z.uuid()).min(1).max
 /* ---------------- Tarefas e agenda (SEO Master Workspace) ---------------- */
 
 export const WorkTaskStatus = z.enum(["todo", "in_progress", "done", "cancelled"]);
+/** Categorias que dão significado aos status personalizados em todas as visualizações. */
+export const STATUS_CATEGORIES = ["todo", "planning", "in_progress", "review", "approval", "done", "cancelled"] as const;
+export type StatusCategory = (typeof STATUS_CATEGORIES)[number];
+export const STATUS_CATEGORY_LABEL: Record<StatusCategory, string> = { todo: "A fazer", planning: "Planejamento", in_progress: "Em andamento", review: "Revisão", approval: "Aprovação", done: "Concluída", cancelled: "Cancelada" };
+/** Categoria → situação simplificada (compatível com o Bloco 20). */
+export const CATEGORY_TO_STATUS: Record<StatusCategory, z.infer<typeof WorkTaskStatus>> = { todo: "todo", planning: "todo", in_progress: "in_progress", review: "in_progress", approval: "in_progress", done: "done", cancelled: "cancelled" };
+export const DEFAULT_STATUSES: { label: string; category: StatusCategory; color: string }[] = [
+  { label: "Não iniciado", category: "todo", color: "#8f8f8f" },
+  { label: "Planejamento", category: "planning", color: "#7c6cf0" },
+  { label: "Em andamento", category: "in_progress", color: "#338ced" },
+  { label: "Em revisão", category: "review", color: "#d9a23a" },
+  { label: "Aguardando aprovação", category: "approval", color: "#e07b39" },
+  { label: "Concluído", category: "done", color: "#2fa36b" },
+  { label: "Cancelado", category: "cancelled", color: "#5e5e5e" },
+];
+export const WorkStatusDTO = z.object({ id: z.string(), label: z.string(), category: z.enum(STATUS_CATEGORIES), color: z.string(), position: z.number(), tasks: z.number() });
+export type WorkStatusDTO = z.infer<typeof WorkStatusDTO>;
+export const StatusInput = z.object({ label: z.string().trim().min(1).max(40), category: z.enum(STATUS_CATEGORIES), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#8f8f8f") });
+
+export const TASK_KINDS = ["general", "idea", "script", "seo", "thumbnail", "research", "shorts", "editing", "analysis", "competitors", "publication", "meeting"] as const;
+export const TASK_KIND_LABEL: Record<(typeof TASK_KINDS)[number], string> = { general: "Geral", idea: "Ideia", script: "Roteiro", seo: "SEO", thumbnail: "Thumbnail", research: "Pesquisa", shorts: "Shorts", editing: "Edição", analysis: "Análise de métricas", competitors: "Concorrentes", publication: "Publicação", meeting: "Reunião" };
+
+/** Recorrência: diária, semanal, mensal ou personalizada (a cada N dias/semanas/meses, dias da semana). */
+export const Recurrence = z.object({
+  freq: z.enum(["daily", "weekly", "monthly"]),
+  interval: z.number().int().min(1).max(365).default(1),
+  /** 0 = domingo … 6 = sábado (semanal). */
+  weekdays: z.array(z.number().int().min(0).max(6)).max(7).default([]),
+  until: Day.nullable().default(null),
+});
+export type Recurrence = z.infer<typeof Recurrence>;
+
+const Ref = z.object({ id: z.string(), name: z.string() });
 export const WorkTaskDTO = z.object({
   id: z.string(),
-  project: z.object({ id: z.string(), name: z.string() }).nullable(),
+  project: Ref.nullable(),
   title: z.string(),
   description: z.string(),
-  /** Situação efetiva (com agente, acompanha a tarefa do Agent Core). */
+  /** Situação simplificada (categoria do status). */
   status: WorkTaskStatus,
+  /** Status personalizado efetivo. */
+  statusInfo: z.object({ id: z.string().nullable(), label: z.string(), color: z.string(), category: z.enum(STATUS_CATEGORIES) }),
   priority: z.enum(["high", "medium", "low"]),
+  kind: z.enum(TASK_KINDS),
+  startDate: z.string().nullable(),
   dueDate: z.string().nullable(),
   dueTime: z.string().nullable(),
   overdue: z.boolean(),
-  progress: z.number(),
+  /** Só quando mensurável: subtarefas concluídas ÷ total, ou o valor informado pela pessoa. Nulo para execuções de agentes. */
+  progress: z.number().nullable(),
+  progressSource: z.enum(["subtasks", "manual", "none"]),
   agent: z.object({ slug: z.string(), name: z.string() }).nullable(),
   coreTask: z.object({ id: z.string(), status: CoreTaskStatus, approvalStage: z.enum(["start", "result"]).nullable(), summary: z.string().nullable() }).nullable(),
   conversation: z.object({ id: z.string(), title: z.string() }).nullable(),
   files: z.array(z.object({ id: z.string(), name: z.string() })),
+  channel: Ref.nullable(),
+  assignee: Ref.nullable(),
+  team: Ref.nullable(),
+  content: z.object({ id: z.string(), title: z.string() }).nullable(),
+  parentId: z.string().nullable(),
+  subtasks: z.object({ total: z.number(), done: z.number() }),
+  comments: z.number(),
+  recurrence: Recurrence.nullable(),
+  seriesId: z.string().nullable(),
+  reminderMinutes: z.number().nullable(),
+  position: z.number(),
+  createdBy: Ref,
   createdAt: z.string(),
+  updatedAt: z.string(),
   completedAt: z.string().nullable(),
 });
 export type WorkTaskDTO = z.infer<typeof WorkTaskDTO>;
 export const WorkTaskInput = z.object({
   projectId: z.uuid().nullable().default(null),
   title: z.string().trim().min(2).max(200),
-  description: z.string().trim().max(4_000).default(""),
+  description: z.string().trim().max(8_000).default(""),
   priority: z.enum(["high", "medium", "low"]).default("medium"),
+  startDate: Day.nullable().default(null),
   dueDate: Day.nullable().default(null),
   dueTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().default(null),
   agentSlug: z.string().max(80).nullable().default(null),
   conversationId: z.uuid().nullable().default(null),
-  fileIds: z.array(z.uuid()).max(10).default([]),
+  fileIds: z.array(z.uuid()).max(20).default([]),
+  statusId: z.uuid().nullable().default(null),
+  kind: z.enum(TASK_KINDS).default("general"),
+  channelId: z.uuid().nullable().default(null),
+  assigneeId: z.uuid().nullable().default(null),
+  teamId: z.uuid().nullable().default(null),
+  parentId: z.uuid().nullable().default(null),
+  contentId: z.uuid().nullable().default(null),
+  recurrence: Recurrence.nullable().default(null),
+  reminderMinutes: z.number().int().min(0).max(60 * 24 * 14).nullable().default(null),
 });
-export const UpdateWorkTaskInput = WorkTaskInput.omit({ projectId: true }).partial().extend({ status: WorkTaskStatus.optional(), progress: z.number().int().min(0).max(100).optional() });
-export const WorkTaskQuery = z.object({ projectId: z.uuid().optional(), status: z.enum(["open", "done", "all"]).default("all"), from: Day.optional(), to: Day.optional() });
+export const UpdateWorkTaskInput = patchOf(WorkTaskInput.omit({ parentId: true })).extend({
+  status: WorkTaskStatus.optional(),
+  progress: z.number().int().min(0).max(100).optional(),
+  position: z.number().int().min(0).optional(),
+});
+export const WorkTaskQuery = z.object({
+  projectId: z.uuid().optional(),
+  status: z.enum(["open", "done", "all"]).default("all"),
+  from: Day.optional(),
+  to: Day.optional(),
+  statusIds: z.string().max(2_000).optional().describe("ids separados por vírgula"),
+  priority: z.enum(["high", "medium", "low"]).optional(),
+  channelId: z.uuid().optional(),
+  assigneeId: z.uuid().optional(),
+  agentSlug: z.string().max(80).optional(),
+  teamId: z.uuid().optional(),
+  kind: z.enum(TASK_KINDS).optional(),
+  due: z.enum(["overdue", "today", "week", "none"]).optional(),
+  createdFrom: Day.optional(),
+  createdTo: Day.optional(),
+  parentId: z.uuid().optional(),
+  /** Inclui subtarefas na lista (por padrão só tarefas principais). */
+  includeSubtasks: z.enum(["0", "1"]).default("0"),
+  q: z.string().trim().max(200).optional(),
+  sort: z.enum(["due", "priority", "created", "updated", "title", "position"]).default("due"),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+export type WorkTaskQuery = z.infer<typeof WorkTaskQuery>;
 
 export const CalendarItemDTO = z.object({
   id: z.string(),
   date: z.string(),
   time: z.string().nullable(),
-  kind: z.enum(["task", "agent_task", "sigma_task", "project_due"]),
+  endDate: z.string().nullable().default(null),
+  endTime: z.string().nullable().default(null),
+  kind: z.enum(["task", "agent_task", "sigma_task", "project_due", "event", "editorial", "publication", "recurring_task"]),
   title: z.string(),
   status: z.string(),
   done: z.boolean(),
-  project: z.object({ id: z.string(), name: z.string() }).nullable(),
+  project: Ref.nullable(),
+  channel: Ref.nullable().default(null),
   href: z.string(),
+  /** Origem (id da tarefa, do evento ou do conteúdo) e, em séries, a data da ocorrência. */
+  sourceId: z.string().nullable().default(null),
+  occurrenceDate: z.string().nullable().default(null),
+  /** Ocorrência futura prevista de uma tarefa recorrente (ainda não criada). */
+  projected: z.boolean().default(false),
+  movable: z.boolean().default(false),
+  color: z.string().nullable().default(null),
 });
 export type CalendarItemDTO = z.infer<typeof CalendarItemDTO>;
-export const CalendarQuery = z.object({ from: Day, to: Day, projectId: z.uuid().optional() });
+export const CalendarQuery = z.object({ from: Day, to: Day, projectId: z.uuid().optional(), channelId: z.uuid().optional(), kinds: z.string().max(200).optional() });
+
+/* ---------------- Agenda: eventos ---------------- */
+export const EVENT_KINDS = ["event", "meeting", "production", "reminder"] as const;
+export const EVENT_KIND_LABEL: Record<(typeof EVENT_KINDS)[number], string> = { event: "Evento", meeting: "Reunião", production: "Sessão de produção", reminder: "Lembrete" };
+export const WorkEventInput = z.object({
+  title: z.string().trim().min(2).max(200),
+  description: z.string().trim().max(4_000).default(""),
+  kind: z.enum(EVENT_KINDS).default("event"),
+  startAt: z.iso.datetime({ offset: true }),
+  endAt: z.iso.datetime({ offset: true }),
+  allDay: z.boolean().default(false),
+  projectId: z.uuid().nullable().default(null),
+  channelId: z.uuid().nullable().default(null),
+  contentId: z.uuid().nullable().default(null),
+  recurrence: Recurrence.nullable().default(null),
+  reminderMinutes: z.number().int().min(0).max(60 * 24 * 14).nullable().default(null),
+}).refine((e) => e.endAt >= e.startAt, { message: "O fim do evento deve ser depois do início." });
+export const UpdateWorkEventInput = z.object({
+  title: z.string().trim().min(2).max(200).optional(),
+  description: z.string().trim().max(4_000).optional(),
+  kind: z.enum(EVENT_KINDS).optional(),
+  startAt: z.iso.datetime({ offset: true }).optional(),
+  endAt: z.iso.datetime({ offset: true }).optional(),
+  allDay: z.boolean().optional(),
+  projectId: z.uuid().nullable().optional(),
+  channelId: z.uuid().nullable().optional(),
+  recurrence: Recurrence.nullable().optional(),
+  reminderMinutes: z.number().int().min(0).max(60 * 24 * 14).nullable().optional(),
+  /** Em eventos recorrentes: alterar só esta ocorrência (pela data original) ou a série inteira. */
+  scope: z.enum(["series", "occurrence"]).default("series"),
+  occurrenceDate: Day.optional(),
+});
+export type WorkEventDTO = {
+  id: string; title: string; description: string; kind: (typeof EVENT_KINDS)[number]; startAt: string; endAt: string; allDay: boolean;
+  project: { id: string; name: string } | null; channel: { id: string; name: string } | null; content: { id: string; title: string } | null;
+  recurrence: Recurrence | null; reminderMinutes: number | null; createdAt: string;
+};
+
+/* ---------------- Calendário editorial ---------------- */
+export const EDITORIAL_STAGES = ["idea", "script", "production", "editing", "review", "ready"] as const;
+export const EDITORIAL_STAGE_LABEL: Record<(typeof EDITORIAL_STAGES)[number], string> = { idea: "Ideia", script: "Roteiro em desenvolvimento", production: "Em produção", editing: "Em edição", review: "Em revisão", ready: "Pronto" };
+export const PUBLISH_STATE_LABEL: Record<string, string> = { planned: "Publicação planejada (não enviada ao YouTube)", scheduled: "Agendado no YouTube (confirmado pela API)", published: "Publicado no YouTube (confirmado pela API)", not_found: "Vídeo não encontrado no canal conectado", unverifiable: "Sem conexão do YouTube Analytics para confirmar" };
+export const EditorialInput = z.object({
+  channelId: z.uuid(),
+  projectId: z.uuid().nullable().default(null),
+  title: z.string().trim().min(2).max(200),
+  notes: z.string().trim().max(4_000).default(""),
+  format: z.enum(["video", "short", "live"]).default("video"),
+  stage: z.enum(EDITORIAL_STAGES).default("idea"),
+  plannedDate: Day.nullable().default(null),
+  plannedTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().default(null),
+  youtubeVideoId: z.string().trim().regex(/^[\w-]{6,20}$/, "ID de vídeo do YouTube inválido.").nullable().default(null),
+});
+export const UpdateEditorialInput = patchOf(EditorialInput).extend({ position: z.number().int().min(0).optional() });
+export type EditorialItemDTO = {
+  id: string; channel: { id: string; name: string }; project: { id: string; name: string } | null; title: string; notes: string;
+  format: "video" | "short" | "live"; stage: (typeof EDITORIAL_STAGES)[number]; plannedDate: string | null; plannedTime: string | null;
+  youtubeVideoId: string | null; publishState: string; publishCheckedAt: string | null; publishedAt: string | null; scheduledFor: string | null;
+  tasks: { total: number; done: number }; position: number; createdAt: string; updatedAt: string;
+};
+
+/* ---------------- Detalhe da tarefa ---------------- */
+export type WorkTaskDetailDTO = WorkTaskDTO & {
+  subtaskList: WorkTaskDTO[];
+  commentList: { id: string; author: { id: string; name: string }; body: string; createdAt: string; editedAt: string | null; mine: boolean }[];
+  history: { id: string; actor: string; kind: string; detail: string; createdAt: string }[];
+  /** Execução por agente (Agent Core) ou módulo (SpySEO): sem progresso inventado. */
+  execution: null | {
+    executor: "agent" | "spyseo"; name: string; status: string; statusLabel: string; progress: number | null; progressNote: string;
+    attempts: number; startedAt: string | null; finishedAt: string | null; summary: string | null; deliverable: string | null;
+    files: { id: string; name: string }[]; error: string | null; awaitingApproval: "start" | "result" | null;
+    history: { at: string; event: string; detail: string }[]; href: string | null;
+  };
+  series: { id: string; next: string[] } | null;
+};
 
 /* ---------------- Notificações, atividade e busca ---------------- */
 

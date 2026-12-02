@@ -5,7 +5,9 @@ import { ProjectFileService } from "./files";
 import { NotificationService } from "./notifications";
 import { ProjectService } from "./projects";
 import { SearchService } from "./search";
-import { WorkTaskService } from "./tasks";
+import { AgendaService } from "./events";
+import { HubService } from "./hub";
+import { WorkTaskService, type SpyExecutor } from "./tasks";
 
 /** Projects & AI Workspace: fachada dos serviços do módulo. */
 export class WorkspaceService {
@@ -15,6 +17,8 @@ export class WorkspaceService {
   readonly tasks: WorkTaskService;
   readonly notifications: NotificationService;
   readonly search: SearchService;
+  readonly agenda: AgendaService;
+  readonly hub: HubService;
 
   constructor(readonly deps: WorkspaceDeps) {
     this.projects = new ProjectService(deps);
@@ -22,6 +26,10 @@ export class WorkspaceService {
     this.files = new ProjectFileService(deps);
     this.tasks = new WorkTaskService(deps);
     this.notifications = new NotificationService(deps, this.tasks);
+    this.agenda = new AgendaService(deps, this.tasks);
+    this.hub = new HubService(deps, this.tasks, this.agenda);
+    this.notifications.agenda = this.agenda;
+    this.tasks.notify = (n) => this.notifications.push(n);
     this.search = new SearchService(deps, this.projects, this.conversations);
     deps.core.onTaskEvent((e) => void this.notifications.onCoreTask(e));
   }
@@ -39,7 +47,13 @@ export class WorkspaceService {
     return { recentProjects, activeConversations, upcoming: upcoming.filter((i) => !i.done && (i.date >= from || i.kind === "task")).slice(0, 12), unreadNotifications: unread };
   }
 
+  /** SpySEO como executor de tarefas de análise de concorrentes (injetado pelo app). */
+  setSpyExecutor(spy: SpyExecutor) {
+    this.tasks.spy = spy;
+  }
+
   async idle() {
+    await this.tasks.idle();
     await this.conversations.idle();
   }
 }

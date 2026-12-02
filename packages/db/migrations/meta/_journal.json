@@ -253,6 +253,20 @@
       "when": 1796168438848,
       "tag": "0035_youtube_analytics_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796170907538,
+      "tag": "0036_seo_master_workspace",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796170908538,
+      "tag": "0037_seo_master_workspace_rls",
+      "breakpoints": true
     }
   ]
 }

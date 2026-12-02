@@ -1072,12 +1072,42 @@ export const workTasks = pgTable(
     coreTaskId: uuid("core_task_id").references(() => agentTasks.id, { onDelete: "set null" }),
     conversationId: uuid("conversation_id").references(() => agentConversations.id, { onDelete: "set null" }),
     fileIds: uuid("file_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    /* ---- Bloco 21 (SEO Master Workspace) ---- */
+    /** Status personalizado do workspace; `status` acima guarda a categoria (a fazer, em andamento, concluída, cancelada). */
+    statusId: uuid("status_id"),
+    channelId: uuid("channel_id").references(() => channels.id, { onDelete: "set null" }),
+    /** Pessoa responsável (membro do workspace). */
+    assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+    teamId: uuid("team_id").references(() => agentTeams.id, { onDelete: "set null" }),
+    /** Subtarefa de outra tarefa (um nível). */
+    parentId: uuid("parent_id"),
+    /** Conteúdo do calendário editorial ligado à tarefa. */
+    contentId: uuid("content_id"),
+    /** Tipo de atividade (roteiro, SEO, thumbnail, pesquisa, Shorts, análise, publicação, geral…). */
+    kind: text("kind").notNull().default("general"),
+    /** Início planejado (linha do tempo). */
+    startDate: text("start_date"),
+    /** Recorrência: { freq, interval, weekdays?, monthDay?, until? }. A série é identificada por `seriesId`. */
+    recurrence: jsonb("recurrence"),
+    seriesId: uuid("series_id"),
+    /** Lembrete: minutos antes do prazo (no fuso do workspace). */
+    reminderMinutes: integer("reminder_minutes"),
+    /** Ordem dentro da coluna do Kanban. */
+    position: integer("position").notNull().default(0),
+    /** Resultado de execuções feitas por módulos (ex.: relatório do SpySEO). */
+    execution: jsonb("execution"),
     createdBy: uuid("created_by").notNull().references(() => users.id),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("work_tasks_ws_due_idx").on(t.workspaceId, t.dueDate), index("work_tasks_project_idx").on(t.projectId)],
+  (t) => [
+    index("work_tasks_ws_due_idx").on(t.workspaceId, t.dueDate),
+    index("work_tasks_project_idx").on(t.projectId),
+    index("work_tasks_parent_idx").on(t.parentId),
+    // Uma ocorrência por data em cada série: impede tarefas recorrentes duplicadas.
+    uniqueIndex("work_tasks_series_uq").on(t.seriesId, t.dueDate),
+  ],
 );
 
 /** Notificações por usuário (atualizações importantes de projetos, tarefas e agentes). */
@@ -2044,6 +2074,8 @@ export const ytaVideos = pgTable(
     likes: bigint("likes", { mode: "number" }),
     comments: bigint("comments", { mode: "number" }),
     statsAt: timestamp("stats_at", { withTimezone: true }),
+    /** status.publishAt (Data API): publicação agendada de vídeo privado. */
+    publishAt: timestamp("publish_at", { withTimezone: true }),
   },
   (t) => [uniqueIndex("yta_videos_uq").on(t.connectionId, t.youtubeVideoId), index("yta_videos_pub_idx").on(t.connectionId, t.publishedAt)],
 );
@@ -2158,4 +2190,119 @@ export const ytaReports = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("yta_reports_ws_idx").on(t.workspaceId, t.createdAt)],
+);
+
+
+/* ---------------- SEO Master Workspace (Bloco 21) ---------------- */
+
+/** Ajustes do workspace: fuso horário usado para "hoje", prazos, agenda e lembretes. */
+export const workSettings = pgTable("work_settings", {
+  workspaceId: uuid("workspace_id").primaryKey().references(() => workspaces.id, { onDelete: "cascade" }),
+  timezone: text("timezone").notNull().default("America/Sao_Paulo"),
+  weekStart: integer("week_start").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Status personalizáveis. `category` dá o significado (conclui, cancela, revisão…) para todas as visualizações. */
+export const workStatuses = pgTable(
+  "work_statuses",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    label: text("label").notNull(),
+    category: text("category", { enum: ["todo", "planning", "in_progress", "review", "approval", "done", "cancelled"] }).notNull(),
+    color: text("color").notNull().default("#8f8f8f"),
+    position: integer("position").notNull().default(0),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("work_statuses_ws_idx").on(t.workspaceId, t.position)],
+);
+
+export const workTaskComments = pgTable(
+  "work_task_comments",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    taskId: uuid("task_id").notNull().references(() => workTasks.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").notNull().references(() => users.id),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+    editedAt: timestamp("edited_at", { withTimezone: true }),
+  },
+  (t) => [index("work_task_comments_task_idx").on(t.taskId, t.createdAt)],
+);
+
+/** Histórico de alterações de cada tarefa (mantido mesmo depois de concluída ou cancelada). */
+export const workTaskHistory = pgTable(
+  "work_task_history",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    taskId: uuid("task_id").notNull().references(() => workTasks.id, { onDelete: "cascade" }),
+    actorId: uuid("actor_id").references(() => users.id),
+    kind: text("kind").notNull(),
+    detail: text("detail").notNull(),
+    data: jsonb("data").notNull().default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (t) => [index("work_task_history_task_idx").on(t.taskId, t.createdAt)],
+);
+
+/** Eventos da agenda (compromissos, reuniões, sessões de produção, lembretes). Recorrência expandida na consulta. */
+export const workEvents = pgTable(
+  "work_events",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    kind: text("kind", { enum: ["event", "meeting", "production", "reminder"] }).notNull().default("event"),
+    startAt: timestamp("start_at", { withTimezone: true }).notNull(),
+    endAt: timestamp("end_at", { withTimezone: true }).notNull(),
+    allDay: boolean("all_day").notNull().default(false),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    channelId: uuid("channel_id").references(() => channels.id, { onDelete: "set null" }),
+    contentId: uuid("content_id"),
+    recurrence: jsonb("recurrence"),
+    /** Exceções da série: { "AAAA-MM-DD": { startAt, endAt } | "deleted" }. */
+    exceptions: jsonb("exceptions").notNull().default(sql`'{}'::jsonb`),
+    reminderMinutes: integer("reminder_minutes"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("work_events_ws_idx").on(t.workspaceId, t.startAt)],
+);
+
+/**
+ * Calendário editorial: planejamento de conteúdo por canal. A publicação no
+ * YouTube só é marcada como agendada/realizada quando confirmada pela API
+ * (vídeo vinculado na conexão do YouTube Analytics do mesmo canal).
+ */
+export const editorialItems = pgTable(
+  "editorial_items",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    notes: text("notes").notNull().default(""),
+    format: text("format", { enum: ["video", "short", "live"] }).notNull().default("video"),
+    stage: text("stage", { enum: ["idea", "script", "production", "editing", "review", "ready"] }).notNull().default("idea"),
+    plannedDate: text("planned_date"),
+    plannedTime: text("planned_time"),
+    youtubeVideoId: text("youtube_video_id"),
+    /** planned | scheduled (confirmado no YouTube) | published (confirmado) | not_found */
+    publishState: text("publish_state").notNull().default("planned"),
+    publishCheckedAt: timestamp("publish_checked_at", { withTimezone: true }),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    scheduledFor: timestamp("scheduled_for", { withTimezone: true }),
+    position: integer("position").notNull().default(0),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("editorial_items_ws_idx").on(t.workspaceId, t.plannedDate), index("editorial_items_channel_idx").on(t.channelId)],
 );

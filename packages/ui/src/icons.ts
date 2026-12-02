@@ -16,4 +16,12 @@ export {
   Info,
   FileDown,
   Plug,
+  Kanban,
+  List,
+  CalendarDays,
+  GanttChart,
+  Folder,
+  Filter,
+  Inbox,
+  Tv,
 } from "lucide-react";

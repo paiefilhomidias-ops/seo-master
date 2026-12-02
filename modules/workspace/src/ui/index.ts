@@ -7,3 +7,8 @@ export * from "./FilesPanel";
 export * from "./ProjectPage";
 export * from "./ProjectsHome";
 export * from "./SearchAndNotifications";
+export { WorkspaceHub, TasksArea, type HubParams } from "./hub/Hub";
+export { TaskPanel, NewTaskDialog } from "./hub/TaskPanel";
+export { AgendaView } from "./hub/Agenda";
+export { EditorialView } from "./hub/Editorial";
+export { hubApi } from "./hub/api";

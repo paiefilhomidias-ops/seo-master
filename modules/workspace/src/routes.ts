@@ -6,6 +6,7 @@ import {
   AddParticipantInput, AttachFilesInput, CalendarQuery, ChannelInput, ConversationListQuery, ConversationMessageInput, ConvertConversationInput,
   LinkConversationInput, MessagesPageQuery, NewConversationInput, ProjectInput, ProjectListQuery, SearchQuery, UpdateConversationInput,
   UpdateProjectFileInput, UpdateProjectInput, UpdateWorkTaskInput, WorkTaskInput, WorkTaskQuery,
+  EditorialInput, StatusInput, UpdateEditorialInput, UpdateWorkEventInput, WorkEventInput, STATUS_CATEGORIES,
 } from "@seo-master/contracts";
 import type { Actor } from "./deps";
 import { WORKSPACE_HTTP, WorkspaceError, toWorkspaceError } from "./errors";
@@ -137,10 +138,39 @@ export function registerWorkspaceRoutes(app: FastifyInstance, deps: { service: W
   app.patch(`${W}/tasks/:id`, handle((r, a) => s.tasks.update(a, id(r), UpdateWorkTaskInput.parse(body(r)))));
   app.delete(`${W}/tasks/:id`, handle((r, a) => s.tasks.remove(a, id(r))));
   app.post(`${W}/tasks/:id/delegate`, handle((r, a) => s.tasks.delegate(a, id(r))));
-  app.get(`${W}/calendar`, handle((r, a) => s.tasks.calendar(a, CalendarQuery.parse(r.query ?? {}))));
+  app.get(`${W}/calendar`, handle((r, a) => s.agenda.calendar(a, CalendarQuery.parse(r.query ?? {}))));
+  // SEO Master Workspace (Bloco 21)
+  app.get(`${W}/tasks-page`, handle((r, a) => s.tasks.page(a, WorkTaskQuery.parse(r.query ?? {}))));
+  app.post(`${W}/tasks/:id/duplicate`, handle((r, a) => s.tasks.duplicate(a, id(r))));
+  app.post(`${W}/tasks/:id/comments`, handle((r, a) => s.tasks.addComment(a, id(r), z.object({ body: z.string().trim().min(1).max(4_000) }).parse(body(r)).body)));
+  app.patch(`${W}/task-comments/:id`, handle((r, a) => s.tasks.editComment(a, id(r), z.object({ body: z.string().trim().min(1).max(4_000) }).parse(body(r)).body)));
+  app.delete(`${W}/task-comments/:id`, handle((r, a) => s.tasks.editComment(a, id(r), null)));
+  app.get(`${W}/statuses`, handle((_r, a) => s.tasks.listStatuses(a)));
+  app.post(`${W}/statuses`, handle((r, a) => s.tasks.createStatus(a, StatusInput.parse(body(r)))));
+  app.patch(`${W}/statuses/:id`, handle((r, a) => s.tasks.updateStatus(a, id(r), z.object({ label: z.string().trim().min(1).max(40).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), category: z.enum(STATUS_CATEGORIES).optional() }).parse(body(r)))));
+  app.post(`${W}/statuses/order`, handle((r, a) => s.tasks.reorderStatuses(a, z.object({ ids: z.array(z.uuid()).min(1).max(40) }).parse(body(r)).ids)));
+  app.post(`${W}/statuses/:id/remove`, handle((r, a) => s.tasks.removeStatus(a, id(r), z.object({ moveTo: z.uuid() }).parse(body(r)).moveTo)));
+  app.get(`${W}/settings`, handle(async (_r, a) => ({ ...(await s.tasks.getSettings(a)), notificationChannels: s.notifications.channels() })));
+  app.patch(`${W}/settings`, handle((r, a) => s.tasks.updateSettings(a, z.object({ timezone: z.string().min(2).max(60).optional(), weekStart: z.number().int().min(0).max(6).optional() }).parse(body(r)))));
+  app.get(`${W}/hub`, handle((_r, a) => s.hub.dashboard(a)));
+  app.get(`${W}/members`, handle((_r, a) => s.hub.members(a)));
+  app.get(`${W}/hub/search`, handle((r, a) => s.hub.search(a, z.object({ q: z.string().trim().min(2).max(200) }).parse(r.query ?? {}).q)));
+  app.get(`${W}/assignable`, handle((r, a) => s.hub.assignable(a, z.object({ projectId: z.uuid().optional() }).parse(r.query ?? {}).projectId)));
+  app.post(`${W}/distribution/propose`, handle((r, a) => s.hub.proposeDistribution(a, z.object({ taskIds: z.array(z.uuid()).max(30).optional(), projectId: z.uuid().optional() }).parse(body(r)))));
+  app.post(`${W}/distribution/apply`, handle((r, a) => s.hub.applyDistribution(a, z.object({ assignments: z.array(z.object({ taskId: z.uuid(), agentSlug: z.string().min(1).max(80) })).min(1).max(30), delegate: z.boolean().default(false) }).parse(body(r)))));
+  app.post(`${W}/events`, handle((r, a) => s.agenda.createEvent(a, WorkEventInput.parse(body(r)))));
+  app.get(`${W}/events/:id`, handle((r, a) => s.agenda.getEvent(a, id(r))));
+  app.patch(`${W}/events/:id`, handle((r, a) => s.agenda.updateEvent(a, id(r), UpdateWorkEventInput.parse(body(r)))));
+  app.delete(`${W}/events/:id`, handle((r, a) => s.agenda.removeEvent(a, id(r), z.object({ occurrence: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(r.query ?? {}).occurrence)));
+  app.get(`${W}/editorial`, handle((r, a) => s.agenda.listEditorial(a, z.object({ channelId: z.uuid().optional(), from: z.string().max(10).optional(), to: z.string().max(10).optional(), stage: z.string().max(20).optional(), q: z.string().max(200).optional() }).parse(r.query ?? {}))));
+  app.post(`${W}/editorial`, handle((r, a) => s.agenda.createEditorial(a, EditorialInput.parse(body(r)))));
+  app.get(`${W}/editorial/:id`, handle((r, a) => s.agenda.getEditorial(a, id(r))));
+  app.patch(`${W}/editorial/:id`, handle((r, a) => s.agenda.updateEditorial(a, id(r), UpdateEditorialInput.parse(body(r)))));
+  app.delete(`${W}/editorial/:id`, handle((r, a) => s.agenda.removeEditorial(a, id(r))));
+  app.post(`${W}/editorial/:id/verify`, handle((r, a) => s.agenda.verifyPublication(a, id(r))));
 
   /* Notificações */
-  app.get(`${W}/notifications`, handle((r, a) => s.notifications.list(a, { unread: z.object({ unread: z.literal("1").optional() }).parse(r.query ?? {}).unread === "1" })));
+  app.get(`${W}/notifications`, handle((r, a) => { const q = z.object({ unread: z.literal("1").optional(), kind: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(200).optional(), offset: z.coerce.number().int().min(0).optional() }).parse(r.query ?? {}); return s.notifications.list(a, { unread: q.unread === "1", kind: q.kind, limit: q.limit, offset: q.offset }); }));
   app.get(`${W}/notifications/count`, handle(async (_r, a) => ({ unread: await s.notifications.unreadCount(a) })));
   app.post(`${W}/notifications/read`, handle(async (r, a) => {
     const b = z.object({ ids: z.array(z.uuid()).max(200).optional(), all: z.boolean().optional() }).parse(body(r));

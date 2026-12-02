@@ -9,3 +9,6 @@ export * from "./notifications";
 export * from "./search";
 export * from "./service";
 export * from "./routes";
+export * from "./events";
+export * from "./hub";
+export * from "./schedule";

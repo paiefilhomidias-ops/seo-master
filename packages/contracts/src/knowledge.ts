@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { patchOf } from "./patch";
 
 /* =====================================================================
  * SEO Knowledge Studio (Bloco 17): bibliotecas de conhecimento nativas,
@@ -17,7 +18,7 @@ export const LibraryInput = z.object({
   projectId: z.uuid().nullable().default(null),
   channelId: z.uuid().nullable().default(null),
 });
-export const UpdateLibraryInput = LibraryInput.partial().extend({ archived: z.boolean().optional() });
+export const UpdateLibraryInput = patchOf(LibraryInput).extend({ archived: z.boolean().optional() });
 
 export const AccessInput = z.object({
   kind: z.enum(["agent", "project", "channel"]),

@@ -3,7 +3,7 @@ import { FakeProvider, type StructuredRequest } from "@seo-master/ai";
 import { CreditService } from "@seo-master/billing";
 import { MarketplaceService } from "@seo-master/module-agents";
 import type { Briefing, ExecutionPlan } from "@seo-master/contracts";
-import { asSystem, createDb, users, withUser, workspaceMembers, workspaces, type DbHandle } from "@seo-master/db";
+import { asSystem, createDb, users, withUser, workTasks, workspaceMembers, workspaces, type DbHandle } from "@seo-master/db";
 import { ChangeHub, OutboxDispatcher } from "@seo-master/events";
 import { IdeaService } from "@seo-master/module-ideas";
 import { SigmaService, registerSigmaSubscribers, type Actor } from "@seo-master/module-sigma";
@@ -104,6 +104,11 @@ describe("Agent Canvas", () => {
     expect(st.agents.every((a) => a.hireId && a.authorized)).toBe(true);
     expect(st.tasks).toHaveLength(0);
     expect(st.layout).toEqual({ version: 0, data: { positions: {}, groups: [] } });
+
+    // Tarefas do Workspace atribuídas a agentes aparecem no Canvas (sem travar a conexão única do PGlite).
+    await withUser(h.db, A.userId, (tx) => tx.insert(workTasks).values({ workspaceId: A.workspaceId, projectId, title: "Roteiro do Workspace", agentSlug: "script-agent", createdBy: A.userId }));
+    const wt = await s.canvas.workTasks(A, projectId);
+    expect(wt).toEqual([expect.objectContaining({ title: "Roteiro do Workspace", agentSlug: "script-agent", agentName: expect.any(String), state: "not_started", result: null })]);
 
     // Sinal de mudança emitido durante a execução real.
     let signals = 0;
