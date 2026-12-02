@@ -154,7 +154,8 @@ const B = 'http://localhost:3100';
   });
 
   await step('calendário do projeto', async () => {
-    await p.getByRole('tab', { name: 'Calendário' }).click();
+    // A aba do projeto (a lista de tarefas também tem o modo "Calendário", em "Visualização das tarefas").
+    await p.getByRole('tablist').filter({ hasNot: p.getByRole('tab', { name: 'Kanban' }) }).getByRole('tab', { name: 'Calendário' }).click();
     await p.getByRole('grid').getByText('Pesquisar 5 temas').waitFor();
   });
 
