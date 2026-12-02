@@ -10,6 +10,7 @@ import { FakeProvider, type StructuredRequest } from "@seo-master/ai";
 import type { Briefing } from "@seo-master/contracts";
 import { FakeTTSProvider } from "@seo-master/module-voice";
 import { FakeYouTube, sampleChannels } from "@seo-master/module-spyseo";
+import { FakeGoogle, sampleAnalyticsChannels } from "@seo-master/module-analytics";
 import { buildApp } from "../src/app";
 import { loadConfig } from "../src/config";
 
@@ -318,8 +319,30 @@ ai.on("spyseo.titles", async () => {
   };
 });
 
+// YouTube Analytics: OAuth do Google e APIs do YouTube SIMULADOS (formato oficial), só neste servidor de teste.
+const google = new FakeGoogle(sampleAnalyticsChannels());
+ai.on("analytics.report", async () => {
+  await wait(300);
+  return {
+    summary: "[teste] As visualizações cresceram em relação ao período anterior.",
+    bestContent: [{ text: "[teste] O vídeo mais visto liderou o período.", kind: "fato", evidence: ["F1"] }],
+    underperformers: [{ text: "[teste] Alguns vídeos ficaram abaixo da mediana.", kind: "fato", evidence: [] }],
+    formats: [{ text: "[teste] Shorts trouxeram mais visualizações, medidas de forma diferente.", kind: "hipótese", evidence: ["F2"] }],
+    evolution: [], attention: [],
+    opportunities: [{ hypothesis: "[teste] Transformar os temas dos vídeos longos mais vistos em Shorts.", howToInvestigate: "[teste] Publicar 4 Shorts e comparar com a mediana.", evidence: ["F1"] }],
+  };
+});
+
 // Voz: provedor de TESTE (MP3 real gerado com ffmpeg) — em produção só existe o adaptador oficial da ElevenLabs.
 const tts = new FakeTTSProvider();
 tts.mishear = (t) => t.replace(/simples/g, "simplórios");
-const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")) }), { ai, tts, web, youtube: { fetch: yt.fetch, imageFetch: yt.imageFetch, apiKey: "e2e-teste" } });
+const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")) }), { ai, tts, web, youtube: { fetch: yt.fetch, imageFetch: yt.imageFetch, apiKey: "e2e-teste" }, google: { clientId: "e2e-client", clientSecret: "e2e-secret", redirectUri: "http://localhost:3100/api/analytics/oauth/callback", authUrl: "http://localhost:4000/test-google/authorize", fetch: google.fetch, encryptionKey: Buffer.alloc(32, 3).toString("base64") } });
+// Tela de consentimento SIMULADA (só no servidor de teste): escolha de conta e retorno com código.
+app.get("/test-google/authorize", async (req, reply) => {
+  const params = new URLSearchParams(req.query as Record<string, string>);
+  const ch = params.get("__channel");
+  if (!ch) return reply.type("text/html; charset=utf-8").send(google.chooserHtml(params));
+  params.delete("__channel");
+  return reply.redirect(google.approve(params, ch));
+});
 await app.listen({ port: Number(process.env.PORT ?? 4000), host: "127.0.0.1" });

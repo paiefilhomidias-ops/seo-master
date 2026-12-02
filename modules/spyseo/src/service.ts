@@ -18,6 +18,8 @@ export type SpyIntegrations = {
   toKnowledge?: (a: Actor, libraryId: string, title: string, text: string) => Promise<unknown>;
   /** Cria um projeto no Sigma com o pedido e o arquivo de dados anexado. */
   askSigma?: (a: Actor, text: string, fileId: string) => Promise<{ id: string }>;
+  /** YouTube Analytics (Bloco 19): métricas do PRÓPRIO canal, se o compartilhamento com o SpySEO estiver liberado. */
+  ownerMetricsFromAnalytics?: (a: Actor, youtubeChannelId: string) => Promise<{ period: string; ctrPct: number | null; avgViewDurationSec: number | null; avgViewPct: number | null; impressions: number | null } | null>;
 };
 export type SpyDeps = {
   db: Database; core: AgentCoreService; youtube: YouTubePublicClient; storage: { put(key: string, data: Buffer): Promise<void> };
@@ -193,7 +195,26 @@ export class SpyService {
     await this.tx(a, async (tx) => {
       const c = await this.loadChannel(tx, a, id);
       if (c.role !== "protagonist") throw new SpyError("validation_error", "Métricas privadas só podem ser informadas para o seu próprio canal (protagonista).");
-      const list = [...((c.ownerMetrics as OwnerMetrics[] | null) ?? []), { ...m, informedAt: new Date().toISOString() }].slice(-24);
+      const list = [...((c.ownerMetrics as OwnerMetrics[] | null) ?? []), { ...m, informedAt: new Date().toISOString(), source: "manual" as const }].slice(-24);
+      await tx.update(spyChannels).set({ ownerMetrics: list }).where(eq(spyChannels.id, id));
+    });
+    return this.get(a, id);
+  }
+
+  /** Importa do YouTube Analytics as métricas do próprio canal (com fonte), mantidas separadas dos dados públicos. */
+  async importOwnerMetrics(a: Actor, id: string) {
+    if (!this.d.integrations?.ownerMetricsFromAnalytics) throw new SpyError("unavailable", "Integração com o YouTube Analytics indisponível.");
+    const c = await this.tx(a, (tx) => this.loadChannel(tx, a, id));
+    if (c.role !== "protagonist") throw new SpyError("validation_error", "Só o seu próprio canal (protagonista) recebe métricas do YouTube Analytics.");
+    let m: Awaited<ReturnType<NonNullable<SpyIntegrations["ownerMetricsFromAnalytics"]>>>;
+    try {
+      m = await this.d.integrations.ownerMetricsFromAnalytics(a, c.youtubeChannelId);
+    } catch (e) {
+      throw new SpyError(e && typeof e === "object" && "code" in e && e.code === "forbidden" ? "validation_error" : "unavailable", (e as Error).message);
+    }
+    if (!m) throw new SpyError("not_found", "Este canal não está conectado no YouTube Analytics. Conecte-o em Métricas (YouTube Analytics) primeiro.");
+    await this.tx(a, async (tx) => {
+      const list = [...((c.ownerMetrics as OwnerMetrics[] | null) ?? []), { ...m!, notes: "", informedAt: new Date().toISOString(), source: "youtube_analytics" as const }].slice(-24);
       await tx.update(spyChannels).set({ ownerMetrics: list }).where(eq(spyChannels.id, id));
     });
     return this.get(a, id);
@@ -534,7 +555,9 @@ export class SpyService {
         topByViews: [...vids].sort((x, y) => (y.views ?? -1) - (x.views ?? -1)).slice(0, 8).map((v) => ({ title: v.title, views: v.views, publishedAt: iso(v.publishedAt), format: formatOf(v.durationSec, v.liveBroadcast) })),
       })),
     };
-    if (prep.some((p) => p.c.ownerMetrics)) limitations.push("Métricas privadas exibidas foram informadas pelo próprio usuário sobre o próprio canal.");
+    const owned = prep.flatMap((p) => (p.c.role === "protagonist" ? ((p.c.ownerMetrics as OwnerMetrics[] | null) ?? []).slice(-1) : []));
+    if (owned.some((m) => m.source !== "youtube_analytics")) limitations.push("Métricas privadas exibidas foram informadas pelo próprio usuário sobre o próprio canal.");
+    if (owned.some((m) => m.source === "youtube_analytics")) limitations.push("Métricas privadas do seu canal importadas do YouTube Analytics (autorizado por você); nunca aplicadas aos concorrentes.");
     const title = `${REPORT_LABEL[input.kind]} — ${prep.map((p) => p.c.title).join(", ")}`.slice(0, 200);
     let interpretation: unknown = null, recommendations: unknown = null;
     const discarded: string[] = [];

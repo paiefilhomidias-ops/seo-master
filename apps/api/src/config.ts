@@ -16,6 +16,13 @@ const Env = z.object({
   /** Gemini (Google AI) para geração e edição de imagens no Visual Production Studio. Opcional. */
   GEMINI_API_KEY: z.string().optional(),
   ELEVENLABS_API_KEY: z.string().optional(),
+  /** YouTube Analytics (OAuth 2.0 do Google, cliente "Aplicativo da Web"). Sem eles, a integração aparece como pendente. */
+  GOOGLE_OAUTH_CLIENT_ID: z.string().optional(),
+  GOOGLE_OAUTH_CLIENT_SECRET: z.string().optional(),
+  /** Ex.: https://app.seudominio.com/api/analytics/oauth/callback (cadastrado no cliente OAuth). */
+  GOOGLE_OAUTH_REDIRECT_URI: z.string().url().optional(),
+  /** 32 bytes em base64 para criptografar os tokens OAuth em repouso (openssl rand -base64 32). */
+  TOKEN_ENCRYPTION_KEY: z.string().optional(),
   SEO_MASTER_AI_MODEL: z.string().default("claude-opus-5-5"),
   MAX_UPLOAD_MB: z.coerce.number().default(25),
 });

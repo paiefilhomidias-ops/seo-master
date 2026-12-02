@@ -184,9 +184,14 @@ function OwnerMetricsPanel({ c }: { c: SpyChannelDTO }) {
   const [f, setF] = useState({ period: "Últimos 28 dias", ctrPct: "", avgViewDurationSec: "", avgViewPct: "", impressions: "", notes: "" });
   const n = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
   const save = useSpyMutation(() => spyApi.ownerMetrics(c.id, { period: f.period, ctrPct: n(f.ctrPct), avgViewDurationSec: n(f.avgViewDurationSec), avgViewPct: n(f.avgViewPct), impressions: n(f.impressions), notes: f.notes }));
+  const imp = useSpyMutation(() => spyApi.importOwnerMetrics(c.id));
   return (
     <div className="flex flex-col gap-3" data-testid="owner-metrics">
-      <p className="text-sm text-fg-muted">Estas métricas não são públicas. Informe-as a partir do YouTube Studio do seu canal; elas aparecem sempre como “informado por você” e nunca são atribuídas aos concorrentes. (A integração com a YouTube Analytics API, que exige autorização OAuth do canal, ainda não está disponível.)</p>
+      <p className="text-sm text-fg-muted">Estas métricas não são públicas e nunca são atribuídas aos concorrentes. Importe do YouTube Analytics (se o canal estiver conectado e o compartilhamento com o SpySEO liberado) ou informe a partir do YouTube Studio. Cada registro mostra a fonte.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button loading={imp.isPending} onClick={() => imp.mutate(undefined)}>Importar do YouTube Analytics (últimos 28 dias)</Button>
+        {imp.isError && <InlineAlert className="w-full">{errorMessage(imp.error)}</InlineAlert>}
+      </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field id="om-period" label="Período"><Input id="om-period" value={f.period} onChange={(e) => setF({ ...f, period: e.target.value })} /></Field>
         <Field id="om-ctr" label="CTR (%)"><Input id="om-ctr" inputMode="decimal" value={f.ctrPct} onChange={(e) => setF({ ...f, ctrPct: e.target.value })} /></Field>
@@ -200,8 +205,8 @@ function OwnerMetricsPanel({ c }: { c: SpyChannelDTO }) {
       {c.ownerMetrics.length > 0 && (
         <div className="overflow-x-auto rounded-lg border border-line">
           <table className="w-full text-left text-xs" aria-label="Métricas informadas por você">
-            <thead><tr className="text-fg-subtle">{["Informado em", "Período", "CTR", "Impressões", "Duração média", "% assistida"].map((h) => <th key={h} className="px-2 py-1.5 font-medium">{h}</th>)}</tr></thead>
-            <tbody>{[...c.ownerMetrics].reverse().map((m) => <tr key={m.informedAt} className="border-t border-line"><td className="px-2 py-1.5">{dt(m.informedAt, true)}</td><td className="px-2">{m.period}</td><td className="px-2 tabular-nums">{m.ctrPct === null ? "—" : `${nf(m.ctrPct, 1)}%`}</td><td className="px-2 tabular-nums">{nf(m.impressions)}</td><td className="px-2 tabular-nums">{m.avgViewDurationSec === null ? "—" : `${nf(m.avgViewDurationSec)} s`}</td><td className="px-2 tabular-nums">{m.avgViewPct === null ? "—" : `${nf(m.avgViewPct, 1)}%`}</td></tr>)}</tbody>
+            <thead><tr className="text-fg-subtle">{["Registrado em", "Fonte", "Período", "CTR", "Impressões", "Duração média", "% assistida"].map((h) => <th key={h} className="px-2 py-1.5 font-medium">{h}</th>)}</tr></thead>
+            <tbody>{[...c.ownerMetrics].reverse().map((m) => <tr key={m.informedAt} className="border-t border-line"><td className="px-2 py-1.5">{dt(m.informedAt, true)}</td><td className="px-2">{m.source === "youtube_analytics" ? "YouTube Analytics (autorizado)" : "Informado por você"}</td><td className="px-2">{m.period}</td><td className="px-2 tabular-nums">{m.ctrPct === null ? "—" : `${nf(m.ctrPct, 1)}%`}</td><td className="px-2 tabular-nums">{nf(m.impressions)}</td><td className="px-2 tabular-nums">{m.avgViewDurationSec === null ? "—" : `${nf(m.avgViewDurationSec)} s`}</td><td className="px-2 tabular-nums">{m.avgViewPct === null ? "—" : `${nf(m.avgViewPct, 1)}%`}</td></tr>)}</tbody>
           </table>
         </div>
       )}

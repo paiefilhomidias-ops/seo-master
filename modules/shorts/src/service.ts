@@ -23,7 +23,7 @@ import {
 } from "@seo-master/contracts";
 import { AIError, type AIContentPart, type AIProvider, type StructuredRequest } from "@seo-master/ai";
 import { runOptions, type AgentDefinition, type HireSettings } from "@seo-master/agents";
-import { AgentCore, CoreError, channelGuidelinesFor, knowledgeTextFor } from "@seo-master/agent-core";
+import { AgentCore, CoreError, analyticsContextFor, channelGuidelinesFor, knowledgeTextFor } from "@seo-master/agent-core";
 import { InsufficientCreditsError, type CreditGate } from "@seo-master/billing";
 import { captionStyles, files, shortsEvents, shortsJobs, shortsMedia, shortsProjects, shortsResearch, shortsVersions, usageEvents, withUser, type Database, type Tx } from "@seo-master/db";
 import type { AgentDirectory } from "@seo-master/module-agents";
@@ -158,13 +158,15 @@ export class ShortsService {
     req: { purpose: string; task: string; content: string | AIContentPart[]; schema: StructuredRequest<T>["schema"]; webResearch?: { maxSearches: number }; ref: { type: string; id: string } },
   ) {
     // Diretrizes do canal do projeto vinculado ao Short (Manual aprovado), se o agente estiver autorizado no canal.
-    const { guidelines, knowledge } = await this.tx(actor, async (tx) => {
+    const { guidelines, knowledge, analytics } = await this.tx(actor, async (tx) => {
       const [sp] = req.ref.type === "short" ? await tx.select({ projectId: shortsProjects.projectId }).from(shortsProjects).where(eq(shortsProjects.id, req.ref.id)) : [];
       const projectId = sp?.projectId ?? null;
       return {
         guidelines: req.ref.type === "short" ? await channelGuidelinesFor(tx, { workspaceId: actor.workspaceId, projectId, agentSlug: agent.def.slug, system: false }) : null,
         // SEO Knowledge Studio: bibliotecas autorizadas ao agente (pelo Agent Core).
         knowledge: await knowledgeTextFor(tx, { workspaceId: actor.workspaceId, agentSlug: agent.def.slug, projectId, query: `${req.task}\n${typeof req.content === "string" ? req.content.slice(0, 2_000) : ""}`, userId: actor.userId }),
+        // YouTube Analytics do canal do projeto (resultados de Shorts), se liberado para o agente.
+        analytics: await analyticsContextFor(tx, { workspaceId: actor.workspaceId, projectId, agentSlug: agent.def.slug }),
       };
     });
     // Pelo Agent Core: identidade e permissões do agente, modelo, limites, custos e registro.
@@ -174,7 +176,7 @@ export class ShortsService {
         module: "shorts",
         purpose: req.purpose,
         ref: req.ref,
-        system: `Você está trabalhando no módulo Shorts Architect do SEO Master.\n${req.task}${guidelines ? `\n\n<diretrizes_do_canal>\nSiga a identidade e as diretrizes aprovadas do canal:\n${guidelines}\n</diretrizes_do_canal>` : ""}${knowledge ? `\n\n<base_de_conhecimento>\n${knowledge}\n</base_de_conhecimento>` : ""}`,
+        system: `Você está trabalhando no módulo Shorts Architect do SEO Master.\n${req.task}${guidelines ? `\n\n<diretrizes_do_canal>\nSiga a identidade e as diretrizes aprovadas do canal:\n${guidelines}\n</diretrizes_do_canal>` : ""}${knowledge ? `\n\n<base_de_conhecimento>\n${knowledge}\n</base_de_conhecimento>` : ""}${analytics ? `\n\n<desempenho_do_canal>\n${analytics}\n</desempenho_do_canal>` : ""}`,
         messages: [{ role: "user", content: req.content }],
         schema: req.schema,
         maxTokens: Math.max(runOptions(agent.def).maxTokens, 4_000),

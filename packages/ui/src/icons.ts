@@ -12,4 +12,8 @@ export {
   Brain, PackageCheck, SlidersHorizontal, ChevronUp, Ban, ShieldCheck, Clock, Coins, Sigma, Pencil, ExternalLink, Flag, GitBranch,
   Save, Group, Ungroup, History, LayoutTemplate, Radio, LayoutGrid, Crown, Archive, ArchiveRestore, UserPlus, Link2, Unlink,
   ChevronLeft, Image, Download, Scissors, Type, RotateCcw, Volume2, Subtitles, GitCompare, Upload, CheckCheck, EyeOff, Lock, Unlock,
+  TrendingDown,
+  Info,
+  FileDown,
+  Plug,
 } from "lucide-react";

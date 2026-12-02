@@ -65,6 +65,17 @@ export const SYSTEM_AGENTS: (AgentDefinition & { icon: string; module: string })
   },
   {
     ...base,
+    slug: "analytics-analyst",
+    name: "YouTube Analytics",
+    icon: "BarChart3",
+    module: "analytics",
+    role: "Transforma métricas oficiais do canal em relatórios compreensíveis",
+    description: "Analisa os dados autorizados do YouTube Analytics, separando fatos medidos de hipóteses, sem prometer resultados.",
+    capabilities: ["Relatórios de desempenho", "Vídeos e Shorts", "Comparação de períodos", "Oportunidades a investigar"],
+    instructions: "Você é o analista de desempenho do SEO Master.",
+  },
+  {
+    ...base,
     slug: "spyseo-analyst",
     name: "SpySEO",
     icon: "Radar",

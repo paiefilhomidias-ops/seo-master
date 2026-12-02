@@ -1,0 +1,43 @@
+{
+  "name": "@seo-master/module-analytics",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ui": "./src/ui/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@seo-master/ai": "workspace:*",
+    "@seo-master/billing": "workspace:*",
+    "@seo-master/contracts": "workspace:*",
+    "@seo-master/db": "workspace:*",
+    "@seo-master/ui": "workspace:*",
+    "@tanstack/react-query": "5.108.4",
+    "drizzle-orm": "0.45.4",
+    "zod": "4.6.7",
+    "@seo-master/agent-core": "workspace:*",
+    "@seo-master/agents": "workspace:*"
+  },
+  "peerDependencies": {
+    "fastify": "^5.0.0",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@seo-master/config": "workspace:*",
+    "@seo-master/events": "workspace:*",
+    "@seo-master/module-ideas": "workspace:*",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "fastify": "5.12.8",
+    "react": "19.3.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "@fastify/multipart": "10.1.9",
+    "@seo-master/module-agents": "workspace:*"
+  }
+}

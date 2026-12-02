@@ -9,3 +9,4 @@ export * from "./service";
 export * from "./routes";
 export * from "./channels";
 export * from "./knowledge";
+export * from "./analytics";

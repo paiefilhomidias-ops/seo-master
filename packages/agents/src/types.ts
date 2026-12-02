@@ -109,5 +109,7 @@ export type TaskContext = {
   channelGuidelines?: string | null;
   /** Trechos recuperados das bibliotecas do SEO Knowledge Studio autorizadas ao agente (pelo Agent Core). */
   knowledge?: string | null;
+  /** Dados do YouTube Analytics do canal do projeto, liberados pelo dono para este agente (Bloco 19). */
+  analytics?: string | null;
   teams?: { name: string; objective: string; norms: string; responsibility: string; isLeader: boolean; leaderName: string | null; teammates: { name: string; responsibility: string }[] }[];
 };

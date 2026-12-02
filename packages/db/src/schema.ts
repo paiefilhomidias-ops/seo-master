@@ -1942,3 +1942,220 @@ export const spyQuota = pgTable(
   },
   (t) => [uniqueIndex("spy_quota_uq").on(t.workspaceId, t.day)],
 );
+
+/* ---------------- YouTube Analytics (Bloco 19) ---------------- */
+
+/**
+ * Canal do próprio usuário conectado por OAuth 2.0 (Google). Tokens ficam
+ * CRIPTOGRAFADOS (AES-256-GCM) e nunca saem do servidor. `scopes` guarda o
+ * que o dono do canal realmente concedeu (consentimento granular).
+ */
+export const ytaConnections = pgTable(
+  "yta_connections",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    youtubeChannelId: text("youtube_channel_id").notNull(),
+    title: text("title").notNull(),
+    handle: text("handle"),
+    thumbnailUrl: text("thumbnail_url"),
+    description: text("description").notNull().default(""),
+    country: text("country"),
+    channelPublishedAt: timestamp("channel_published_at", { withTimezone: true }),
+    uploadsPlaylistId: text("uploads_playlist_id"),
+    scopes: text("scopes").array().notNull().default(sql`'{}'::text[]`),
+    /** active | reauth_required (token revogado/expirado) | disconnected (tokens apagados; dados mantidos) */
+    status: text("status", { enum: ["active", "reauth_required", "disconnected"] }).notNull().default("active"),
+    refreshTokenEnc: text("refresh_token_enc"),
+    accessTokenEnc: text("access_token_enc"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    /** Moeda pedida à API para as estimativas de receita. */
+    currency: text("currency").notNull().default("BRL"),
+    /** Receita: available | not_granted | unavailable (canal sem dados monetários) | unknown */
+    revenueStatus: text("revenue_status").notNull().default("unknown"),
+    /** Relatório de alcance (impressões/CTR) da YouTube Reporting API. */
+    reachJobId: text("reach_job_id"),
+    reachStatus: text("reach_status").notNull().default("not_started"),
+    reachProcessedUntil: timestamp("reach_processed_until", { withTimezone: true }),
+    /** Canal da plataforma (Channel Architect) ao qual estes dados pertencem. */
+    channelId: uuid("channel_id").references(() => channels.id, { onDelete: "set null" }),
+    /** Permissões de compartilhamento com agentes: { sigma, seo, script, thumbnail, shorts, research, spyseo } */
+    agentAccess: jsonb("agent_access").notNull().default(sql`'{}'::jsonb`),
+    shareRevenue: boolean("share_revenue").notNull().default(false),
+    /** Resumo pré-calculado (após cada sincronização) para o contexto dos agentes. */
+    agentDigest: jsonb("agent_digest"),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    nextSyncAt: timestamp("next_sync_at", { withTimezone: true }),
+    dataThrough: text("data_through"),
+    lastError: text("last_error"),
+    connectedBy: uuid("connected_by").notNull().references(() => users.id),
+    connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("yta_connections_ws_yt_uq").on(t.workspaceId, t.youtubeChannelId), index("yta_connections_next_idx").on(t.nextSyncAt)],
+);
+
+/** Pedidos de autorização em andamento (estado anti-CSRF + PKCE), válidos por 10 minutos. */
+export const ytaOauthStates = pgTable("yta_oauth_states", {
+  id: id(),
+  workspaceId: wsRef(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  stateHash: text("state_hash").notNull().unique(),
+  codeVerifierEnc: text("code_verifier_enc").notNull(),
+  includeRevenue: boolean("include_revenue").notNull().default(false),
+  createdAt: createdAt(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+/** Métricas diárias processadas (YouTube Analytics API). contentType ALL = total do canal. */
+export const ytaDaily = pgTable(
+  "yta_daily",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    connectionId: uuid("connection_id").notNull().references(() => ytaConnections.id, { onDelete: "cascade" }),
+    day: text("day").notNull(),
+    contentType: text("content_type").notNull(),
+    metrics: jsonb("metrics").notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("yta_daily_uq").on(t.connectionId, t.day, t.contentType)],
+);
+
+/** Vídeos do canal (YouTube Data API) com o tipo de conteúdo informado pela Analytics API. */
+export const ytaVideos = pgTable(
+  "yta_videos",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    connectionId: uuid("connection_id").notNull().references(() => ytaConnections.id, { onDelete: "cascade" }),
+    youtubeVideoId: text("youtube_video_id").notNull(),
+    title: text("title").notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    durationSec: integer("duration_sec"),
+    thumbnailUrl: text("thumbnail_url"),
+    privacyStatus: text("privacy_status"),
+    liveBroadcast: text("live_broadcast"),
+    /** SHORTS | VIDEO_ON_DEMAND | LIVE_STREAM | STORY | UNSPECIFIED (Analytics: creatorContentType); nulo = sem visualizações ainda. */
+    contentType: text("content_type"),
+    /** Contagens atuais (Data API, quase em tempo real). */
+    views: bigint("views", { mode: "number" }),
+    likes: bigint("likes", { mode: "number" }),
+    comments: bigint("comments", { mode: "number" }),
+    statsAt: timestamp("stats_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("yta_videos_uq").on(t.connectionId, t.youtubeVideoId), index("yta_videos_pub_idx").on(t.connectionId, t.publishedAt)],
+);
+
+/** Impressões e CTR por vídeo e dia (YouTube Reporting API, relatório channel_reach_basic_a1). */
+export const ytaReachDaily = pgTable(
+  "yta_reach_daily",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    connectionId: uuid("connection_id").notNull().references(() => ytaConnections.id, { onDelete: "cascade" }),
+    day: text("day").notNull(),
+    youtubeVideoId: text("youtube_video_id").notNull(),
+    impressions: bigint("impressions", { mode: "number" }).notNull(),
+    /** Fração 0–1 (clicks / impressões). */
+    ctr: jsonb("ctr").notNull(),
+    reportId: text("report_id").notNull(),
+  },
+  (t) => [uniqueIndex("yta_reach_uq").on(t.connectionId, t.day, t.youtubeVideoId), index("yta_reach_day_idx").on(t.connectionId, t.day)],
+);
+
+/** Relatórios de alcance já importados (para reprocessar dados retroativos — "backfill"). */
+export const ytaReachReports = pgTable(
+  "yta_reach_reports",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    connectionId: uuid("connection_id").notNull().references(() => ytaConnections.id, { onDelete: "cascade" }),
+    reportId: text("report_id").notNull(),
+    day: text("day").notNull(),
+    reportCreatedAt: timestamp("report_created_at", { withTimezone: true }).notNull(),
+    rows: integer("rows").notNull(),
+  },
+  (t) => [uniqueIndex("yta_reach_reports_uq").on(t.connectionId, t.reportId)],
+);
+
+/** Contagens atuais do canal a cada sincronização (YouTube Data API). */
+export const ytaSnapshots = pgTable(
+  "yta_snapshots",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    connectionId: uuid("connection_id").notNull().references(() => ytaConnections.id, { onDelete: "cascade" }),
+    takenAt: timestamp("taken_at", { withTimezone: true }).notNull().defaultNow(),
+    subscribers: bigint("subscribers", { mode: "number" }),
+    views: bigint("views", { mode: "number" }),
+    videoCount: integer("video_count"),
+  },
+  (t) => [index("yta_snapshots_idx").on(t.connectionId, t.takenAt)],
+);
+
+/** Cache de consultas sob demanda à Analytics API (vídeo, filtros, retenção). */
+export const ytaCache = pgTable(
+  "yta_cache",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    connectionId: uuid("connection_id").notNull().references(() => ytaConnections.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    data: jsonb("data").notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex("yta_cache_uq").on(t.connectionId, t.key)],
+);
+
+export const ytaJobs = pgTable(
+  "yta_jobs",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    connectionId: uuid("connection_id").notNull().references(() => ytaConnections.id, { onDelete: "cascade" }),
+    trigger: text("trigger", { enum: ["connected", "manual", "schedule"] }).notNull(),
+    status: text("status", { enum: ["queued", "running", "done", "failed"] }).notNull().default("queued"),
+    step: text("step"),
+    error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("yta_jobs_status_idx").on(t.status), index("yta_jobs_conn_idx").on(t.connectionId, t.createdAt)],
+);
+
+/** Histórico da integração: conexão, permissões, renovação, falhas e sincronizações. */
+export const ytaEvents = pgTable(
+  "yta_events",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    connectionId: uuid("connection_id").notNull().references(() => ytaConnections.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    detail: text("detail").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("yta_events_conn_idx").on(t.connectionId, t.createdAt)],
+);
+
+/** Relatórios inteligentes: fatos calculados no servidor + análise da IA (fatos × hipóteses). */
+export const ytaReports = pgTable(
+  "yta_reports",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    connectionIds: jsonb("connection_ids").notNull(),
+    title: text("title").notNull(),
+    period: jsonb("period").notNull(),
+    filters: jsonb("filters").notNull().default(sql`'{}'::jsonb`),
+    data: jsonb("data").notNull(),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("yta_reports_ws_idx").on(t.workspaceId, t.createdAt)],
+);

@@ -20,6 +20,7 @@ import { VideoStudioService, registerVisualRoutes } from "@seo-master/module-vis
 import { VoiceoverService, registerVoiceRoutes } from "@seo-master/module-voice";
 import { KnowledgeService, registerKnowledgeRoutes, type SafeFetchDeps } from "@seo-master/module-knowledge";
 import { SpyService, YouTubePublicClient, registerSpyRoutes } from "@seo-master/module-spyseo";
+import { AnalyticsQueries, AnalyticsReports, AnalyticsService, registerAnalyticsRoutes, type GoogleConfig } from "@seo-master/module-analytics";
 import { ElevenLabsProvider, GeminiImageProvider, type ImageProvider, type TTSProvider } from "@seo-master/ai";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
@@ -37,7 +38,7 @@ declare module "fastify" {
   }
 }
 
-export type AppOverrides = { ai?: AIProvider; image?: ImageProvider; tts?: TTSProvider; web?: SafeFetchDeps; /** fetch da YouTube Data API e das miniaturas públicas (testes). */ youtube?: { fetch: typeof fetch; imageFetch?: typeof fetch; apiKey?: string }; storage?: FileStorage; db?: DbConfig; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean };
+export type AppOverrides = { ai?: AIProvider; image?: ImageProvider; tts?: TTSProvider; web?: SafeFetchDeps; /** fetch da YouTube Data API e das miniaturas públicas (testes). */ youtube?: { fetch: typeof fetch; imageFetch?: typeof fetch; apiKey?: string }; /** Google OAuth + APIs do YouTube Analytics (testes). */ google?: GoogleConfig & { encryptionKey?: string }; storage?: FileStorage; db?: DbConfig; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean };
 
 export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const app = Fastify({
@@ -98,12 +99,20 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     db: handle.db, tts, credits, storage: media, log: app.log, core: agentCoreService,
     integrations: { addToVideo: (a, videoId, fileId) => visual.addAudioFile(a, videoId, fileId, "narration"), addToShort: (a, shortId, fileId) => shorts.addGeneratedAudio(a, shortId, fileId) },
   });
+  const analytics = new AnalyticsService({
+    db: handle.db, core: agentCoreService, storage: media, log: app.log, workDir: join(config.DATA_DIR, "work"),
+    encryptionKey: overrides.google?.encryptionKey ?? config.TOKEN_ENCRYPTION_KEY,
+    google: overrides.google ?? { clientId: config.GOOGLE_OAUTH_CLIENT_ID, clientSecret: config.GOOGLE_OAUTH_CLIENT_SECRET, redirectUri: config.GOOGLE_OAUTH_REDIRECT_URI },
+  });
+  const analyticsQueries = new AnalyticsQueries(analytics);
+  const analyticsReports = new AnalyticsReports(analytics, analyticsQueries);
   const spy = new SpyService({
     db: handle.db, core: agentCoreService, storage: media, log: app.log, imageFetch: overrides.youtube?.imageFetch,
     youtube: new YouTubePublicClient({ apiKey: overrides.youtube?.apiKey ?? config.YOUTUBE_API_KEY, fetch: overrides.youtube?.fetch }),
     integrations: {
       toKnowledge: (a, libraryId, title, text) => knowledge.addText(a, libraryId, { title, text, kind: "text", category: "SpySEO" }),
       askSigma: async (a, text, fileId) => ({ id: (await sigma.create(a, { text, attachmentIds: [fileId] })).id }),
+      ownerMetricsFromAnalytics: (a, youtubeChannelId) => analytics.ownerMetricsFor(a, youtubeChannelId),
     },
   });
   const events = new OutboxDispatcher(handle.db, app.log);
@@ -125,6 +134,9 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       const spyJobs = await spy.resumeAll();
       if (spyJobs) app.log.info({ spyJobs }, "coletas do SpySEO retomadas");
       spy.startScheduler();
+      const ytaJobs = await analytics.resumeAll();
+      if (ytaJobs) app.log.info({ ytaJobs }, "sincronizações do YouTube Analytics retomadas");
+      analytics.startScheduler();
       if (voiceJobs) app.log.info({ voiceJobs }, "trabalhos de voz retomados");
       if (chats) app.log.info({ chats }, "gerações de conversas interrompidas pelo reinício marcadas para nova tentativa");
       if (coreTasks) app.log.info({ coreTasks }, "tarefas do Agent Core retomadas");
@@ -144,6 +156,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     await voice.idle();
     spy.stopScheduler();
     await spy.idle();
+    analytics.stopScheduler();
+    await analytics.idle();
     await knowledge.idle();
     await handle.close();
   });
@@ -184,6 +198,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerVoiceRoutes(api, { service: voice, getActor: getSession });
       registerKnowledgeRoutes(api, { service: knowledge, getActor: getSession });
       registerSpyRoutes(api, { service: spy, getActor: getSession });
+      registerAnalyticsRoutes(api, { service: analytics, queries: analyticsQueries, reports: analyticsReports, getActor: getSession });
     },
     { prefix: "/api" },
   );

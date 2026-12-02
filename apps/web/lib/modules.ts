@@ -29,7 +29,7 @@ export const modules: PlatformModule[] = [
   { slug: "agentes", label: "Agentes", description: "Contrate, crie e gerencie agentes especializados.", icon: Bot, section: "Agentes", ready: true },
   { slug: "equipes", label: "Equipes", description: "Monte equipes de agentes coordenadas pelo Sigma Agent.", icon: Users, section: "Agentes", ready: true },
   { slug: "canvas", label: "Agent Canvas", description: "Acompanhe visualmente o trabalho dos agentes.", icon: Workflow, section: "Agentes", ready: true },
-  { slug: "metricas", label: "Métricas", description: "Desempenho dos seus canais em um só lugar.", icon: BarChart3, section: "Crescer", ready: false },
+  { slug: "metricas", label: "YouTube Analytics", description: "Desempenho oficial dos seus canais conectados: indicadores, vídeos, Shorts, comparações, histórico e relatórios.", icon: BarChart3, section: "Crescer", ready: true },
   { slug: "spyseo", label: "SpySEO", description: "Inteligência competitiva com dados públicos do YouTube: concorrentes, comparação, monitoramento e relatórios.", icon: Radar, section: "Crescer", ready: true },
   { slug: "agenda", label: "Agenda", description: "Calendário de produção e publicação.", icon: Calendar, section: "Negócio", ready: false },
   { slug: "telegram", label: "Telegram", description: "Comande a plataforma e receba alertas pelo Telegram.", icon: Send, section: "Negócio", ready: false },

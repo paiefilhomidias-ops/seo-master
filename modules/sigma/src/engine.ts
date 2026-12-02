@@ -1,4 +1,4 @@
-import { channelGuidelinesFor, knowledgeTextFor, recordAgentDeliverable } from "@seo-master/agent-core";
+import { analyticsContextFor, channelGuidelinesFor, knowledgeTextFor, recordAgentDeliverable } from "@seo-master/agent-core";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   AgentTaskOutput,
@@ -180,9 +180,13 @@ export class SigmaEngine {
     // SEO Knowledge Studio: trechos das bibliotecas autorizadas a este agente (recuperação pelo Agent Core).
     const knowledge = await knowledgeTextFor(tx, { workspaceId: actor.workspaceId, agentSlug: task.agentSlug, projectId, query: [task.title, task.description, task.expectedOutput].join("\n"), userId: actor.userId });
 
+    // YouTube Analytics do canal do projeto, se o dono liberou este agente.
+    const analytics = await analyticsContextFor(tx, { workspaceId: actor.workspaceId, projectId, agentSlug: task.agentSlug });
+
     return {
       channelGuidelines,
       knowledge,
+      analytics,
       teams: teams.map((t) => ({
         name: t.name,
         objective: t.objective,

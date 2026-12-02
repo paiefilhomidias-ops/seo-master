@@ -13,3 +13,4 @@ export * from "./visual";
 export * from "./voice";
 export * from "./knowledge";
 export * from "./spyseo";
+export * from "./analytics";

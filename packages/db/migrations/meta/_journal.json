@@ -239,6 +239,20 @@
       "when": 1796084107505,
       "tag": "0033_spyseo_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796168437848,
+      "tag": "0034_youtube_analytics",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796168438848,
+      "tag": "0035_youtube_analytics_rls",
+      "breakpoints": true
     }
   ]
 }

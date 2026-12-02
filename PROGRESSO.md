@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 01/12/2026 (Bloco 18 — SpySEO concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 02/12/2026 (Bloco 19 — YouTube Analytics concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -23,9 +23,10 @@
 | 14 | ElevenLabs Sentence Sync | ✅ Concluído (API oficial pronta para chave `ELEVENLABS_API_KEY`) |
 | 13 | Voiceover Architect | ✅ Concluído (incorpora o Sentence Sync; mesma chave ElevenLabs) |
 | 17 | SEO Knowledge Studio | ✅ Concluído (nativo, sem NotebookLM; recuperação pelo Agent Core) |
-| 18 | SpySEO | ✅ Concluído (YouTube Data API pronta para chave `YOUTUBE_API_KEY`; YouTube Analytics pendente) |
+| 18 | SpySEO | ✅ Concluído (YouTube Data API pronta para chave `YOUTUBE_API_KEY`; importa métricas do próprio canal do YouTube Analytics) |
+| 19 | YouTube Analytics | ✅ Concluído (OAuth 2.0 + Data, Analytics e Reporting APIs; aguardando credenciais OAuth do Google) |
 
-**Testes:** 121 testes automatizados + 15 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO), todos passando após o Bloco 18.
+**Testes:** 130 testes automatizados + 16 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics), todos passando após o Bloco 19.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
@@ -240,6 +241,18 @@ Detalhes em `docs/modules/SPYSEO.md`. Somente dados públicos (YouTube Data API 
 **Arquivos criados (Bloco 18):** `packages/contracts/src/spyseo.ts`, `modules/spyseo/**` (youtube, analysis, service, routes, testing; ui/: api, charts, ReportView, SpyHome, ChannelPage; test/spyseo.test.ts), `packages/db/migrations/0032_spyseo.sql`, `0033_spyseo_rls.sql`, `apps/web/components/SpyRoutes.tsx`, `apps/web/app/(platform)/spyseo/**`, `e2e/spyseo.cjs`, `docs/modules/SPYSEO.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, `packages/contracts/src/index.ts`, `packages/agents/src/system.ts`, `packages/agent-core/src/execute.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/app.ts`, `apps/api/test/e2e-server.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/README.md`.
 
+### Bloco 19 — YouTube Analytics (`modules/analytics`, rotas `/metricas`, `/metricas/:id`, `/metricas/:id/videos/:videoId`)
+Detalhes em `docs/modules/YOUTUBE-ANALYTICS.md` (inclui o que a documentação oficial do Google estabelece).
+- **Conexão OAuth 2.0** (vários canais): escopos mínimos somente leitura (receita opcional), PKCE, estado anti-CSRF por usuário, tokens criptografados (AES-256-GCM) só no servidor, renovação automática, revogação detectada (reconexão), desconectar mantendo ou excluindo dados. Sem credenciais: estado "pendente" com o que configurar.
+- **Métricas separadas por fonte e disponibilidade**: Analytics API (processadas, 48–72 h), Reporting API (impressões e CTR, `channel_reach_basic_a1`, histórico de 30 dias), Data API (contagens atuais), derivadas (inscritos por dia). Indisponível = motivo, nunca zero.
+- **Painel** com 10 indicadores (valor, período anterior, diferença absoluta e %, tendência, explicação, período, fonte), filtros (7/28/90/365/personalizado, tipo, vídeo, data de publicação, indicador), CSV.
+- **Vídeos** (página com retenção), **Shorts** (sem misturar com longos; frequência × resultado), **comparações** (períodos, vídeos do mesmo tipo em janela justa, canais), **histórico** (meses, inscritos estimados, publicações, antigos × recentes, marcos), **relatórios** (fatos do servidor + IA com fato/hipótese verificados; PDF e CSV).
+- **Agentes** pelo Agent Core com permissão por agente e por canal/projeto (Sigma, SEO, Script, Thumbnail — sem presumir causalidade —, Shorts, Research); **SpySEO** importa métricas do próprio canal com fonte.
+- Banco: 11 tabelas `yta_*` — migrações `0034`, `0035`. Gráficos movidos para o Design System (`packages/ui/src/components/Charts.tsx`), usados por SpySEO e Analytics.
+
+**Arquivos criados (Bloco 19):** `packages/contracts/src/analytics.ts`, `packages/agent-core/src/analytics.ts`, `packages/ui/src/components/Charts.tsx`, `modules/analytics/**` (crypto, google, periods, service, queries, reports, routes, testing; ui/: api, parts, AnalyticsHome, ConnectionPage, VideoPage, ReportsTab; test/analytics.test.ts), `packages/db/migrations/0034_youtube_analytics.sql`, `0035_youtube_analytics_rls.sql`, `apps/web/components/AnalyticsRoutes.tsx`, `apps/web/app/(platform)/metricas/**`, `e2e/analytics.cjs`, `docs/modules/YOUTUBE-ANALYTICS.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, `packages/contracts/src/{index,spyseo}.ts`, `packages/agents/src/{system,types,executor}.ts`, `packages/agent-core/src/{execute,tasks,index}.ts`, `packages/ui/src/{index,icons}.ts`, `modules/sigma/src/{engine,service}.ts`, `modules/shorts/src/service.ts`, `modules/spyseo/src/{service,routes}.ts`, `modules/spyseo/src/ui/{api,charts,ChannelPage,ReportView}.tsx`, `modules/spyseo/test/spyseo.test.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/{app,config}.ts`, `apps/api/test/e2e-server.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/README.md`.
+
 ---
 
 ## Decisões importantes
@@ -290,7 +303,7 @@ seo-master/
 │  │  ├─ src/ (app.ts, server.ts, auth.ts, files.ts, storage.ts, config.ts)
 │  │  └─ test/ (api.test.ts, e2e-server.ts — servidor com IA de teste)
 │  └─ web/                      Next.js
-│     ├─ app/(platform)/        rotas: / e chat/:id (AI Workspace), projetos/*, busca, canais/*, visual/*, narracao/*, ideias, sigma, agentes/* (inclui agentes/core), canvas/*, equipes/*, shorts/*, conhecimento/*, spyseo/*, design-system, [module] (em breve)
+│     ├─ app/(platform)/        rotas: / e chat/:id (AI Workspace), projetos/*, busca, canais/*, visual/*, narracao/*, ideias, sigma, agentes/* (inclui agentes/core), canvas/*, equipes/*, shorts/*, conhecimento/*, spyseo/*, metricas/*, design-system, [module] (em breve)
 │     ├─ components/            sidebar, rotas cliente dos módulos, providers
 │     └─ lib/modules.ts         registro de navegação dos módulos
 ├─ modules/
@@ -298,6 +311,7 @@ seo-master/
 │  ├─ sigma/                    Sigma Agent (core, engine, runner, service, planner, policy, prompts, routes, ui/)
 │  ├─ canvas/                   Agent Canvas (derive, service, routes com SSE, ui/)
 │  ├─ teams/                    AI Teams (context, service, routes, ui/)
+│  ├─ analytics/                YouTube Analytics (OAuth, Data/Analytics/Reporting APIs, painel, vídeos, Shorts, comparações, relatórios, ui/)
 │  ├─ spyseo/                   SpySEO (YouTube Data API com cota, coleta/monitoramento, análises, relatórios, ui/)
 │  ├─ knowledge/                SEO Knowledge Studio (extração, leitura segura de links, índice, chat RAG, estúdio, acesso, ui/)
 │  ├─ voice/                    Voiceover Architect + ElevenLabs Sentence Sync (adaptação, narração inteira, frases, montagem, revisão/exportação, biblioteca, ui/)
@@ -309,17 +323,17 @@ seo-master/
 ├─ packages/
 │  ├─ ui/                       Design System (tokens, componentes, chat, ícones, theme.css)
 │  ├─ contracts/                Schemas Zod compartilhados (ideas, sigma, agents, studio)
-│  ├─ db/                       Esquema Drizzle, migrações 0000–0033, RLS
+│  ├─ db/                       Esquema Drizzle, migrações 0000–0035, RLS
 │  ├─ ai/                       Provedores de IA, registro de provedores e saúde, catálogo de modelos, provedor de teste
 │  ├─ agent-core/               Agent Core: execução única, execuções, memória, comunicação, tarefas, monitor, rotas /api/core
 │  ├─ agents/                   Catálogo de agentes, agentes de sistema, contexto com orçamento, compilador de instruções, executor
 │  ├─ billing/                  Planos e créditos
 │  ├─ events/                   Despachante do outbox e ChangeHub (tempo real)
 │  └─ config/                   tsconfig base
-├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core, workspace, channels, visual, voice, voiceover, knowledge, spyseo) + fixtures de mídia
+├─ e2e/                         Testes de navegador (idea-studio, sigma, marketplace, studio, canvas, teams, shorts, core, workspace, channels, visual, voice, voiceover, knowledge, spyseo, analytics) + fixtures de mídia
 └─ docs/
    ├─ ARQUITETURA.md, DESIGN-SYSTEM.md
-   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE, PROJECTS-WORKSPACE, CHANNEL-ARCHITECT, VISUAL-STUDIO, SENTENCE-SYNC, VOICEOVER-ARCHITECT, KNOWLEDGE-STUDIO, SPYSEO)
+   └─ modules/ (IDEA-STUDIO, SIGMA, MARKETPLACE, AGENT-STUDIO, AGENT-CANVAS, AI-TEAMS, SHORTS-ARCHITECT, AGENT-CORE, PROJECTS-WORKSPACE, CHANNEL-ARCHITECT, VISUAL-STUDIO, SENTENCE-SYNC, VOICEOVER-ARCHITECT, KNOWLEDGE-STUDIO, SPYSEO, YOUTUBE-ANALYTICS)
 ```
 
 ---
@@ -327,9 +341,18 @@ seo-master/
 ## O que ainda falta
 
 ### Próximo passo recomendado
-Configurar as chaves (Anthropic, YouTube Data API, ElevenLabs, Gemini) e validar com conteúdo real — o SpySEO já
-funciona assim que `YOUTUBE_API_KEY` estiver definida. Em seguida: conexão com o YouTube por OAuth (YouTube Analytics
-para as métricas privadas do próprio canal no SpySEO e no módulo Métricas, e publicação).
+Configurar as credenciais e validar com dados reais: Anthropic (IA), YouTube Data API (`YOUTUBE_API_KEY`) e o cliente
+OAuth do Google para o YouTube Analytics (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`,
+`GOOGLE_OAUTH_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`), com um canal real de usuário de teste. Depois: publicação e
+agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), ou Agenda/Telegram.
+
+### Pendências do Bloco 19
+- [ ] Validar com o Google real (cliente OAuth, usuário de teste, canal real); verificação do app pelo Google para uso público (escopos sensíveis).
+- [ ] Impressões e CTR só existem a partir de 30 dias antes da conexão (limite da Reporting API); períodos anteriores aparecem como "fora da cobertura".
+- [ ] Dados "em tempo real" de vídeos recentes (YouTube Studio) não existem na API; usamos contagens atuais da Data API e métricas processadas (48–72 h).
+- [ ] Origem de tráfego, demografia, geografia e dispositivos (a API oferece; não foram pedidos neste bloco).
+- [ ] Agendador e cache em processo (um servidor); fila distribuída para vários servidores.
+- [ ] PDF depende do LibreOffice no servidor (CSV não).
 
 ### Pendências do Bloco 18
 - [ ] YouTube Analytics API (OAuth do canal) para CTR, retenção e impressões do próprio canal; hoje: informadas pelo usuário.
@@ -337,6 +360,7 @@ para as métricas privadas do próprio canal no SpySEO e no módulo Métricas, e
 - [ ] Coleta além dos 100 vídeos mais recentes (histórico completo custa mais cota; hoje: recentes + "mais vistos" sob demanda).
 - [ ] Agendador em processo (um servidor); com vários servidores, mover para fila distribuída.
 - [ ] Thumbnail Architect e Channel Architect como consumidores diretos dos relatórios (hoje: via Knowledge Studio e projeto).
+- [x] Métricas privadas do próprio canal pelo YouTube Analytics (Bloco 19: importação com fonte).
 
 ### Pendências do Bloco 17
 - [ ] Busca semântica por embeddings (hoje: índice textual com radicais e sinônimos exatos; perguntas com palavras muito diferentes das fontes podem não achar trechos). Requer um provedor de embeddings.
@@ -372,7 +396,7 @@ para as métricas privadas do próprio canal no SpySEO e no módulo Métricas, e
 - [ ] OAuth do YouTube para dados privados (YouTube Analytics) e aplicar nome/descrição/banner direto no canal (hoje: exportar e aplicar manualmente).
 - [ ] Configurar `YOUTUBE_API_KEY` e validar a busca pública com canais reais (implementada e testada com respostas simuladas da API).
 - [ ] Idea Studio escolher o canal da ideia (o campo existe) e usar as diretrizes na entrevista.
-- [ ] SpySEO, SEO Knowledge Studio e YouTube Analytics (módulos ainda não construídos) alimentando a análise do canal.
+- [x] SpySEO, SEO Knowledge Studio e YouTube Analytics construídos (Blocos 17–19); o YouTube Analytics alimenta os agentes autorizados do canal.
 - [ ] Fontes do Google nas peças (hoje: Inter/Arial no SVG e no PNG; a fonte escolhida fica registrada no manual).
 
 ### Pendências do Bloco 20
@@ -394,7 +418,7 @@ para as métricas privadas do próprio canal no SpySEO e no módulo Métricas, e
 - [x] Equipes associadas a **canais** (Bloco 16: autorização para as diretrizes do canal).
 - [x] Memória própria da equipe (Bloco 27: escopo `team` no Agent Core).
 - [x] Integração com Projects & AI Workspace (Bloco 20: equipes por projeto, membros em conversas).
-- [ ] Integração com YouTube Analytics e SEO Knowledge Studio (módulos ainda não construídos).
+- [x] Integração com YouTube Analytics e SEO Knowledge Studio pelo Agent Core (Blocos 17 e 19; por agente autorizado).
 - [ ] Revisão por pares automática entre agentes (hoje: tarefa de integração do líder + revisão do Sigma).
 
 ### Pendências do Bloco 10
@@ -417,6 +441,6 @@ para as métricas privadas do próprio canal no SpySEO e no módulo Métricas, e
 - [ ] Autenticação real (Supabase Auth) e banco/armazenamento no Supabase.
 - [ ] Definir valores reais de planos e créditos.
 - [ ] Provedores de imagem, voz e vídeo (avatares fotorrealistas, narração, Shorts).
-- [ ] Módulos ainda "em breve": Métricas, Agenda, Telegram, Administração.
+- [ ] Módulos ainda "em breve": Agenda, Telegram, Administração.
 - [ ] Fila distribuída (BullMQ) e Supabase Realtime para rodar com vários servidores.
 - [ ] Leitura de PDF nos arquivos de conhecimento dos agentes.

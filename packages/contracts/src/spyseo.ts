@@ -37,7 +37,8 @@ export const OwnerMetricsInput = z.object({
   impressions: z.number().int().min(0).nullable().default(null),
   notes: z.string().trim().max(1_000).default(""),
 });
-export type OwnerMetrics = z.infer<typeof OwnerMetricsInput> & { informedAt: string };
+/** source: "manual" = informado pelo usuário; "youtube_analytics" = importado da conexão autorizada (Bloco 19). */
+export type OwnerMetrics = z.infer<typeof OwnerMetricsInput> & { informedAt: string; source?: "manual" | "youtube_analytics" };
 
 export const SuggestCompetitorsInput = z.object({
   niche: z.string().trim().max(80).default(""),

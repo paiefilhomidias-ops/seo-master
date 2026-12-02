@@ -44,7 +44,7 @@ export function Structured({ data }: { data: Record<string, unknown> }) {
   );
 }
 
-type Collected = { collectedAt?: string; channels?: { title: string; role: string; metrics: { subscribers: number | null; views: number | null; videoCount: number | null; collectedVideos: number; uploadsPerWeek90d: number | null; medianViewsRecent: number | null; medianViewsPerDayRecent: number | null; avgTitleChars: number | null }; ownerMetrics: { period: string; ctrPct: number | null; avgViewPct: number | null } | null }[]; thumbnails?: string[]; channel?: string; events?: { detail: string; at: string }[]; newVideos?: { title: string; views: number | null }[]; period?: { days: number; current: { uploads: number }; previous: { uploads: number }; growth: { subscribers: number | null; views: number | null } } };
+type Collected = { collectedAt?: string; channels?: { title: string; role: string; metrics: { subscribers: number | null; views: number | null; videoCount: number | null; collectedVideos: number; uploadsPerWeek90d: number | null; medianViewsRecent: number | null; medianViewsPerDayRecent: number | null; avgTitleChars: number | null }; ownerMetrics: { period: string; ctrPct: number | null; avgViewPct: number | null; source?: string } | null }[]; thumbnails?: string[]; channel?: string; events?: { detail: string; at: string }[]; newVideos?: { title: string; views: number | null }[]; period?: { days: number; current: { uploads: number }; previous: { uploads: number }; growth: { subscribers: number | null; views: number | null } } };
 
 function CollectedView({ c }: { c: Collected }) {
   return (
@@ -73,7 +73,7 @@ function CollectedView({ c }: { c: Collected }) {
         </div>
       )}
       {c.channels?.some((x) => x.ownerMetrics) && (
-        <p className="text-xs text-fg-muted">Informado por você ({c.channels.find((x) => x.ownerMetrics)!.ownerMetrics!.period}): CTR {nf(c.channels.find((x) => x.ownerMetrics)!.ownerMetrics!.ctrPct, 1)}% · porcentagem média assistida {nf(c.channels.find((x) => x.ownerMetrics)!.ownerMetrics!.avgViewPct, 1)}%</p>
+        <p className="text-xs text-fg-muted">{c.channels.find((x) => x.ownerMetrics)!.ownerMetrics!.source === "youtube_analytics" ? "Importado do YouTube Analytics" : "Informado por você"} ({c.channels.find((x) => x.ownerMetrics)!.ownerMetrics!.period}): CTR {nf(c.channels.find((x) => x.ownerMetrics)!.ownerMetrics!.ctrPct, 1)}% · porcentagem média assistida {nf(c.channels.find((x) => x.ownerMetrics)!.ownerMetrics!.avgViewPct, 1)}%</p>
       )}
       {c.thumbnails && <p className="text-xs text-fg-muted">Miniaturas analisadas: {c.thumbnails.join("; ")}</p>}
       {c.period && (

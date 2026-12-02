@@ -37,6 +37,7 @@ export function registerSpyRoutes(app: FastifyInstance, deps: { service: SpyServ
   app.delete(`${P}/channels/:id`, handle(async (r, a) => { await s.remove(a, id(r)); }));
   app.post(`${P}/channels/:id/sync`, handle((r, a) => s.sync(a, id(r))));
   app.post(`${P}/channels/:id/top-videos`, handle((r, a) => s.fetchTopVideos(a, id(r))));
+  app.post(`${P}/channels/:id/owner-metrics/import`, handle((r, a) => s.importOwnerMetrics(a, id(r))));
   app.post(`${P}/channels/:id/owner-metrics`, handle((r, a) => s.addOwnerMetrics(a, id(r), OwnerMetricsInput.parse(body(r)))));
   app.get(`${P}/channels/:id/videos`, handle((r, a) => s.videos(a, id(r), z.object({ sort: z.enum(["recent", "views", "perDay"]).default("recent") }).parse(r.query ?? {}).sort)));
   app.get(`${P}/channels/:id/snapshots`, handle((r, a) => s.snapshots(a, id(r))));

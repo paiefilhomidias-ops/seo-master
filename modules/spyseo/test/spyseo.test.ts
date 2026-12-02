@@ -213,4 +213,24 @@ describe("SpySEO — serviço", () => {
     await svc.fetchTopVideos(A, comp.id);
     expect((await svc.quota(A)).used - before).toBe(101);
   });
+
+  it("importa métricas do próprio canal do YouTube Analytics, com fonte, só para o protagonista", async () => {
+    const A = await makeActor("imp");
+    const base = setup();
+    let allowed = false;
+    const svc = new SpyService({
+      ...(base.svc as unknown as { d: ConstructorParameters<typeof SpyService>[0] }).d,
+      integrations: { ownerMetricsFromAnalytics: async (_a, yt) => { if (!allowed) throw Object.assign(new Error("O compartilhamento com o SpySEO está desligado"), { code: "forbidden" }); return yt === "UC" + "c".repeat(22) ? { period: "2026-11-01 a 2026-11-28 (YouTube Analytics)", ctrPct: 4.1, avgViewDurationSec: 250, avgViewPct: 41.5, impressions: 80_000 } : null; } },
+    });
+    const me = await add(svc, A, "@meucanal", "protagonist");
+    const comp = await add(svc, A, "@financasclaras");
+    await svc.idle();
+    await expect(svc.importOwnerMetrics(A, comp.id)).rejects.toMatchObject({ code: "validation_error" });
+    await expect(svc.importOwnerMetrics(A, me.id)).rejects.toMatchObject({ code: "validation_error", message: expect.stringContaining("desligado") });
+    allowed = true;
+    const r = await svc.importOwnerMetrics(A, me.id);
+    expect(r.ownerMetrics.at(-1)).toMatchObject({ source: "youtube_analytics", ctrPct: 4.1, impressions: 80_000 });
+    const rep = await svc.createReport(A, { kind: "comparison", channelIds: [me.id, comp.id], instructions: "", projectId: null });
+    expect(rep.data.limitations.join(" ")).toContain("importadas do YouTube Analytics");
+  });
 });

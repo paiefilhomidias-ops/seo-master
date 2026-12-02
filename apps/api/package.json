@@ -34,7 +34,8 @@
     "zod": "4.6.7",
     "@seo-master/module-voice": "workspace:*",
     "@seo-master/module-knowledge": "workspace:*",
-    "@seo-master/module-spyseo": "workspace:*"
+    "@seo-master/module-spyseo": "workspace:*",
+    "@seo-master/module-analytics": "workspace:*"
   },
   "devDependencies": {
     "@seo-master/config": "workspace:*",

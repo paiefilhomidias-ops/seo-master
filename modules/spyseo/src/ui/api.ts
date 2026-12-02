@@ -24,6 +24,7 @@ export const spyApi = {
   sync: (id: string) => apiRequest<SpyChannelDTO>(`${P}/channels/${id}/sync`, { method: "POST" }),
   topVideos: (id: string) => apiRequest<SpyVideoDTO[]>(`${P}/channels/${id}/top-videos`, { method: "POST" }),
   ownerMetrics: (id: string, p: Omit<OwnerMetrics, "informedAt">) => apiRequest<SpyChannelDTO>(`${P}/channels/${id}/owner-metrics`, { method: "POST", body: json(p) }),
+  importOwnerMetrics: (id: string) => apiRequest<SpyChannelDTO>(`${P}/channels/${id}/owner-metrics/import`, { method: "POST" }),
   videos: (id: string, sort: string) => apiRequest<SpyVideoDTO[]>(`${P}/channels/${id}/videos?sort=${sort}`),
   snapshots: (id: string) => apiRequest<SnapshotDTO[]>(`${P}/channels/${id}/snapshots`),
   events: (id?: string) => apiRequest<SpyEvent[]>(id ? `${P}/channels/${id}/events` : `${P}/events`),
