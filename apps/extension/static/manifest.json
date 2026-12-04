@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "SEO Master Automation",
+  "version": "0.1.0",
+  "description": "Permite que agentes do SEO Master leiam páginas públicas e preencham formulários que você autorizou. Nunca envia formulários, não lê senhas e não contorna logins ou captchas.",
+  "minimum_chrome_version": "120",
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "SEO Master Automation" },
+  "permissions": ["storage", "scripting", "tabs", "alarms"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'none'" }
+}

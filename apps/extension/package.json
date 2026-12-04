@@ -1,0 +1,21 @@
+{
+  "name": "@seo-master/extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Extensão do navegador do SEO Master Automation (Manifest V3): lê páginas públicas e preenche formulários autorizados, sem enviar.",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:test": "node build.mjs --test",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@seo-master/contracts": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@seo-master/config": "workspace:*",
+    "@types/chrome": "0.1.4",
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3"
+  }
+}
