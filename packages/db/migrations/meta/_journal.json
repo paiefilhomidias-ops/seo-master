@@ -295,6 +295,20 @@
       "when": 1796397248795,
       "tag": "0041_marketing_ai_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796424996194,
+      "tag": "0042_desktop_automation",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796424997194,
+      "tag": "0043_desktop_automation_rls",
+      "breakpoints": true
     }
   ]
 }

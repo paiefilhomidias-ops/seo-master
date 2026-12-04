@@ -2727,3 +2727,180 @@ export const mktAudit = pgTable(
   },
   (t) => [index("mkt_audit_created_idx").on(t.createdAt)],
 );
+
+/* ---------------- Desktop Automation (Bloco 24) ----------------
+ * Aplicativo desktop e extensão de navegador pareados por código de uso único; o servidor guarda
+ * só o hash do token do dispositivo. Execuções são pessoais (usuário + workspace), com etapas de um
+ * catálogo fechado de operações, aprovações e registro completo. Nada roda sem dispositivo real.
+ */
+export const autoPairCodes = pgTable(
+  "auto_pair_codes",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["desktop", "browser"] }).notNull(),
+    codeHash: text("code_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("auto_pair_codes_hash_uq").on(t.codeHash), index("auto_pair_codes_user_idx").on(t.userId, t.createdAt)],
+);
+
+export const autoDevices = pgTable(
+  "auto_devices",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["desktop", "browser"] }).notNull(),
+    name: text("name").notNull(),
+    platform: text("platform").notNull().default(""),
+    appVersion: text("app_version").notNull().default(""),
+    /** SHA-256 do token (o token em si só existe no dispositivo). */
+    tokenHash: text("token_hash").notNull(),
+    tokenPrefix: text("token_prefix").notNull(),
+    capabilities: jsonb("capabilities").notNull().default(sql`'[]'::jsonb`),
+    /** Pastas escolhidas no próprio computador: [{ id, label, path, access }]. */
+    roots: jsonb("roots").notNull().default(sql`'[]'::jsonb`),
+    /** Pausa local informada pelo dispositivo (botão "Pausar tudo"). */
+    paused: boolean("paused").notNull().default(false),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedReason: text("revoked_reason"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("auto_devices_token_uq").on(t.tokenHash), index("auto_devices_user_idx").on(t.userId)],
+);
+
+export const autoPolicies = pgTable(
+  "auto_policies",
+  {
+    workspaceId: wsRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    autonomy: text("autonomy", { enum: ["manual", "supervised", "limited"] }).notNull().default("manual"),
+    rules: jsonb("rules").notNull().default(sql`'{}'::jsonb`),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.userId] })],
+);
+
+export const autoAutomations = pgTable(
+  "auto_automations",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    agentSlug: text("agent_slug").notNull(),
+    steps: jsonb("steps").notNull(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("auto_automations_user_idx").on(t.userId)],
+);
+
+export const autoExecutions = pgTable(
+  "auto_executions",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    agentSlug: text("agent_slug").notNull(),
+    agentName: text("agent_name").notNull(),
+    title: text("title").notNull(),
+    request: text("request").notNull().default(""),
+    /** Ambientes usados (desktop, browser, server). */
+    apps: jsonb("apps").notNull().default(sql`'[]'::jsonb`),
+    desktopDeviceId: uuid("desktop_device_id").references(() => autoDevices.id, { onDelete: "set null" }),
+    browserDeviceId: uuid("browser_device_id").references(() => autoDevices.id, { onDelete: "set null" }),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    taskId: uuid("task_id").references(() => workTasks.id, { onDelete: "set null" }),
+    automationId: uuid("automation_id").references(() => autoAutomations.id, { onDelete: "set null" }),
+    completeTask: boolean("complete_task").notNull().default(false),
+    status: text("status", { enum: ["planning", "queued", "awaiting_approval", "running", "paused", "completed", "failed", "cancelled"] }).notNull(),
+    statusReason: text("status_reason"),
+    permissions: jsonb("permissions").notNull().default(sql`'[]'::jsonb`),
+    autonomy: text("autonomy").notNull(),
+    summary: text("summary").notNull().default(""),
+    result: jsonb("result"),
+    error: text("error"),
+    idempotencyKey: text("idempotency_key"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("auto_executions_user_idx").on(t.userId, t.createdAt),
+    index("auto_executions_status_idx").on(t.status),
+    uniqueIndex("auto_executions_idem_uq").on(t.userId, t.idempotencyKey),
+  ],
+);
+
+export const autoSteps = pgTable(
+  "auto_steps",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    executionId: uuid("execution_id").notNull().references(() => autoExecutions.id, { onDelete: "cascade" }),
+    idx: integer("idx").notNull(),
+    op: text("op").notNull(),
+    target: text("target", { enum: ["desktop", "browser", "server"] }).notNull(),
+    category: text("category").notNull(),
+    params: jsonb("params").notNull(),
+    why: text("why").notNull().default(""),
+    /** auto = pode rodar sem pedir; approval = precisa de aprovação antes. */
+    gate: text("gate", { enum: ["auto", "approval"] }).notNull(),
+    approved: boolean("approved").notNull().default(false),
+    status: text("status", { enum: ["pending", "running", "done", "failed", "skipped", "cancelled"] }).notNull().default("pending"),
+    claimId: text("claim_id"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    attempts: integer("attempts").notNull().default(0),
+    result: jsonb("result"),
+    error: text("error"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("auto_steps_exec_idx_uq").on(t.executionId, t.idx), index("auto_steps_status_idx").on(t.status)],
+);
+
+export const autoApprovals = pgTable(
+  "auto_approvals",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    executionId: uuid("execution_id").notNull().references(() => autoExecutions.id, { onDelete: "cascade" }),
+    stepIds: jsonb("step_ids").notNull(),
+    status: text("status", { enum: ["pending", "approved", "rejected", "cancelled"] }).notNull().default("pending"),
+    decidedVia: text("decided_via"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("auto_approvals_user_idx").on(t.userId, t.status)],
+);
+
+export const autoAudit = pgTable(
+  "auto_audit",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    executionId: uuid("execution_id").references(() => autoExecutions.id, { onDelete: "set null" }),
+    deviceId: uuid("device_id").references(() => autoDevices.id, { onDelete: "set null" }),
+    agentSlug: text("agent_slug"),
+    actor: text("actor", { enum: ["user", "agent", "device", "system"] }).notNull(),
+    action: text("action").notNull(),
+    detail: text("detail").notNull(),
+    data: jsonb("data").notNull().default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (t) => [index("auto_audit_user_idx").on(t.userId, t.createdAt), index("auto_audit_exec_idx").on(t.executionId)],
+);

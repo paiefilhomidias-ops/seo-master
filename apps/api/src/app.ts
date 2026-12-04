@@ -23,6 +23,7 @@ import { SpyService, YouTubePublicClient, registerSpyRoutes } from "@seo-master/
 import { AnalyticsQueries, AnalyticsReports, AnalyticsService, registerAnalyticsRoutes, type GoogleConfig } from "@seo-master/module-analytics";
 import { MarketingService, PlatformAdmins, registerMarketingRoutes } from "@seo-master/module-marketing";
 import { TelegramClient, TelegramService, registerTelegramRoutes, registerTelegramWebhook } from "@seo-master/module-telegram";
+import { AutomationService, registerAutomationDeviceRoutes, registerAutomationRoutes } from "@seo-master/module-automation";
 import { ElevenLabsProvider, GeminiImageProvider, type ImageProvider, type TTSProvider } from "@seo-master/ai";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
@@ -39,10 +40,11 @@ declare module "fastify" {
     events: OutboxDispatcher;
     telegram: TelegramService;
     marketing: MarketingService;
+    automation: AutomationService;
   }
 }
 
-export type AppOverrides = { ai?: AIProvider; image?: ImageProvider; tts?: TTSProvider; web?: SafeFetchDeps; /** fetch da YouTube Data API e das miniaturas públicas (testes). */ youtube?: { fetch: typeof fetch; imageFetch?: typeof fetch; apiKey?: string }; /** Google OAuth + APIs do YouTube Analytics (testes). */ google?: GoogleConfig & { encryptionKey?: string }; storage?: FileStorage; db?: DbConfig; /** Bot API do Telegram (testes: fetch simulado e sem espera entre mensagens). */ telegram?: { token?: string; fetch?: typeof fetch; mode?: "webhook" | "polling" | "off"; webhookSecret?: string; appUrl?: string; paceMs?: number }; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean };
+export type AppOverrides = { ai?: AIProvider; image?: ImageProvider; tts?: TTSProvider; web?: SafeFetchDeps; /** fetch da YouTube Data API e das miniaturas públicas (testes). */ youtube?: { fetch: typeof fetch; imageFetch?: typeof fetch; apiKey?: string }; /** Google OAuth + APIs do YouTube Analytics (testes). */ google?: GoogleConfig & { encryptionKey?: string }; storage?: FileStorage; db?: DbConfig; /** Bot API do Telegram (testes: fetch simulado e sem espera entre mensagens). */ telegram?: { token?: string; fetch?: typeof fetch; mode?: "webhook" | "polling" | "off"; webhookSecret?: string; appUrl?: string; paceMs?: number }; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean; /** Automação: prazo de posse das etapas e intervalo do agendador (testes). */ automation?: { leaseSeconds?: number; schedulerMs?: number } };
 
 export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const app = Fastify({
@@ -192,6 +194,9 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const platformAdmins = new PlatformAdmins(handle.db, config.PLATFORM_ADMIN_EMAILS.split(","));
   const marketing = new MarketingService({ db: handle.db, ai, admins: platformAdmins, health: agentCoreService.core.health, web: overrides.web, log: app.log });
   app.decorate("marketing", marketing);
+  // Desktop Automation (Bloco 24): aplicativo desktop e extensão pareados; etapas validadas no servidor.
+  const automation = new AutomationService({ db: handle.db, core: agentCoreService, directory, workspace, log: app.log, leaseSeconds: overrides.automation?.leaseSeconds });
+  app.decorate("automation", automation);
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
   app.decorate("sigma", sigma);
@@ -219,6 +224,9 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       await platformAdmins.sync();
       await marketing.resume();
       marketing.startScheduler();
+      const autoJobs = await automation.resume();
+      if (autoJobs) app.log.info({ autoJobs }, "automações retomadas após reinício");
+      automation.startScheduler(overrides.automation?.schedulerMs);
       if (voiceJobs) app.log.info({ voiceJobs }, "trabalhos de voz retomados");
       if (chats) app.log.info({ chats }, "gerações de conversas interrompidas pelo reinício marcadas para nova tentativa");
       if (coreTasks) app.log.info({ coreTasks }, "tarefas do Agent Core retomadas");
@@ -244,6 +252,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     await telegram.idle();
     marketing.stop();
     await marketing.idle();
+    automation.stop();
+    await automation.idle();
     await analytics.idle();
     await knowledge.idle();
     await handle.close();
@@ -254,6 +264,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
 
   // Webhook do Telegram: fora da autenticação da plataforma, protegido pelo segredo do setWebhook.
   registerTelegramWebhook(app, { service: telegram });
+  // Dispositivos da automação: autenticados por token Bearer (fora da sessão por cookie).
+  registerAutomationDeviceRoutes(app, { service: automation });
 
   await app.register(
     async (api) => {
@@ -290,6 +302,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerSpyRoutes(api, { service: spy, getActor: getSession });
       registerAnalyticsRoutes(api, { service: analytics, queries: analyticsQueries, reports: analyticsReports, getActor: getSession });
       registerTelegramRoutes(api, { service: telegram, getActor: getSession });
+      registerAutomationRoutes(api, { service: automation, getActor: getSession });
       registerMarketingRoutes(api, { service: marketing, admins: platformAdmins, getUserId: (req) => getSession(req).userId });
     },
     { prefix: "/api" },

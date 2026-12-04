@@ -37,6 +37,7 @@
     "@seo-master/module-spyseo": "workspace:*",
     "@seo-master/module-analytics": "workspace:*",
     "@seo-master/module-telegram": "workspace:*",
+    "@seo-master/module-automation": "workspace:*",
     "@seo-master/module-marketing": "workspace:*"
   },
   "devDependencies": {
