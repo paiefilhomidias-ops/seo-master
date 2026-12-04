@@ -267,6 +267,20 @@
       "when": 1796170908538,
       "tag": "0037_seo_master_workspace_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796341235881,
+      "tag": "0038_telegram_ai",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796341236881,
+      "tag": "0039_telegram_ai_rls",
+      "breakpoints": true
     }
   ]
 }

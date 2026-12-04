@@ -74,6 +74,9 @@ importers:
       '@seo-master/module-teams':
         specifier: workspace:*
         version: link:../../modules/teams
+      '@seo-master/module-telegram':
+        specifier: workspace:*
+        version: link:../../modules/telegram
       '@seo-master/module-visual':
         specifier: workspace:*
         version: link:../../modules/visual
@@ -150,6 +153,9 @@ importers:
       '@seo-master/module-teams':
         specifier: workspace:*
         version: link:../../modules/teams
+      '@seo-master/module-telegram':
+        specifier: workspace:*
+        version: link:../../modules/telegram
       '@seo-master/module-visual':
         specifier: workspace:*
         version: link:../../modules/visual
@@ -836,6 +842,79 @@ importers:
       '@seo-master/module-ideas':
         specifier: workspace:*
         version: link:../ideas
+      '@types/node':
+        specifier: 22.20.7
+        version: 22.20.7
+      '@types/react':
+        specifier: 19.3.3
+        version: 19.3.3
+      fastify:
+        specifier: 5.12.8
+        version: 5.12.8
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
+  modules/telegram:
+    dependencies:
+      '@seo-master/agent-core':
+        specifier: workspace:*
+        version: link:../../packages/agent-core
+      '@seo-master/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@seo-master/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@seo-master/module-sigma':
+        specifier: workspace:*
+        version: link:../sigma
+      '@seo-master/module-workspace':
+        specifier: workspace:*
+        version: link:../workspace
+      '@seo-master/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@tanstack/react-query':
+        specifier: 5.108.4
+        version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.6.1)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@seo-master/agents':
+        specifier: workspace:*
+        version: link:../../packages/agents
+      '@seo-master/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
+      '@seo-master/billing':
+        specifier: workspace:*
+        version: link:../../packages/billing
+      '@seo-master/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@seo-master/events':
+        specifier: workspace:*
+        version: link:../../packages/events
+      '@seo-master/module-agents':
+        specifier: workspace:*
+        version: link:../agents
+      '@seo-master/module-ideas':
+        specifier: workspace:*
+        version: link:../ideas
+      '@seo-master/module-teams':
+        specifier: workspace:*
+        version: link:../teams
       '@types/node':
         specifier: 22.20.7
         version: 22.20.7

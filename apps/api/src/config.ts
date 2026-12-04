@@ -23,6 +23,16 @@ const Env = z.object({
   GOOGLE_OAUTH_REDIRECT_URI: z.string().url().optional(),
   /** 32 bytes em base64 para criptografar os tokens OAuth em repouso (openssl rand -base64 32). */
   TOKEN_ENCRYPTION_KEY: z.string().optional(),
+  /** Telegram AI: token do bot criado no @BotFather. Sem ele, o módulo aparece como "não configurado". */
+  TELEGRAM_BOT_TOKEN: z.string().optional(),
+  /** webhook (produção, exige URL pública HTTPS), polling (desenvolvimento) ou off. */
+  TELEGRAM_MODE: z.enum(["webhook", "polling", "off"]).default("polling"),
+  /** Ex.: https://api.seudominio.com/api/telegram/webhook (portas aceitas pelo Telegram: 443, 80, 88, 8443). */
+  TELEGRAM_WEBHOOK_URL: z.string().url().optional(),
+  /** 1–256 caracteres A-Z a-z 0-9 _ - (openssl rand -hex 32). Também protege o hash dos códigos de vinculação. */
+  TELEGRAM_WEBHOOK_SECRET: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/, "TELEGRAM_WEBHOOK_SECRET: use só A-Z a-z 0-9 _ -").optional(),
+  /** Endereço público do SEO Master (botões "Abrir no SEO Master" no Telegram). */
+  APP_PUBLIC_URL: z.string().url().optional(),
   SEO_MASTER_AI_MODEL: z.string().default("claude-opus-5-5"),
   MAX_UPLOAD_MB: z.coerce.number().default(25),
 });
@@ -33,6 +43,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const config = Env.parse(env);
   if (config.NODE_ENV === "production" && config.AUTH_MODE === "dev") {
     throw new Error("AUTH_MODE=dev não é permitido em produção.");
+  }
+  if (config.NODE_ENV === "production" && config.TELEGRAM_BOT_TOKEN && !config.TELEGRAM_WEBHOOK_SECRET) {
+    throw new Error("TELEGRAM_WEBHOOK_SECRET é obrigatório em produção quando o Telegram AI está ativo.");
   }
   return config;
 }

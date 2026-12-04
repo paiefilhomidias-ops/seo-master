@@ -12,12 +12,12 @@ import { WorkspaceError } from "./errors";
 export const PROJECT_FILE_TYPES: Record<string, string> = {
   "text/plain": "txt", "text/markdown": "md", "text/csv": "csv", "application/json": "json", "application/pdf": "pdf",
   "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp",
-  "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/mp4": "m4a",
+  "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/mp4": "m4a", "audio/ogg": "ogg",
   "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
 };
-const EXT: Record<string, string> = { md: "text/markdown", markdown: "text/markdown", txt: "text/plain", csv: "text/csv", json: "application/json", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", mov: "video/quicktime", m4a: "audio/mp4", mp3: "audio/mpeg", wav: "audio/wav", mp4: "video/mp4", webm: "video/webm", pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
+const EXT: Record<string, string> = { md: "text/markdown", markdown: "text/markdown", txt: "text/plain", csv: "text/csv", json: "application/json", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", mov: "video/quicktime", m4a: "audio/mp4", ogg: "audio/ogg", oga: "audio/ogg", mp3: "audio/mpeg", wav: "audio/wav", mp4: "video/mp4", webm: "video/webm", pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 export const TEXT_TYPES = new Set(["text/plain", "text/markdown", "text/csv", "application/json"]);
 export const MAX_PROJECT_FILE_MB = 500;
 
@@ -39,6 +39,7 @@ export function headMatches(type: string, h: Buffer) {
   if (type === "video/mp4" || type === "video/quicktime" || type === "audio/mp4") return ascii(4, 8) === "ftyp" || ["moov", "mdat", "wide", "free"].includes(ascii(4, 8));
   if (type === "video/webm") return starts(0x1a, 0x45, 0xdf, 0xa3);
   if (type === "audio/mpeg") return ascii(0, 3) === "ID3" || (h[0] === 0xff && (h[1]! & 0xe0) === 0xe0);
+  if (type === "audio/ogg") return ascii(0, 4) === "OggS";
   if (type === "audio/wav" || type === "audio/x-wav") return ascii(0, 4) === "RIFF" && ascii(8, 12) === "WAVE";
   if (TEXT_TYPES.has(type)) return !h.includes(0);
   return false;
@@ -53,7 +54,7 @@ export function previewOf(mime: string): ProjectFileDTO["preview"] {
   return "none";
 }
 
-type Upload = { stream: Readable; name: string; mimeType: string; truncated: () => boolean };
+export type Upload = { stream: Readable; name: string; mimeType: string; truncated: () => boolean };
 
 /** Arquivos dos projetos: referências a arquivos do workspace, com categoria, compartilhamento e versões. */
 export class ProjectFileService extends WorkspaceBase {
@@ -126,6 +127,13 @@ export class ProjectFileService extends WorkspaceBase {
     });
     const textExcerpt = TEXT_TYPES.has(mimeType) ? (await this.d.storage.read(key)).subarray(0, 100_000).toString("utf8") : null;
     return { id, key, name, mimeType, size, sha256, textExcerpt };
+  }
+
+  /** Arquivo do workspace sem projeto (ex.: recebido pelo Telegram), com as mesmas validações de tipo, conteúdo e tamanho. */
+  async storeLoose(actor: Actor, up: Upload) {
+    const f = await this.store(actor, up);
+    await this.tx(actor, (tx) => tx.insert(files).values({ id: f.id, workspaceId: actor.workspaceId, uploadedBy: actor.userId, name: f.name, mimeType: f.mimeType, size: f.size, storageKey: f.key, sha256: f.sha256, textExcerpt: f.textExcerpt }));
+    return { id: f.id, name: f.name, mimeType: f.mimeType, size: f.size };
   }
 
   async upload(actor: Actor, projectId: string, up: Upload, opts: { category?: string; shared?: boolean } = {}) {

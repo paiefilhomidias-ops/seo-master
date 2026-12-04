@@ -150,7 +150,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, deps: { service: W
   app.patch(`${W}/statuses/:id`, handle((r, a) => s.tasks.updateStatus(a, id(r), z.object({ label: z.string().trim().min(1).max(40).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), category: z.enum(STATUS_CATEGORIES).optional() }).parse(body(r)))));
   app.post(`${W}/statuses/order`, handle((r, a) => s.tasks.reorderStatuses(a, z.object({ ids: z.array(z.uuid()).min(1).max(40) }).parse(body(r)).ids)));
   app.post(`${W}/statuses/:id/remove`, handle((r, a) => s.tasks.removeStatus(a, id(r), z.object({ moveTo: z.uuid() }).parse(body(r)).moveTo)));
-  app.get(`${W}/settings`, handle(async (_r, a) => ({ ...(await s.tasks.getSettings(a)), notificationChannels: s.notifications.channels() })));
+  app.get(`${W}/settings`, handle(async (_r, a) => ({ ...(await s.tasks.getSettings(a)), notificationChannels: await s.notifications.channels(a) })));
   app.patch(`${W}/settings`, handle((r, a) => s.tasks.updateSettings(a, z.object({ timezone: z.string().min(2).max(60).optional(), weekStart: z.number().int().min(0).max(6).optional() }).parse(body(r)))));
   app.get(`${W}/hub`, handle((_r, a) => s.hub.dashboard(a)));
   app.get(`${W}/members`, handle((_r, a) => s.hub.members(a)));

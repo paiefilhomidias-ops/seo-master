@@ -32,7 +32,7 @@ export const modules: PlatformModule[] = [
   { slug: "metricas", label: "YouTube Analytics", description: "Desempenho oficial dos seus canais conectados: indicadores, vídeos, Shorts, comparações, histórico e relatórios.", icon: BarChart3, section: "Crescer", ready: true },
   { slug: "spyseo", label: "SpySEO", description: "Inteligência competitiva com dados públicos do YouTube: concorrentes, comparação, monitoramento e relatórios.", icon: Radar, section: "Crescer", ready: true },
   { slug: "workspace", label: "Workspace", description: "Central de produtividade: tarefas (lista, Kanban, calendário, linha do tempo), agenda, calendário editorial dos canais, agentes executando tarefas e notificações.", icon: LayoutGrid, section: "Negócio", ready: true },
-  { slug: "telegram", label: "Telegram", description: "Comande a plataforma e receba alertas pelo Telegram.", icon: Send, section: "Negócio", ready: false },
+  { slug: "telegram", label: "Telegram AI", description: "Bot oficial: converse com o Sigma e os agentes, acompanhe projetos e tarefas, envie arquivos, aprove ações e receba notificações.", icon: Send, section: "Negócio", ready: true },
   { slug: "admin", label: "Administração", description: "Plano, créditos, equipe e configurações do negócio.", icon: Settings, section: "Negócio", ready: false },
 ];
 

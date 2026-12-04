@@ -102,7 +102,7 @@ export type SigmaProjectAnalysisDTO = z.infer<typeof SigmaProjectAnalysisDTO>;
 
 /* ---------------- Conversas (AI Workspace) ---------------- */
 
-export const ConversationAgentDTO = z.object({ slug: z.string(), name: z.string(), kind: z.enum(["assistant", "sigma", "marketplace", "custom"]), icon: z.string(), available: z.boolean() });
+export const ConversationAgentDTO = z.object({ slug: z.string(), name: z.string(), kind: z.enum(["assistant", "sigma", "marketplace", "custom", "module"]), icon: z.string(), available: z.boolean() });
 export type ConversationAgentDTO = z.infer<typeof ConversationAgentDTO>;
 
 export const MessageDTO = z.object({
@@ -125,7 +125,7 @@ export type MessageDTO = z.infer<typeof MessageDTO>;
 export const ConversationSummaryDTO = z.object({
   id: z.string(),
   title: z.string(),
-  origin: z.enum(["marketplace", "workspace"]),
+  origin: z.enum(["marketplace", "workspace", "telegram"]),
   project: z.object({ id: z.string(), name: z.string() }).nullable(),
   agent: ConversationAgentDTO,
   model: z.string().nullable(),

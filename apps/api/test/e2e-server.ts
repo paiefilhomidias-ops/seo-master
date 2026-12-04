@@ -341,10 +341,33 @@ ai.on("analytics.report", async () => {
   };
 });
 
+
+/* ---------------- Telegram (Bot API SIMULADA — só no servidor de teste) ---------------- */
+// Em produção o bot fala com https://api.telegram.org; aqui as chamadas ficam registradas
+// e o teste E2E envia updates pelo webhook real (com o secret_token) e lê as mensagens enviadas.
+const tgSent: { method: string; params: Record<string, unknown> }[] = [];
+let tgMid = 100;
+const tgFetch: typeof fetch = async (input, init) => {
+  const method = String(input).split("/").pop()!;
+  let params: Record<string, unknown> = {};
+  if (init?.body instanceof FormData) for (const [k, v] of init.body.entries()) params[k] = typeof v === "string" ? v : { name: (v as File).name, size: (v as File).size };
+  else if (init?.body) params = JSON.parse(String(init.body));
+  tgSent.push({ method, params });
+  const ok = (result: unknown) => new Response(JSON.stringify({ ok: true, result }), { headers: { "content-type": "application/json" } });
+  switch (method) {
+    case "getMe": return ok({ id: 999, is_bot: true, first_name: "SEO Master AI", username: "seomaster_e2e_bot" });
+    case "getMyName": return ok({ name: "SEO Master AI" });
+    case "getMyDescription": return ok({ description: "" });
+    case "getMyShortDescription": return ok({ short_description: "" });
+    case "sendMessage": case "sendDocument": case "editMessageText": return ok({ message_id: tgMid++, chat: { id: params.chat_id }, date: 0 });
+    default: return ok(true);
+  }
+};
+
 // Voz: provedor de TESTE (MP3 real gerado com ffmpeg) — em produção só existe o adaptador oficial da ElevenLabs.
 const tts = new FakeTTSProvider();
 tts.mishear = (t) => t.replace(/simples/g, "simplórios");
-const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")) }), { ai, tts, web, youtube: { fetch: yt.fetch, imageFetch: yt.imageFetch, apiKey: "e2e-teste" }, google: { clientId: "e2e-client", clientSecret: "e2e-secret", redirectUri: "http://localhost:3100/api/analytics/oauth/callback", authUrl: "http://localhost:4000/test-google/authorize", fetch: google.fetch, encryptionKey: Buffer.alloc(32, 3).toString("base64") } });
+const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")), TELEGRAM_WEBHOOK_URL: "https://seo-master.e2e/api/telegram/webhook" }), { ai, tts, web, telegram: { token: "999:e2e-token", fetch: tgFetch, mode: "webhook", webhookSecret: "e2e_webhook_secret", appUrl: "http://localhost:3100", paceMs: 0 }, youtube: { fetch: yt.fetch, imageFetch: yt.imageFetch, apiKey: "e2e-teste" }, google: { clientId: "e2e-client", clientSecret: "e2e-secret", redirectUri: "http://localhost:3100/api/analytics/oauth/callback", authUrl: "http://localhost:4000/test-google/authorize", fetch: google.fetch, encryptionKey: Buffer.alloc(32, 3).toString("base64") } });
 // Tela de consentimento SIMULADA (só no servidor de teste): escolha de conta e retorno com código.
 app.get("/test-google/authorize", async (req, reply) => {
   const params = new URLSearchParams(req.query as Record<string, string>);
@@ -353,4 +376,6 @@ app.get("/test-google/authorize", async (req, reply) => {
   params.delete("__channel");
   return reply.redirect(google.approve(params, ch));
 });
+// Mensagens enviadas pelo bot (só no servidor de teste).
+app.get("/test-telegram/sent", async () => tgSent.filter((c) => c.method === "sendMessage" || c.method === "editMessageText" || c.method === "sendDocument"));
 await app.listen({ port: Number(process.env.PORT ?? 4000), host: "127.0.0.1" });

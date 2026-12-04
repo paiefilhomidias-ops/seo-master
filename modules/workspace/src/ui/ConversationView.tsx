@@ -36,7 +36,7 @@ function Generating({ m }: { m: MessageDTO }) {
   return <GenerationIndicator label={`${m.agentName ?? "Agente"} está respondendo`} step={`${s}s`} className="pl-11 sm:pl-12" />;
 }
 
-const toAgentOption = (a: ConversationAgentDTO) => ({ id: a.slug, name: a.name, role: ({ assistant: "Conversa livre com o modelo escolhido", sigma: "Coordenador: organiza tarefas e indica agentes" } as Record<string, string>)[a.kind] ?? (a.kind === "custom" ? "Agente próprio" : "Agente do Marketplace"), kind: a.kind === "sigma" ? ("sigma" as const) : ("agent" as const), disabled: !a.available });
+const toAgentOption = (a: ConversationAgentDTO) => ({ id: a.slug, name: a.name, role: ({ assistant: "Conversa livre com o modelo escolhido", sigma: "Coordenador: organiza tarefas e indica agentes", module: "Agente da plataforma (dados do módulo)" } as Record<string, string>)[a.kind] ?? (a.kind === "custom" ? "Agente próprio" : "Agente do Marketplace"), kind: a.kind === "sigma" ? ("sigma" as const) : ("agent" as const), disabled: !a.available });
 
 /**
  * Conversa do AI Workspace — componente único usado no Workspace e dentro dos

@@ -15,3 +15,4 @@ export * from "./knowledge";
 export * from "./spyseo";
 export * from "./analytics";
 export * from "./patch";
+export * from "./telegram";

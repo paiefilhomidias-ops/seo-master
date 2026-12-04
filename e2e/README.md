@@ -24,4 +24,5 @@ node e2e/voiceover.cjs /tmp/e2e-out     # Voiceover Architect (adaptação, narr
 node e2e/knowledge.cjs /tmp/e2e-out     # SEO Knowledge Studio (fontes, processamento, chat com citações, estúdio, acesso, histórico)
 node e2e/spyseo.cjs /tmp/e2e-out        # SpySEO (respostas da YouTube Data API simuladas no servidor de teste)
 node e2e/analytics.cjs /tmp/e2e-out     # YouTube Analytics (Google OAuth e APIs simulados só no servidor de teste; PDF requer LibreOffice)
+node e2e/telegram.cjs /tmp/e2e-out      # Telegram AI (Bot API simulada só no servidor de teste; updates entram pelo webhook real com o segredo)
 ```

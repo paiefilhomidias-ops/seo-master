@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 02/12/2026 (Bloco 21 — SEO Master Workspace concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 04/12/2026 (Bloco 22 — Telegram AI concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -25,15 +25,17 @@
 | 17 | SEO Knowledge Studio | ✅ Concluído (nativo, sem NotebookLM; recuperação pelo Agent Core) |
 | 18 | SpySEO | ✅ Concluído (YouTube Data API pronta para chave `YOUTUBE_API_KEY`; importa métricas do próprio canal do YouTube Analytics) |
 | 19 | YouTube Analytics | ✅ Concluído (OAuth 2.0 + Data, Analytics e Reporting APIs; aguardando credenciais OAuth do Google) |
-| 21 | SEO Master Workspace (tarefas, agenda, calendário editorial) | ✅ Concluído (avisos só no app; Telegram/e-mail não configurados) |
+| 21 | SEO Master Workspace (tarefas, agenda, calendário editorial) | ✅ Concluído (avisos no app e no Telegram; e-mail não configurado) |
+| 22 | Telegram AI (bot oficial) | ✅ Concluído (Bot API oficial pronta para `TELEGRAM_BOT_TOKEN`; não testado com o Telegram real) |
 
-**Testes:** 137 testes automatizados + 17 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics), todos passando após o Bloco 21.
+**Testes:** 147 testes automatizados + 18 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI), todos passando após o Bloco 22.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
 - **Gemini (imagens):** opcional, variável `GEMINI_API_KEY` (modelo `gemini-2.5-flash-image`). Sem ela, o Visual Studio usa só ilustração vetorial e envios, e mostra o Gemini como não configurado.
 - **ElevenLabs (voz):** opcional, variável `ELEVENLABS_API_KEY`. Sem ela, o Sentence Sync prepara roteiro e frases, mas não gera áudio (a interface informa).
 - **YouTube Data API:** opcional, variável `YOUTUBE_API_KEY` (dados públicos de canais na reformulação). Sem ela, o usuário informa os dados.
+- **Telegram (bot):** opcional, `TELEGRAM_BOT_TOKEN` (@BotFather), `TELEGRAM_MODE=webhook`, `TELEGRAM_WEBHOOK_URL` (HTTPS), `TELEGRAM_WEBHOOK_SECRET` e `APP_PUBLIC_URL`. Sem token, a página Telegram AI mostra "pendente de configuração".
 - **Processamento de vídeo** usa `ffmpeg`/`ffprobe` (com libx264, aac, libass) e fontes Inter instalados no servidor — requisito de produção.
 - **Código no GitHub:** `paiefilhomidias-ops/seo-master`, branch `claude/kind-ritchie-pljtam` (ainda sem pull request para `main`).
 
@@ -254,6 +256,21 @@ Detalhes em `docs/modules/YOUTUBE-ANALYTICS.md` (inclui o que a documentação o
 **Arquivos criados (Bloco 19):** `packages/contracts/src/analytics.ts`, `packages/agent-core/src/analytics.ts`, `packages/ui/src/components/Charts.tsx`, `modules/analytics/**` (crypto, google, periods, service, queries, reports, routes, testing; ui/: api, parts, AnalyticsHome, ConnectionPage, VideoPage, ReportsTab; test/analytics.test.ts), `packages/db/migrations/0034_youtube_analytics.sql`, `0035_youtube_analytics_rls.sql`, `apps/web/components/AnalyticsRoutes.tsx`, `apps/web/app/(platform)/metricas/**`, `e2e/analytics.cjs`, `docs/modules/YOUTUBE-ANALYTICS.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, `packages/contracts/src/{index,spyseo}.ts`, `packages/agents/src/{system,types,executor}.ts`, `packages/agent-core/src/{execute,tasks,index}.ts`, `packages/ui/src/{index,icons}.ts`, `modules/sigma/src/{engine,service}.ts`, `modules/shorts/src/service.ts`, `modules/spyseo/src/{service,routes}.ts`, `modules/spyseo/src/ui/{api,charts,ChannelPage,ReportView}.tsx`, `modules/spyseo/test/spyseo.test.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/{app,config}.ts`, `apps/api/test/e2e-server.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/README.md`.
 
+### Bloco 22 — Telegram AI (`modules/telegram`, rota `/telegram`)
+Detalhes em `docs/modules/TELEGRAM-AI.md`. Bot oficial (Bot API) que usa os serviços centrais: conversas do Workspace, Sigma, Agent Core, tarefas e notificações do Workspace, SpySEO, Channel Architect e Voiceover Architect — nada de lógica de agente duplicada.
+- **Vinculação** por código temporário gerado na plataforma (10 min, uso único, hash no banco, 6 por hora, bloqueio de 15 min após 5 erros), deep link `t.me/<bot>?start=`; identidade = `from.id` vinculado, verificada em cada update; nome de usuário nunca é prova.
+- **Webhook seguro** (`secret_token` comparado em tempo constante; 401 sem ele) ou long polling em desenvolvimento; deduplicação por `update_id`; fila por usuário; limite de 30 updates/min; retomada após reinício; respostas longas em segundo plano com "digitando".
+- **Chat central e agentes** (`/agents`): Sigma, Script, SEO, Thumbnail Architect, Research, Shorts Architect, SpySEO, Channel Architect, Voiceover Architect; conversa exclusiva por agente e projeto (aparece também no AI Workspace).
+- **Comandos** `/start /help /sigma /agents /projects /tasks /newtask /status /notifications /settings /newchat /cancel /disconnect`, teclado fixo e fluxos guiados (nova tarefa, novo projeto, comentário, alterações, pedido ao Sigma, relatório SpySEO).
+- **Projetos, tarefas e arquivos** pelos serviços do Workspace (refletidos nos dois sentidos); arquivos recebidos validados (20 MB, tipo e assinatura; voz OGG aceita) e enviados como arquivos reais.
+- **Aprovações** só pelos botões, com token, validade de 30 min, permissão e verificação do estado atual; "sim"/"ok" por texto não autoriza. Planos e entregas do Sigma, distribuição de tarefas, delegação, exclusões.
+- **Notificações** reais do Workspace por categoria, limite por hora com resumo, silêncio no fuso do workspace, botões de ação; entrega com ritmo por chat, retentativas e registro se o bot for bloqueado.
+- **Página web**: estado do bot, código com contagem regressiva, permissões, notificações, histórico, aprovações, segurança, mensagem de teste e desconexão.
+- Banco: migrações `0038`, `0039` (9 tabelas `telegram_*` com RLS).
+
+**Arquivos criados (Bloco 22):** `modules/telegram/` (`package.json`, `tsconfig.json`, `vitest.config.ts`, `src/{client,deps,format,links,delivery,session,bot,features,service,routes,index}.ts`, `src/ui/{api.ts,TelegramHome.tsx,index.ts}`, `test/telegram.test.ts`), `packages/contracts/src/telegram.ts`, `packages/db/migrations/0038_telegram_ai.sql`, `0039_telegram_ai_rls.sql`, `apps/web/app/(platform)/telegram/page.tsx`, `apps/web/components/TelegramRoutes.tsx`, `e2e/telegram.cjs`, `docs/modules/TELEGRAM-AI.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, `packages/contracts/src/{index,workspace}.ts`, `modules/workspace/src/{conversations,files,notifications,routes}.ts`, `modules/workspace/src/ui/ConversationView.tsx`, `modules/workspace/test/hub.test.ts`, `apps/api/src/{app,config}.ts`, `apps/api/test/e2e-server.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/README.md`, `PROGRESSO.md`.
+
 ### Bloco 21 — SEO Master Workspace (`modules/workspace`, rota `/workspace`)
 Detalhes em `docs/modules/SEO-MASTER-WORKSPACE.md`. Estende o Bloco 20 (mesmas tabelas de tarefas e notificações).
 - **Painel**: tarefas por status, atrasadas, próximos prazos, projetos ativos com progresso real, vídeos em produção, publicações confirmadas, atividade dos agentes, eventos e notificações.
@@ -360,10 +377,18 @@ seo-master/
 Configurar as credenciais e validar com dados reais: Anthropic (IA), YouTube Data API (`YOUTUBE_API_KEY`) e o cliente
 OAuth do Google para o YouTube Analytics (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`,
 `GOOGLE_OAUTH_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`), com um canal real de usuário de teste. Depois: publicação e
-agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e avisos externos do Workspace (Telegram/e-mail).
+agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot do Telegram com token real (Bloco 22).
+
+### Pendências do Bloco 22
+- [ ] Configurar o bot real (token do @BotFather, webhook HTTPS com segredo, `APP_PUBLIC_URL`) e validar com o Telegram real — tudo foi verificado com a Bot API simulada no formato oficial.
+- [ ] Foto do bot: definir no @BotFather (`/setuserpic`).
+- [ ] Fila e agendador em processo (um servidor); com vários servidores, fila distribuída e um único consumidor.
+- [ ] Transcrição de mensagens de voz (sem provedor de fala para texto); hoje o áudio é salvo como arquivo.
+- [ ] Respostas em streaming (hoje: "digitando" e resposta completa); arquivos acima de 20 MB exigem servidor Bot API local.
+- [ ] E-mail como canal de aviso externo.
 
 ### Pendências do Bloco 21
-- [ ] Avisos externos (Telegram, e-mail): dependem de integração configurada; hoje só no app (Ajustes informa).
+- [x] Avisos pelo Telegram (Bloco 22). E-mail ainda pendente.
 - [ ] Agendador de lembretes em processo (um servidor); fila distribuída para vários servidores.
 - [ ] Publicação/agendamento real no YouTube (escopo de envio da Data API); hoje o editorial só confirma pelo YouTube Analytics do canal (sem conexão = "não verificável").
 - [ ] Recorrência por "n-ésimo dia da semana do mês" (ex.: 2ª terça); hoje: diária, semanal (dias), mensal (dia do mês), com intervalo e fim.
@@ -426,7 +451,7 @@ agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e avisos
 ### Pendências do Bloco 20
 - [ ] Respostas em streaming token a token (hoje: geração assíncrona com indicador real e interrupção).
 - [x] Canais com identidade e diretrizes (Bloco 16); conexão OAuth com o YouTube ainda pendente.
-- [x] Agenda (Bloco 21). Telegram para lembretes externos ainda pendente.
+- [x] Agenda (Bloco 21) e lembretes pelo Telegram (Bloco 22).
 - [ ] Extração de texto de DOCX/XLSX e transcrição de áudio/vídeo para o contexto dos agentes.
 - [ ] Papéis por pessoa dentro do workspace (hoje: membros compartilham projetos e conversas; escrita para owner/admin/editor).
 - [ ] Armazenamento em nuvem e fila distribuída para gerações com vários servidores.
@@ -465,6 +490,6 @@ agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e avisos
 - [ ] Autenticação real (Supabase Auth) e banco/armazenamento no Supabase.
 - [ ] Definir valores reais de planos e créditos.
 - [ ] Provedores de imagem, voz e vídeo (avatares fotorrealistas, narração, Shorts).
-- [ ] Módulos ainda "em breve": Agenda, Telegram, Administração.
+- [ ] Módulos ainda "em breve": Administração.
 - [ ] Fila distribuída (BullMQ) e Supabase Realtime para rodar com vários servidores.
 - [ ] Leitura de PDF nos arquivos de conhecimento dos agentes.

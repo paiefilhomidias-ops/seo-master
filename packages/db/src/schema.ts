@@ -529,7 +529,7 @@ export const agentConversations = pgTable(
     /** Agente contratado responsável (nulo = Assistente do SEO Master ou Sigma). */
     hireId: uuid("hire_id").references(() => agentHires.id, { onDelete: "set null" }),
     title: text("title").notNull(),
-    origin: text("origin", { enum: ["marketplace", "workspace"] }).notNull().default("marketplace"),
+    origin: text("origin", { enum: ["marketplace", "workspace", "telegram"] }).notNull().default("marketplace"),
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
     /** Agente responsável: slug do agente contratado, "sigma" ou "assistant". */
     agentSlug: text("agent_slug"),
@@ -1124,6 +1124,8 @@ export const notifications = pgTable(
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
     /** Evita notificar duas vezes o mesmo acontecimento. */
     dedupeKey: text("dedupe_key"),
+    /** Objeto de origem (ex.: { type: "core_task", id }) — permite ações a partir de outros canais (Telegram). */
+    ref: jsonb("ref"),
     readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
@@ -2305,4 +2307,183 @@ export const editorialItems = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("editorial_items_ws_idx").on(t.workspaceId, t.plannedDate), index("editorial_items_channel_idx").on(t.channelId)],
+);
+
+/* ---------------- Telegram AI (Bloco 22) ---------------- */
+
+/** Conta do Telegram vinculada a um usuário (um vínculo ativo por usuário e por conta do Telegram). */
+export const telegramLinks = pgTable(
+  "telegram_links",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    telegramUserId: bigint("telegram_user_id", { mode: "number" }).notNull(),
+    chatId: bigint("chat_id", { mode: "number" }).notNull(),
+    username: text("username"),
+    firstName: text("first_name").notNull().default(""),
+    /** O que pode ser feito pelo Telegram (validado por contrato). */
+    permissions: jsonb("permissions").notNull(),
+    /** Notificações desejadas, limite por hora e horário de silêncio. */
+    prefs: jsonb("prefs").notNull(),
+    /** Só notificações criadas depois disto são enviadas (sem despejar o histórico). */
+    notifySince: timestamp("notify_since", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedReason: text("revoked_reason"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("telegram_links_tg_active_uq").on(t.telegramUserId).where(sql`revoked_at is null`),
+    uniqueIndex("telegram_links_user_active_uq").on(t.userId).where(sql`revoked_at is null`),
+    index("telegram_links_user_idx").on(t.userId, t.createdAt),
+  ],
+);
+
+/** Códigos temporários de vinculação (só o hash é guardado; uso único). */
+export const telegramLinkCodes = pgTable(
+  "telegram_link_codes",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("telegram_link_codes_hash_uq").on(t.codeHash), index("telegram_link_codes_user_idx").on(t.userId, t.createdAt)],
+);
+
+/** Tentativas de vinculação por conta do Telegram (proteção contra força bruta). Só o sistema acessa. */
+export const telegramCodeAttempts = pgTable(
+  "telegram_code_attempts",
+  {
+    id: id(),
+    telegramUserId: bigint("telegram_user_id", { mode: "number" }).notNull(),
+    success: boolean("success").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("telegram_code_attempts_tg_idx").on(t.telegramUserId, t.createdAt)],
+);
+
+/** Atualizações recebidas do Telegram: o update_id único impede processar a mesma atualização duas vezes. */
+export const telegramUpdates = pgTable(
+  "telegram_updates",
+  {
+    updateId: bigint("update_id", { mode: "number" }).primaryKey(),
+    telegramUserId: bigint("telegram_user_id", { mode: "number" }),
+    kind: text("kind").notNull(),
+    payload: jsonb("payload").notNull(),
+    status: text("status", { enum: ["received", "processing", "done", "failed", "ignored"] }).notNull().default("received"),
+    error: text("error"),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+  },
+  (t) => [index("telegram_updates_status_idx").on(t.status, t.receivedAt)],
+);
+
+/** Estado da conversa no bot: agente atual, projeto de contexto, conversas por agente e fluxo em andamento. */
+export const telegramSessions = pgTable("telegram_sessions", {
+  linkId: uuid("link_id").primaryKey().references(() => telegramLinks.id, { onDelete: "cascade" }),
+  workspaceId: wsRef(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  state: jsonb("state").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Histórico das interações pelo Telegram (entrada e saída), sempre da conta vinculada. */
+export const telegramMessages = pgTable(
+  "telegram_messages",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    linkId: uuid("link_id").references(() => telegramLinks.id, { onDelete: "set null" }),
+    direction: text("direction", { enum: ["in", "out"] }).notNull(),
+    kind: text("kind").notNull(),
+    text: text("text").notNull().default(""),
+    data: jsonb("data").notNull().default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (t) => [index("telegram_messages_user_idx").on(t.userId, t.createdAt)],
+);
+
+/** Pedidos de aprovação apresentados no Telegram (uso único, com validade). */
+export const telegramApprovals = pgTable(
+  "telegram_approvals",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    linkId: uuid("link_id").notNull().references(() => telegramLinks.id, { onDelete: "cascade" }),
+    /** Código curto usado nos botões (callback_data tem no máximo 64 bytes). */
+    token: text("token").notNull(),
+    action: text("action").notNull(),
+    payload: jsonb("payload").notNull(),
+    summary: text("summary").notNull(),
+    status: text("status", { enum: ["pending", "approved", "rejected", "expired", "failed"] }).notNull().default("pending"),
+    result: text("result"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("telegram_approvals_token_uq").on(t.token), index("telegram_approvals_user_idx").on(t.userId, t.createdAt)],
+);
+
+/** Trabalhos demorados pedidos pelo Telegram (respostas de agentes, Sigma, relatórios, arquivos). */
+export const telegramJobs = pgTable(
+  "telegram_jobs",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    linkId: uuid("link_id").notNull().references(() => telegramLinks.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    /** Referência do trabalho (ex.: id da mensagem do agente que está sendo gerada). */
+    ref: text("ref"),
+    label: text("label").notNull(),
+    input: jsonb("input").notNull().default(sql`'{}'::jsonb`),
+    status: text("status", { enum: ["running", "done", "failed"] }).notNull().default("running"),
+    error: text("error"),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("telegram_jobs_link_idx").on(t.linkId, t.status), index("telegram_jobs_ref_idx").on(t.ref)],
+);
+
+/** Fila de saída: mensagens com novas tentativas controladas (limites da API, falhas temporárias). Só o sistema acessa. */
+export const telegramOutbox = pgTable(
+  "telegram_outbox",
+  {
+    id: id(),
+    linkId: uuid("link_id").references(() => telegramLinks.id, { onDelete: "cascade" }),
+    chatId: bigint("chat_id", { mode: "number" }).notNull(),
+    method: text("method").notNull(),
+    payload: jsonb("payload").notNull(),
+    /** Ex.: "notif:<id>" — impede enviar duas vezes a mesma notificação. */
+    dedupeKey: text("dedupe_key"),
+    status: text("status", { enum: ["pending", "sent", "failed", "skipped"] }).notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAt: timestamp("next_at", { withTimezone: true }).notNull().defaultNow(),
+    lastError: text("last_error"),
+    createdAt: createdAt(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("telegram_outbox_dedupe_uq").on(t.dedupeKey), index("telegram_outbox_pending_idx").on(t.status, t.nextAt)],
+);
+
+/** Registro de ações importantes feitas pelo Telegram (vinculação, aprovações, exclusões, arquivos). */
+export const telegramAudit = pgTable(
+  "telegram_audit",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    action: text("action").notNull(),
+    detail: text("detail").notNull(),
+    data: jsonb("data").notNull().default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (t) => [index("telegram_audit_user_idx").on(t.userId, t.createdAt)],
 );

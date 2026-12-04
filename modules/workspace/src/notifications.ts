@@ -6,7 +6,10 @@ import type { AgendaService } from "./events";
 import { WorkspaceBase, iso, today, type Actor, type WorkspaceDeps } from "./deps";
 import type { WorkTaskService } from "./tasks";
 
-type NewNotification = { workspaceId: string; userId: string; kind: string; title: string; body?: string; href?: string | null; projectId?: string | null; dedupeKey?: string | null };
+export type NotificationRef = { type: "core_task" | "sigma_project" | "work_task"; id: string };
+type NewNotification = { workspaceId: string; userId: string; kind: string; title: string; body?: string; href?: string | null; projectId?: string | null; dedupeKey?: string | null; ref?: NotificationRef | null };
+/** Situação de um canal externo de avisos para o usuário (ex.: Telegram vinculado). */
+export type ExternalChannel = (actor: Actor) => Promise<{ configured: boolean; reason: string }>;
 
 const SIGMA_STATUS: Record<string, { title: string; body: string }> = {
   awaiting_plan_approval: { title: "Plano aguardando sua aprovação", body: "O Sigma montou o plano do projeto." },
@@ -18,13 +21,16 @@ const SIGMA_STATUS: Record<string, { title: string; body: string }> = {
 /** Notificações por usuário: tarefas de agentes, situação do Sigma e prazos próximos. */
 export class NotificationService extends WorkspaceBase {
   agenda: AgendaService | null = null;
+  /** Telegram (Bloco 22): injetado pelo app quando o módulo está presente. */
+  telegram: ExternalChannel | null = null;
   constructor(d: WorkspaceDeps, private readonly tasks: WorkTaskService) {
     super(d);
   }
 
-  /** Canais de aviso: só dentro da plataforma; externos dependem de integrações configuradas (ainda não há). */
-  channels() {
-    return { inApp: true, telegram: { configured: false, reason: "A integração com o Telegram ainda não foi implementada." }, email: { configured: false, reason: "O envio de e-mails ainda não foi configurado no servidor." } };
+  /** Canais de aviso: dentro da plataforma sempre; externos só com integração configurada e vinculada. */
+  async channels(actor: Actor) {
+    const telegram = this.telegram ? await this.telegram(actor) : { configured: false, reason: "O módulo Telegram AI não está ativo neste servidor." };
+    return { inApp: true, telegram, email: { configured: false, reason: "O envio de e-mails ainda não foi configurado no servidor." } };
   }
 
   /** Lembretes de tarefas e eventos que já venceram (uma notificação por ocorrência). */
@@ -32,7 +38,7 @@ export class NotificationService extends WorkspaceBase {
     await asSystem(this.d.db, async (tx) => {
       for (const { t, at } of await this.tasks.dueReminders(tx, workspaceId, now))
         for (const uid of new Set([t.createdBy, t.assigneeId].filter((u): u is string => Boolean(u))))
-          await tx.insert(notifications).values({ workspaceId, userId: uid, kind: "reminder", title: `Lembrete: ${t.title}`, body: `Prazo ${t.dueDate!.split("-").reverse().join("/")}${t.dueTime ? ` às ${t.dueTime}` : ""}.`, href: `/workspace?tarefa=${t.id}`, projectId: t.projectId, dedupeKey: `remind:task:${t.id}:${t.dueDate}:${at.toISOString()}` }).onConflictDoNothing();
+          await tx.insert(notifications).values({ workspaceId, userId: uid, kind: "reminder", title: `Lembrete: ${t.title}`, body: `Prazo ${t.dueDate!.split("-").reverse().join("/")}${t.dueTime ? ` às ${t.dueTime}` : ""}.`, href: `/workspace?tarefa=${t.id}`, projectId: t.projectId, dedupeKey: `remind:task:${t.id}:${t.dueDate}:${at.toISOString()}`, ref: { type: "work_task", id: t.id } }).onConflictDoNothing();
       if (this.agenda)
         for (const { e, date, start } of await this.agenda.dueEventReminders(tx, workspaceId, now))
           await tx.insert(notifications).values({ workspaceId, userId: e.createdBy, kind: "reminder", title: `Lembrete: ${e.title}`, body: `Começa ${start.toISOString()}.`, href: `/workspace?view=agenda&evento=${e.id}`, projectId: e.projectId, dedupeKey: `remind:event:${e.id}:${date}` }).onConflictDoNothing();
@@ -57,7 +63,10 @@ export class NotificationService extends WorkspaceBase {
   /** Gravação de sistema (eventos de segundo plano não têm requisição do usuário). */
   async push(n: NewNotification) {
     try {
-      await asSystem(this.d.db, (tx) => tx.insert(notifications).values({ ...n, body: n.body ?? "" }).onConflictDoNothing());
+      // Referência ao objeto de origem (quando não informada, deduzida do link da tarefa).
+      const task = n.href?.match(/[?&]tarefa=([0-9a-f-]{36})/)?.[1];
+      const ref = n.ref ?? (task ? { type: "work_task" as const, id: task } : null);
+      await asSystem(this.d.db, (tx) => tx.insert(notifications).values({ ...n, ref, body: n.body ?? "" }).onConflictDoNothing());
     } catch (e) {
       this.d.log?.error({ err: e }, "falha ao gravar notificação");
     }
@@ -70,7 +79,7 @@ export class NotificationService extends WorkspaceBase {
     const who = this.d.core.name(e.agentSlug);
     const title =
       e.status === "failed" ? `Falha na tarefa “${e.title}”` : e.status === "done" ? `${who} concluiu “${e.title}”` : e.stage === "start" ? `Autorize ${who} a começar “${e.title}”` : `Resultado de “${e.title}” aguardando sua aprovação`;
-    await this.push({ workspaceId: e.workspaceId, userId: e.userId, kind: `agent_task_${e.status}`, title, body: e.detail.slice(0, 300), href, projectId: e.projectId });
+    await this.push({ workspaceId: e.workspaceId, userId: e.userId, kind: `agent_task_${e.status}`, title, body: e.detail.slice(0, 300), href, projectId: e.projectId, ref: { type: "core_task", id: e.taskId } });
   };
 
   /** Situação do Sigma mudou para algo que pede atenção ou encerra o trabalho. */
@@ -79,11 +88,11 @@ export class NotificationService extends WorkspaceBase {
     if (!msg) return;
     const p = await asSystem(this.d.db, async (tx) => (await tx.select().from(projects).where(eq(projects.id, projectId)))[0]);
     if (!p) return;
-    await this.push({ workspaceId: p.workspaceId, userId: p.createdBy, kind: `sigma_${status}`, title: `${msg.title}: ${p.name}`, body: msg.body, href: `/sigma/${p.id}`, projectId });
+    await this.push({ workspaceId: p.workspaceId, userId: p.createdBy, kind: `sigma_${status}`, title: `${msg.title}: ${p.name}`, body: msg.body, href: `/sigma/${p.id}`, projectId, ref: { type: "sigma_project", id: p.id } });
   };
 
-  /** Prazos de hoje e amanhã (uma notificação por tarefa e data). */
-  private async checkDue(actor: Actor) {
+  /** Prazos de hoje e amanhã (uma notificação por tarefa e data). Também chamado pelo agendador do Telegram. */
+  async checkDue(actor: Actor) {
     const due = await this.tx(actor, (tx) => this.tasks.dueSoon(tx, actor));
     const t0 = today();
     for (const t of due) {
@@ -93,7 +102,7 @@ export class NotificationService extends WorkspaceBase {
         title: late ? `Tarefa atrasada: ${t.title}` : t.dueDate === t0 ? `Prazo hoje: ${t.title}` : `Prazo amanhã: ${t.title}`,
         body: `Prazo ${t.dueDate}${t.dueTime ? ` às ${t.dueTime}` : ""}.`,
         href: `/workspace?tarefa=${t.id}`,
-        projectId: t.projectId, dedupeKey: `due:${t.id}:${t.dueDate}:${late ? "late" : t.dueDate === t0 ? "today" : "soon"}`,
+        projectId: t.projectId, dedupeKey: `due:${t.id}:${t.dueDate}:${late ? "late" : t.dueDate === t0 ? "today" : "soon"}`, ref: { type: "work_task", id: t.id },
       });
     }
   }

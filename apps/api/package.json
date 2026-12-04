@@ -35,7 +35,8 @@
     "@seo-master/module-voice": "workspace:*",
     "@seo-master/module-knowledge": "workspace:*",
     "@seo-master/module-spyseo": "workspace:*",
-    "@seo-master/module-analytics": "workspace:*"
+    "@seo-master/module-analytics": "workspace:*",
+    "@seo-master/module-telegram": "workspace:*"
   },
   "devDependencies": {
     "@seo-master/config": "workspace:*",

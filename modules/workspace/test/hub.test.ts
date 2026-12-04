@@ -182,7 +182,7 @@ describe("SEO Master Workspace — tarefas", () => {
     const rem = (await asSystem(h.db, (tx) => tx.select().from(notifications).where(eq(notifications.userId, A.userId)))).filter((n) => n.kind === "reminder");
     expect(rem).toHaveLength(1);
     expect(rem[0]!.href).toBe(`/workspace?tarefa=${r.id}`);
-    expect(ws.notifications.channels()).toMatchObject({ inApp: true, telegram: { configured: false }, email: { configured: false } });
+    expect(await ws.notifications.channels({ userId: A.userId, workspaceId: A.workspaceId })).toMatchObject({ inApp: true, telegram: { configured: false }, email: { configured: false } });
   });
 });
 

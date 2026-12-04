@@ -21,6 +21,7 @@ import { VoiceoverService, registerVoiceRoutes } from "@seo-master/module-voice"
 import { KnowledgeService, registerKnowledgeRoutes, type SafeFetchDeps } from "@seo-master/module-knowledge";
 import { SpyService, YouTubePublicClient, registerSpyRoutes } from "@seo-master/module-spyseo";
 import { AnalyticsQueries, AnalyticsReports, AnalyticsService, registerAnalyticsRoutes, type GoogleConfig } from "@seo-master/module-analytics";
+import { TelegramClient, TelegramService, registerTelegramRoutes, registerTelegramWebhook } from "@seo-master/module-telegram";
 import { ElevenLabsProvider, GeminiImageProvider, type ImageProvider, type TTSProvider } from "@seo-master/ai";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
@@ -35,14 +36,15 @@ declare module "fastify" {
   interface FastifyInstance {
     sigma: SigmaService;
     events: OutboxDispatcher;
+    telegram: TelegramService;
   }
 }
 
-export type AppOverrides = { ai?: AIProvider; image?: ImageProvider; tts?: TTSProvider; web?: SafeFetchDeps; /** fetch da YouTube Data API e das miniaturas públicas (testes). */ youtube?: { fetch: typeof fetch; imageFetch?: typeof fetch; apiKey?: string }; /** Google OAuth + APIs do YouTube Analytics (testes). */ google?: GoogleConfig & { encryptionKey?: string }; storage?: FileStorage; db?: DbConfig; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean };
+export type AppOverrides = { ai?: AIProvider; image?: ImageProvider; tts?: TTSProvider; web?: SafeFetchDeps; /** fetch da YouTube Data API e das miniaturas públicas (testes). */ youtube?: { fetch: typeof fetch; imageFetch?: typeof fetch; apiKey?: string }; /** Google OAuth + APIs do YouTube Analytics (testes). */ google?: GoogleConfig & { encryptionKey?: string }; storage?: FileStorage; db?: DbConfig; /** Bot API do Telegram (testes: fetch simulado e sem espera entre mensagens). */ telegram?: { token?: string; fetch?: typeof fetch; mode?: "webhook" | "polling" | "off"; webhookSecret?: string; appUrl?: string; paceMs?: number }; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean };
 
 export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const app = Fastify({
-    logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.cookie", "req.headers.authorization"] },
+    logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.cookie", "req.headers.authorization", 'req.headers["x-telegram-bot-api-secret-token"]'] },
     bodyLimit: 1_000_000,
   });
 
@@ -127,6 +129,63 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       return { reportId: r.id, title: r.title, summary: an?.summary ?? "Relatório estratégico gerado." };
     },
   });
+  // Telegram AI (Bloco 22): bot oficial ligado aos serviços centrais. O token fica só no servidor.
+  const tgToken = overrides.telegram?.token ?? config.TELEGRAM_BOT_TOKEN;
+  const telegram = new TelegramService(
+    {
+      db: handle.db, workspace, sigma, core: agentCoreService, storage: media, log: app.log,
+      client: tgToken ? new TelegramClient({ token: tgToken, fetch: overrides.telegram?.fetch }) : null,
+      config: {
+        token: tgToken ?? null,
+        mode: overrides.telegram?.mode ?? config.TELEGRAM_MODE,
+        webhookUrl: config.TELEGRAM_WEBHOOK_URL ?? null,
+        webhookSecret: overrides.telegram?.webhookSecret ?? config.TELEGRAM_WEBHOOK_SECRET ?? null,
+        appUrl: overrides.telegram?.appUrl ?? config.APP_PUBLIC_URL ?? null,
+      },
+      integrations: {
+        spyChannels: async (a) => (await spy.list(a)).filter((c) => c.lastSyncedAt).map((c) => ({ name: c.title })),
+        spyReport: async (a, request) => {
+          const synced = (await spy.list(a)).filter((c) => c.lastSyncedAt);
+          if (!synced.length) throw new Error("Nenhum canal do SpySEO coletado ainda.");
+          const ids = [...synced.filter((c) => c.role === "protagonist"), ...synced.filter((c) => c.role !== "protagonist")].slice(0, 6).map((c) => c.id);
+          const r = await spy.createReport(a, { kind: "strategic", channelIds: ids, instructions: request.slice(0, 1_000), projectId: null });
+          const md = await spy.reportMarkdown(a, r.id);
+          const an = r.data.interpretation as { summary?: string } | null;
+          return { title: r.title, summary: an?.summary ?? "Relatório estratégico gerado.", markdown: typeof md === "string" ? md : (md as { body: string }).body };
+        },
+        channelManuals: async (a) => (await channelsService.list(a)).filter((c) => c.currentVersion || c.hasDraft).map((c) => ({ id: c.id, name: c.name })),
+        channelManual: async (a, id) => {
+          const m = await channelsService.markdown(a, id);
+          return { name: m.name.replace(/\.md$/, ""), markdown: m.body };
+        },
+        moduleContext: {
+          "spyseo-analyst": async (a) => {
+            const chans = (await spy.list(a)).slice(0, 12);
+            const reps = (await spy.reports(a)).slice(0, 5);
+            if (!chans.length) return "Nenhum canal monitorado no SpySEO.";
+            return [
+              "Canais monitorados (dados públicos da YouTube Data API):",
+              ...chans.map((c) => `- ${c.title} (${c.role === "protagonist" ? "seu canal" : "concorrente"}; nicho: ${c.niche || "—"}; última coleta: ${c.lastSyncedAt ?? "nunca"}; métricas: ${JSON.stringify(c.metrics ?? {}).slice(0, 300)})`),
+              reps.length ? "Relatórios recentes:" : "",
+              ...reps.map((r) => `- ${r.title} (${r.createdAt.slice(0, 10)}): ${String((r.data.interpretation as { summary?: string } | null)?.summary ?? "").slice(0, 400)}`),
+            ].filter(Boolean).join("\n");
+          },
+          "channel-architect": async (a) => {
+            const list = (await channelsService.list(a)).slice(0, 10);
+            if (!list.length) return "Nenhum canal criado no Channel Architect.";
+            return ["Canais no Channel Architect:", ...list.map((c) => `- ${c.name}${c.handle ? ` (@${c.handle})` : ""}: ${c.description.slice(0, 300)} — nicho ${c.niche ?? "—"}; manual ${c.currentVersion ? `v${c.currentVersion} aprovado` : c.hasDraft ? "em rascunho" : "não criado"}`)].join("\n");
+          },
+          "voiceover-architect": async (a) => {
+            const list = (await voice.list(a)).slice(0, 10);
+            if (!list.length) return "Nenhum projeto de narração no Voiceover Architect.";
+            return ["Projetos de narração:", ...list.map((v) => `- ${v.name}: voz ${v.voiceName ?? "—"}; ${v.withAudio}/${v.segments} trechos com áudio; atualizado em ${v.updatedAt.slice(0, 10)}`)].join("\n");
+          },
+        },
+      },
+    },
+    { paceMs: overrides.telegram?.paceMs },
+  );
+  app.decorate("telegram", telegram);
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
   app.decorate("sigma", sigma);
@@ -150,6 +209,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       if (ytaJobs) app.log.info({ ytaJobs }, "sincronizações do YouTube Analytics retomadas");
       analytics.startScheduler();
       workspace.notifications.startScheduler();
+      await telegram.start();
       if (voiceJobs) app.log.info({ voiceJobs }, "trabalhos de voz retomados");
       if (chats) app.log.info({ chats }, "gerações de conversas interrompidas pelo reinício marcadas para nova tentativa");
       if (coreTasks) app.log.info({ coreTasks }, "tarefas do Agent Core retomadas");
@@ -171,6 +231,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     await spy.idle();
     analytics.stopScheduler();
     workspace.notifications.stopScheduler();
+    await telegram.stop();
+    await telegram.idle();
     await analytics.idle();
     await knowledge.idle();
     await handle.close();
@@ -178,6 +240,9 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
 
   await app.register(cookie);
   await app.register(multipart, { limits: { fileSize: config.MAX_UPLOAD_MB * 1024 * 1024, files: 1 } });
+
+  // Webhook do Telegram: fora da autenticação da plataforma, protegido pelo segredo do setWebhook.
+  registerTelegramWebhook(app, { service: telegram });
 
   await app.register(
     async (api) => {
@@ -213,6 +278,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerKnowledgeRoutes(api, { service: knowledge, getActor: getSession });
       registerSpyRoutes(api, { service: spy, getActor: getSession });
       registerAnalyticsRoutes(api, { service: analytics, queries: analyticsQueries, reports: analyticsReports, getActor: getSession });
+      registerTelegramRoutes(api, { service: telegram, getActor: getSession });
     },
     { prefix: "/api" },
   );
