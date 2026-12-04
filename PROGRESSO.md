@@ -30,7 +30,7 @@
 | 23 | Marketing AI + Admin Panel (administrador da plataforma) | ✅ Concluído (sem integração de pagamentos: receita, MRR e conversão aparecem como indisponíveis) |
 | 24 | Desktop Automation (aplicativo desktop, extensão do navegador, aprovações) | ✅ MVP seguro concluído (sem instaladores assinados nem publicação na Chrome Web Store) |
 
-**Testes:** 157 testes automatizados + 19 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI, Marketing AI), todos passando após o Bloco 23.
+**Testes:** 170 testes automatizados + 21 suítes E2E (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI, Marketing AI, Desktop Automation com app desktop pela linha de comando e extensão no Chromium, app Electron), todos passando após o Bloco 24.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).

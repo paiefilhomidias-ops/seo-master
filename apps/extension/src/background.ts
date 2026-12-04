@@ -60,24 +60,14 @@ async function inTab<T>(url: string, active: boolean, run: (tabId: number) => Pr
   const tabId = tab.id!;
   await set({ current: { ...((await get()).current ?? { title: "", agent: "", op: "" }), tabId } });
   try {
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        chrome.tabs.onUpdated.removeListener(fn);
-        reject(new Error("A página não terminou de carregar em 30 segundos."));
-      }, 30_000);
-      const fn = (id: number, info: { status?: string }) => {
-        if (id === tabId && info.status === "complete") {
-          clearTimeout(timer);
-          chrome.tabs.onUpdated.removeListener(fn);
-          resolve();
-        }
-      };
-      chrome.tabs.onUpdated.addListener(fn);
-      // Página rápida pode terminar de carregar antes de o ouvinte existir.
-      chrome.tabs.get(tabId).then((t) => {
-        if (t.status === "complete" && t.url && t.url !== "about:blank") fn(tabId, { status: "complete" });
-      }, () => {});
-    });
+    // Consulta o estado da aba (eventos de carregamento podem chegar antes de haver ouvinte).
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      const t = await chrome.tabs.get(tabId);
+      if (t.status === "complete" && !t.pendingUrl && t.url && /^https?:/.test(t.url)) break;
+      if (Date.now() > deadline) throw new Error("A página não terminou de carregar em 30 segundos.");
+      await new Promise((r) => setTimeout(r, 250));
+    }
     // Redirecionamento para outro domínio (ex.: tela de login de terceiros): para aqui.
     const now = (await chrome.tabs.get(tabId)).url ?? "";
     const { domains = [] } = await get();
