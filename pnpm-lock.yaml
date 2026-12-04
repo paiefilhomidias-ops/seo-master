@@ -185,6 +185,9 @@ importers:
       '@seo-master/module-analytics':
         specifier: workspace:*
         version: link:../../modules/analytics
+      '@seo-master/module-automation':
+        specifier: workspace:*
+        version: link:../../modules/automation
       '@seo-master/module-canvas':
         specifier: workspace:*
         version: link:../../modules/canvas

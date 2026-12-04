@@ -338,3 +338,18 @@ describe("Desktop Automation (integração)", () => {
     void (dev as DeviceRow);
   });
 });
+
+describe("permissões: alteração parcial", () => {
+  it("mudar um campo não apaga os outros; valores inválidos são recusados", async () => {
+    const { svc } = setup(new FakeProvider());
+    const A = await makeActor("hugo");
+    await svc.updatePolicy(A, { rules: { domains: ["exemplo.com"], maxSteps: 7 } });
+    await svc.updatePolicy(A, { rules: { allowDesktopApprovals: true } });
+    const p = await svc.policy(A);
+    expect(p.rules.domains).toEqual(["exemplo.com"]);
+    expect(p.rules.maxSteps).toBe(7);
+    expect(p.rules.allowDesktopApprovals).toBe(true);
+    await expect(svc.updatePolicy(A, { rules: { maxSteps: 99 } })).rejects.toThrow();
+    await expect(svc.updatePolicy(A, { rules: { domains: ["http://x"] } as never })).rejects.toThrow();
+  });
+});

@@ -99,7 +99,9 @@ export class AutomationService {
 
   async updatePolicy(actor: Actor, input: UpdateAutoPolicy): Promise<AutoPolicyDTO> {
     const cur = await this.policy(actor);
-    const rules = AutoRules.parse({ ...cur.rules, ...(input.rules ?? {}) });
+    const parsed = AutoRules.safeParse({ ...cur.rules, ...(input.rules ?? {}) });
+    if (!parsed.success) throw new AutomationError("validation_error", parsed.error.issues[0]?.message ?? "Permissões inválidas.");
+    const rules = parsed.data;
     // Agentes: só operações que o agente realmente tem.
     for (const [slug, cfg] of Object.entries(rules.agents)) if (cfg.ops) cfg.ops = cfg.ops.filter((o) => (AUTO_AGENT_TOOLS[slug] ?? []).includes(o as never));
     for (const k of Object.keys(rules.ops)) if (!isAutoOp(k)) delete rules.ops[k];

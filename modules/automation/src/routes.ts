@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { ApprovalDecision, CreateAutoExecution, DeviceStateInput, DeviceStepResult, PairDeviceInput, RunAutomationInput, SaveAutomationInput, UpdateAutoPolicy } from "@seo-master/contracts";
+import type { UpdateAutoPolicy as UpdateAutoPolicyT } from "@seo-master/contracts";
 import { AutomationError, type Actor } from "./deps";
 import { deviceDTO, type DeviceRow } from "./devices";
 import type { AutomationService } from "./service";
@@ -36,7 +37,7 @@ export function registerAutomationRoutes(app: FastifyInstance, deps: { service: 
   app.get(`${P}/overview`, handle((_r, a) => s.overview(a)));
   app.get(`${P}/catalog`, handle((_r, a) => s.catalog(a)));
   app.get(`${P}/policy`, handle((_r, a) => s.policy(a)));
-  app.put(`${P}/policy`, handle((r, a) => s.updatePolicy(a, UpdateAutoPolicy.parse(r.body ?? {}))));
+  app.put(`${P}/policy`, handle((r, a) => s.updatePolicy(a, UpdateAutoPolicy.parse(r.body ?? {}) as UpdateAutoPolicyT)));
   app.post(`${P}/pair-codes`, handle((r, a) => s.devices.createCode(a, z.object({ kind: z.enum(["desktop", "browser"]) }).parse(r.body ?? {}).kind)));
   app.get(`${P}/devices`, handle((_r, a) => s.devices.list(a)));
   app.delete(`${P}/devices/:id`, handle(async (r, a) => void (await s.devices.revoke(a, Id.parse(r.params).id, "Desconectado pelo SEO Master.", "user"))));

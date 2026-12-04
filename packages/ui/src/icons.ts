@@ -28,4 +28,6 @@ export {
   Swords,
   Gauge,
   Wallet,
+  Monitor,
+  Globe,
 } from "lucide-react";

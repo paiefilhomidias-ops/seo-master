@@ -122,8 +122,9 @@ export type AutoRules = z.infer<typeof AutoRules>;
 
 export const AutoPolicyDTO = z.object({ autonomy: z.enum(AUTO_AUTONOMY), rules: AutoRules });
 export type AutoPolicyDTO = z.infer<typeof AutoPolicyDTO>;
-export const UpdateAutoPolicy = z.object({ autonomy: z.enum(AUTO_AUTONOMY).optional(), rules: AutoRules.partial().optional() });
-export type UpdateAutoPolicy = z.infer<typeof UpdateAutoPolicy>;
+/** Alteração parcial: só as chaves enviadas mudam (sem defaults aqui; o servidor mescla e valida com AutoRules). */
+export const UpdateAutoPolicy = z.object({ autonomy: z.enum(AUTO_AUTONOMY).optional(), rules: z.record(z.string(), z.unknown()).optional() });
+export type UpdateAutoPolicy = { autonomy?: Autonomy; rules?: Partial<AutoRules> };
 
 /* ---------------- Dispositivos ---------------- */
 
