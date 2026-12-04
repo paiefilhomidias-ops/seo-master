@@ -1,0 +1,26 @@
+:root { color-scheme: dark; --bg: #0b0b0c; --panel: #141416; --line: #26262a; --fg: #ececee; --muted: #9a9aa2; --red: #e5484d; --green: #3dd68c; --amber: #f5a524; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+main { padding: 16px 20px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; min-width: 0; }
+section.wide { grid-column: 1 / -1; }
+h2 { font-size: 14px; margin: 0 0 10px; }
+.muted { color: var(--muted); }
+.badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); }
+.badge.on { border-color: var(--red); color: var(--red); }
+.badge.ok { border-color: var(--green); color: var(--green); }
+.badge.warn { border-color: var(--amber); color: var(--amber); }
+button { background: #1d1d20; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font: inherit; cursor: pointer; }
+button:hover { border-color: #3a3a40; }
+button.primary { background: var(--red); border-color: var(--red); color: white; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; }
+input { background: #0f0f11; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; width: 100%; }
+label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { padding: 8px 0; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+li:first-child { border-top: 0; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.err { color: var(--red); }
+.banner { grid-column: 1 / -1; border: 1px solid var(--red); background: #2a1113; border-radius: 8px; padding: 10px 14px; }
+code { font-size: 12px; color: var(--muted); word-break: break-all; }

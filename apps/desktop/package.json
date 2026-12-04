@@ -1,0 +1,27 @@
+{
+  "name": "@seo-master/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SEO Master Automation: aplicativo desktop que executa, com permissão, as etapas de automação pedidas pelos agentes.",
+  "main": "dist/main.cjs",
+  "bin": { "seo-master-automation": "dist/cli.cjs" },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "start": "node build.mjs && electron dist/main.cjs",
+    "cli": "node dist/cli.cjs"
+  },
+  "dependencies": {
+    "@seo-master/contracts": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@seo-master/config": "workspace:*",
+    "@types/node": "22.20.7",
+    "electron": "38.8.6",
+    "esbuild": "0.25.12",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}
