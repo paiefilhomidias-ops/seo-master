@@ -122,6 +122,7 @@ export function TaskPanel({ id, onClose, onOpen }: { id: string; onClose: () => 
         <div className="flex items-center gap-2 text-xs text-fg-subtle">{t?.parentId ? <button type="button" className="hover:underline" onClick={() => onOpen(t.parentId!)}>↑ Tarefa principal</button> : "Tarefa"}{t?.seriesId && <Badge tone="outline">Recorrente</Badge>}</div>
         <div className="flex items-center gap-1">
           <Button size="sm" variant="ghost" leftIcon={<Copy size={14} />} loading={dup.isPending} onClick={() => dup.mutate(undefined, { onSuccess: (d) => onOpen(d.id) })}>Duplicar</Button>
+          {t && <a className="rounded px-2 py-1 text-xs text-fg-muted hover:bg-ink-700 hover:text-fg" href={`/automacao?aba=visao-geral&tarefa=${t.id}`} data-testid="task-automate">Automatizar</a>}
           <Button size="sm" variant="ghost" leftIcon={<Trash2 size={14} />} onClick={() => setConfirm(true)}>Excluir</Button>
           <button type="button" aria-label="Fechar" className="rounded p-1 text-fg-muted hover:bg-ink-700" onClick={onClose}><X size={16} /></button>
         </div>

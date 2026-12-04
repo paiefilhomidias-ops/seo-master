@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Background, Controls, MarkerType, MiniMap, ReactFlow, type Edge, type Node, type NodeChangeset } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ActionMenu, Badge, Button, ConfirmDialog, Dialog, ErrorState, InlineAlert, Input, LoadingState, Select, Textarea, cn, errorMessage, ApiRequestError } from "@seo-master/ui";
-import { ArrowRight, Group, History, LayoutGrid, ListChecks, LayoutTemplate, Pause, Pencil, Play, Save, Sigma, Ungroup, Workflow } from "@seo-master/ui/icons";
+import { ArrowRight, Group, History, LayoutGrid, ListChecks, LayoutTemplate, Monitor, Pause, Pencil, Play, Save, Sigma, Ungroup, Workflow } from "@seo-master/ui/icons";
 import { PROJECT_STATUS } from "@seo-master/module-sigma/ui";
 import type { CanvasGroup, CanvasStateDTO, ExecutionPlan, PlanTask, TemplateCheckDTO } from "@seo-master/contracts";
 import { canvasApi, canvasKeys, useCanvasLive, useCanvasState, useTemplates, type LiveStatus } from "./api";
@@ -12,6 +12,7 @@ import { AgentPanel, SigmaPanel, TaskPanel, type Selection } from "./DetailPanel
 import { EditorToolbar, FitOnResize, FlowGraphEditor, TaskEditor, edgeStyle, type AgentOption } from "./FlowEditor";
 import { HistoryPanel } from "./HistoryPanel";
 import { WorkTasksPanel } from "./WorkTasksPanel";
+import { AutomationsPanel } from "./AutomationsPanel";
 import { GROUP_COLOR, autoFlowPositions, autoTeamPositions, describeChanges, groupBounds, nodeTypes } from "./nodes";
 import type { LinkComp } from "./CanvasHome";
 
@@ -59,7 +60,7 @@ export function CanvasBoard({ projectId, Link, onNavigate }: { projectId: string
   const [view, setView] = useState<View>("flow");
   const [selection, setSelection] = useState<Selection>(null);
   const [groupSel, setGroupSel] = useState<string | null>(null);
-  const [side, setSide] = useState<"detail" | "history" | "work" | null>(null);
+  const [side, setSide] = useState<"detail" | "history" | "work" | "automation" | null>(null);
   const [positions, setPositions] = useState<Pos>({});
   const [groups, setGroups] = useState<CanvasGroup[]>([]);
   const [layoutVersion, setLayoutVersion] = useState(0);
@@ -274,6 +275,8 @@ export function CanvasBoard({ projectId, Link, onNavigate }: { projectId: string
       <HistoryPanel projectId={projectId} onClose={() => setSide(null)} />
     ) : side === "work" ? (
       <WorkTasksPanel projectId={projectId} onClose={() => setSide(null)} />
+    ) : side === "automation" ? (
+      <AutomationsPanel projectId={projectId} onClose={() => setSide(null)} />
     ) : side === "detail" && group ? (
       <GroupPanel
         group={group}
@@ -342,6 +345,7 @@ export function CanvasBoard({ projectId, Link, onNavigate }: { projectId: string
             />
             <Button size="sm" variant={side === "history" ? "secondary" : "ghost"} leftIcon={<History size={14} />} onClick={() => setSide(side === "history" ? null : "history")}>Histórico</Button>
             <Button size="sm" variant={side === "work" ? "secondary" : "ghost"} leftIcon={<ListChecks size={14} />} onClick={() => setSide(side === "work" ? null : "work")}>Tarefas do Workspace</Button>
+            <Button size="sm" variant={side === "automation" ? "secondary" : "ghost"} leftIcon={<Monitor size={14} />} onClick={() => setSide(side === "automation" ? null : "automation")}>Automações</Button>
           </div>
         )}
         {msg && <InlineAlert tone={msg.tone === "success" ? "success" : undefined}>{msg.text}</InlineAlert>}

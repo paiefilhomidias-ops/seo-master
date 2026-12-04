@@ -73,6 +73,10 @@ async function inTab<T>(url: string, active: boolean, run: (tabId: number) => Pr
         }
       };
       chrome.tabs.onUpdated.addListener(fn);
+      // Página rápida pode terminar de carregar antes de o ouvinte existir.
+      chrome.tabs.get(tabId).then((t) => {
+        if (t.status === "complete" && t.url && t.url !== "about:blank") fn(tabId, { status: "complete" });
+      }, () => {});
     });
     // Redirecionamento para outro domínio (ex.: tela de login de terceiros): para aqui.
     const now = (await chrome.tabs.get(tabId)).url ?? "";

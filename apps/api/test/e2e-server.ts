@@ -409,6 +409,33 @@ ai.on("marketing.report", async () => (await wait(300), {
   recommendations: [], priorities: ["[teste] Integrar pagamentos"],
 }));
 
+/* ---------------- Desktop Automation (planos roteirizados; o servidor valida tudo) ---------------- */
+// "E2E-PASTA" → plano no aplicativo desktop; "E2E-WEB <url>" → plano na extensão.
+ai.on("automation.plan", async (r) => {
+  await wait(200);
+  const req = JSON.stringify(r.messages);
+  const root = /id \\?"([^"\\]+)\\?"/.exec(String(r.system ?? ""))?.[1] ?? "r1";
+  if (req.includes("E2E-WEB")) {
+    const url = /E2E-WEB (\S+?)(?:\\|"|\s)/.exec(req)?.[1] ?? "http://localhost:4599/form";
+    return { title: "[teste] Ler página e preencher formulário", summary: "Leitura de página pública e preenchimento sem envio.", steps: [
+      { op: "web.read_page", params: { url }, why: "Ler o conteúdo da página." },
+      { op: "web.fill_form", params: { url, fields: [{ selector: "#nome", value: "Canal E2E" }, { selector: "#tema", value: "Finanças" }] }, why: "Preencher os campos pedidos." },
+      { op: "agent.summarize", params: { fromSteps: [0], instructions: "Resuma a página." }, why: "Organizar o que foi lido." },
+    ], cannotDo: "" };
+  }
+  if (req.includes("E2E-PASTA")) {
+    return { title: "[teste] Organizar notas da pasta", summary: "Lista, lê, resume e grava um arquivo novo; remove o rascunho com aprovação.", steps: [
+      { op: "fs.list", params: { root, path: "" }, why: "Ver o que há na pasta." },
+      { op: "fs.read_text", params: { root, path: "notas.txt" }, why: "Ler as notas." },
+      { op: "agent.summarize", params: { fromSteps: [1], instructions: "Resuma as notas em tópicos." }, why: "Organizar as notas." },
+      { op: "fs.write_new", params: { root, path: "resumo.txt", fromStep: 2 }, why: "Gravar o resumo." },
+      { op: "fs.delete", params: { root, path: "rascunho.txt" }, why: "Remover o rascunho antigo." },
+    ], cannotDo: "" };
+  }
+  return { title: "[teste] Nada a fazer", summary: "", steps: [], cannotDo: "[teste] Pedido não reconhecido." };
+});
+ai.on("automation.summarize", async () => (await wait(200), { text: "[teste] Resumo: orçamento, reserva e metas." }));
+
 const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")), TELEGRAM_WEBHOOK_URL: "https://seo-master.e2e/api/telegram/webhook", PLATFORM_ADMIN_EMAILS: "demo-a@seomaster.local" }), { ai, tts, web, telegram: { token: "999:e2e-token", fetch: tgFetch, mode: "webhook", webhookSecret: "e2e_webhook_secret", appUrl: "http://localhost:3100", paceMs: 0 }, youtube: { fetch: yt.fetch, imageFetch: yt.imageFetch, apiKey: "e2e-teste" }, google: { clientId: "e2e-client", clientSecret: "e2e-secret", redirectUri: "http://localhost:3100/api/analytics/oauth/callback", authUrl: "http://localhost:4000/test-google/authorize", fetch: google.fetch, encryptionKey: Buffer.alloc(32, 3).toString("base64") } });
 // Tela de consentimento SIMULADA (só no servidor de teste): escolha de conta e retorno com código.
 app.get("/test-google/authorize", async (req, reply) => {

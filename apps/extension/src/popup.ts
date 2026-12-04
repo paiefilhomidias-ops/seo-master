@@ -14,8 +14,12 @@ const h = (html: string) => {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const originsFor = (domains: string[]) => domains.flatMap((d) => (d === "localhost" || d === "127.0.0.1" ? [`http://${d}/*`] : [`https://${d}/*`, `https://*.${d}/*`]));
 
+let gen = 0;
 async function render() {
+  // Várias renderizações podem começar juntas (mudanças no armazenamento); só a mais recente desenha.
+  const my = ++gen;
   const s = (await chrome.storage.local.get(null)) as Store;
+  if (my !== gen) return;
   app.replaceChildren();
   app.append(h(`<h1>SEO Master Automation</h1><div class="muted">${esc(s.status ?? "")}</div>`));
   if (error) app.append(h(`<div class="err" role="alert">${esc(error)}</div>`));
@@ -45,6 +49,7 @@ async function render() {
   }
   const domains = s.domains ?? [];
   const granted = domains.length ? await chrome.permissions.contains({ origins: originsFor(domains) }).catch(() => false) : true;
+  if (my !== gen) return;
   const cur = s.current;
   app.append(h(`<div class="box ${cur ? "on" : ""}" role="status">${cur ? `<strong>Agente operando:</strong> ${esc(cur.agent)} · ${esc(cur.title)} (${esc(OPS[cur.op] ?? cur.op)})` : s.paused ? "Pausado." : "Aguardando etapas do SEO Master."}</div>`));
   const ctl = h(`<div class="row">${s.paused ? '<button class="primary" id="resume">Retomar</button>' : '<button class="primary" id="stop">Pausar tudo</button>'}<button id="refresh">Atualizar</button><button id="logout">Desconectar</button></div>`);
