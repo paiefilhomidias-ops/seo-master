@@ -21,6 +21,7 @@ import { VoiceoverService, registerVoiceRoutes } from "@seo-master/module-voice"
 import { KnowledgeService, registerKnowledgeRoutes, type SafeFetchDeps } from "@seo-master/module-knowledge";
 import { SpyService, YouTubePublicClient, registerSpyRoutes } from "@seo-master/module-spyseo";
 import { AnalyticsQueries, AnalyticsReports, AnalyticsService, registerAnalyticsRoutes, type GoogleConfig } from "@seo-master/module-analytics";
+import { MarketingService, PlatformAdmins, registerMarketingRoutes } from "@seo-master/module-marketing";
 import { TelegramClient, TelegramService, registerTelegramRoutes, registerTelegramWebhook } from "@seo-master/module-telegram";
 import { ElevenLabsProvider, GeminiImageProvider, type ImageProvider, type TTSProvider } from "@seo-master/ai";
 import type { SessionDTO } from "@seo-master/contracts";
@@ -37,6 +38,7 @@ declare module "fastify" {
     sigma: SigmaService;
     events: OutboxDispatcher;
     telegram: TelegramService;
+    marketing: MarketingService;
   }
 }
 
@@ -186,6 +188,10 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     { paceMs: overrides.telegram?.paceMs },
   );
   app.decorate("telegram", telegram);
+  // Marketing AI (Bloco 23): exclusivo dos administradores da plataforma; execuções num workspace interno.
+  const platformAdmins = new PlatformAdmins(handle.db, config.PLATFORM_ADMIN_EMAILS.split(","));
+  const marketing = new MarketingService({ db: handle.db, ai, admins: platformAdmins, health: agentCoreService.core.health, web: overrides.web, log: app.log });
+  app.decorate("marketing", marketing);
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
   app.decorate("sigma", sigma);
@@ -210,6 +216,9 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       analytics.startScheduler();
       workspace.notifications.startScheduler();
       await telegram.start();
+      await platformAdmins.sync();
+      await marketing.resume();
+      marketing.startScheduler();
       if (voiceJobs) app.log.info({ voiceJobs }, "trabalhos de voz retomados");
       if (chats) app.log.info({ chats }, "gerações de conversas interrompidas pelo reinício marcadas para nova tentativa");
       if (coreTasks) app.log.info({ coreTasks }, "tarefas do Agent Core retomadas");
@@ -233,6 +242,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     workspace.notifications.stopScheduler();
     await telegram.stop();
     await telegram.idle();
+    marketing.stop();
+    await marketing.idle();
     await analytics.idle();
     await knowledge.idle();
     await handle.close();
@@ -260,7 +271,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       api.get("/session", async (req): Promise<SessionDTO> => {
         const s = getSession(req);
         const c = await withUser(handle.db, s.userId, (tx) => marketplace.credits(tx, s));
-        return { user: { id: s.userId, name: s.name, email: s.email }, workspace: { id: s.workspaceId, name: s.workspaceName }, aiConfigured: ai.available, credits: { balance: c.balance, plan: c.plan.name } };
+        return { user: { id: s.userId, name: s.name, email: s.email }, workspace: { id: s.workspaceId, name: s.workspaceName }, aiConfigured: ai.available, credits: { balance: c.balance, plan: c.plan.name }, platformAdmin: await platformAdmins.dto(s.userId) };
       });
       registerFileRoutes(api, { db: handle.db, storage, getSession });
       registerIdeaRoutes(api, { service: new IdeaService({ db: handle.db, ai, files: storage, credits, agentCore }), getActor: getSession });
@@ -279,6 +290,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerSpyRoutes(api, { service: spy, getActor: getSession });
       registerAnalyticsRoutes(api, { service: analytics, queries: analyticsQueries, reports: analyticsReports, getActor: getSession });
       registerTelegramRoutes(api, { service: telegram, getActor: getSession });
+      registerMarketingRoutes(api, { service: marketing, admins: platformAdmins, getUserId: (req) => getSession(req).userId });
     },
     { prefix: "/api" },
   );

@@ -33,6 +33,8 @@ const Env = z.object({
   TELEGRAM_WEBHOOK_SECRET: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/, "TELEGRAM_WEBHOOK_SECRET: use só A-Z a-z 0-9 _ -").optional(),
   /** Endereço público do SEO Master (botões "Abrir no SEO Master" no Telegram). */
   APP_PUBLIC_URL: z.string().url().optional(),
+  /** Marketing AI / Admin Panel: e-mails (separados por vírgula) dos DONOS da plataforma. Vazio = ninguém tem acesso administrativo. */
+  PLATFORM_ADMIN_EMAILS: z.string().default(""),
   SEO_MASTER_AI_MODEL: z.string().default("claude-opus-5-5"),
   MAX_UPLOAD_MB: z.coerce.number().default(25),
 });

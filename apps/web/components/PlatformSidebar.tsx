@@ -47,7 +47,7 @@ export function PlatformSidebar() {
         {sections.map((section) => (
           <SidebarSection key={section} title={section}>
             {modules
-              .filter((m) => m.section === section)
+              .filter((m) => m.section === section && (!m.adminOnly || !!session.data?.platformAdmin))
               .map((m) => (
                 <SidebarItem
                   key={m.slug}

@@ -25,4 +25,5 @@ node e2e/knowledge.cjs /tmp/e2e-out     # SEO Knowledge Studio (fontes, processa
 node e2e/spyseo.cjs /tmp/e2e-out        # SpySEO (respostas da YouTube Data API simuladas no servidor de teste)
 node e2e/analytics.cjs /tmp/e2e-out     # YouTube Analytics (Google OAuth e APIs simulados só no servidor de teste; PDF requer LibreOffice)
 node e2e/telegram.cjs /tmp/e2e-out      # Telegram AI (Bot API simulada só no servidor de teste; updates entram pelo webhook real com o segredo)
+node e2e/marketing.cjs /tmp/e2e-out     # Marketing AI e Admin Panel (PLATFORM_ADMIN_EMAILS=demo-a no servidor de teste; demo-b é usuário comum)
 ```

@@ -87,7 +87,7 @@ export class AgentCoreService {
     };
     return [
       ...all.map((a) => identityDTO(a, u(a.def.slug))),
-      ...SYSTEM_AGENTS.map((d) => identityDTO({ def: d, hireId: null, status: "system", settings: {}, avatarFileId: null, knowledgeFiles: 0 }, u(d.slug))),
+      ...SYSTEM_AGENTS.filter((d) => !d.platformOnly).map((d) => identityDTO({ def: d, hireId: null, status: "system", settings: {}, avatarFileId: null, knowledgeFiles: 0 }, u(d.slug))),
     ];
   }
 

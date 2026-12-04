@@ -22,5 +22,7 @@ export const SessionDTO = z.object({
   workspace: z.object({ id: z.string(), name: z.string() }),
   aiConfigured: z.boolean(),
   credits: z.object({ balance: z.number(), plan: z.string() }),
+  /** Administrador da plataforma (Marketing AI / Admin Panel); null para usuários comuns. */
+  platformAdmin: z.object({ role: z.enum(["owner", "analyst"]), permissions: z.record(z.string(), z.boolean()) }).nullable().default(null),
 });
 export type SessionDTO = z.infer<typeof SessionDTO>;

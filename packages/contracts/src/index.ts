@@ -16,3 +16,4 @@ export * from "./spyseo";
 export * from "./analytics";
 export * from "./patch";
 export * from "./telegram";
+export * from "./marketing";

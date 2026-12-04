@@ -297,6 +297,8 @@ ai.on("knowledge.chat", async (r) => {
 const PAGES: Record<string, string> = {
   "https://exemplo.com/miniaturas": "<html><head><title>Guia de miniaturas</title></head><body><h1>Miniaturas</h1><p>Miniaturas com rostos expressivos aumentam a taxa de cliques.</p></body></html>",
   "https://exemplo.com/miniaturas-v2": "<html><head><title>Guia de miniaturas</title></head><body><h1>Miniaturas</h1><p>Use no máximo três palavras grandes na miniatura.</p></body></html>",
+  "https://rival.example/": "<html><head><title>Rival Studio</title></head><body><h1>Rival Studio</h1><p>Plano Pro por R$ 49 por mês com roteiros ilimitados.</p></body></html>",
+  "https://rival.example/precos": "<html><head><title>Preços Rival</title></head><body><p>Plano Básico gratuito com 3 roteiros por mês.</p></body></html>",
 };
 const web = {
   lookup: async (host: string) => [{ address: host.startsWith("interno") ? "10.0.0.8" : "93.184.216.34" }],
@@ -367,7 +369,47 @@ const tgFetch: typeof fetch = async (input, init) => {
 // Voz: provedor de TESTE (MP3 real gerado com ffmpeg) — em produção só existe o adaptador oficial da ElevenLabs.
 const tts = new FakeTTSProvider();
 tts.mishear = (t) => t.replace(/simples/g, "simplórios");
-const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")), TELEGRAM_WEBHOOK_URL: "https://seo-master.e2e/api/telegram/webhook" }), { ai, tts, web, telegram: { token: "999:e2e-token", fetch: tgFetch, mode: "webhook", webhookSecret: "e2e_webhook_secret", appUrl: "http://localhost:3100", paceMs: 0 }, youtube: { fetch: yt.fetch, imageFetch: yt.imageFetch, apiKey: "e2e-teste" }, google: { clientId: "e2e-client", clientSecret: "e2e-secret", redirectUri: "http://localhost:3100/api/analytics/oauth/callback", authUrl: "http://localhost:4000/test-google/authorize", fetch: google.fetch, encryptionKey: Buffer.alloc(32, 3).toString("base64") } });
+/* ---------------- Marketing AI (respostas roteirizadas de teste) ---------------- */
+ai.on("marketing.chat", async (r) => {
+  await wait(300);
+  const last = String(r.messages.at(-1)?.content ?? "");
+  const asksAction = /promoção/i.test(last.split("<conversa>").pop() ?? "");
+  return {
+    reply: asksAction ? "[teste] Proponho uma promoção, mas ela só acontece se você aprovar." : "[teste] Os usuários ativos vêm dos indicadores agregados (F1).",
+    factsUsed: ["F1"],
+    remember: asksAction ? [] : ["[teste] Meta do trimestre: dobrar usuários ativos"],
+    proposedActions: asksAction ? [{ type: "promotion", title: "[teste] Desconto de 20% no plano Criador", rationale: "Converter usuários gratuitos ativos", details: "Cupom válido por 7 dias" }] : [],
+  };
+});
+ai.on("marketing.analysis", async () => (await wait(300), {
+  summary: "[teste] A base gratuita é grande e o uso se concentra em poucas funcionalidades.",
+  findings: [{ text: "[teste] Há usuários ativos no período.", kind: "fato", evidence: ["F1"] }, { text: "[teste] Afirmação sem dado de apoio.", kind: "fato", evidence: ["F999"] }],
+  recommendations: [{ area: "conversion", title: "[teste] Testar plano anual com desconto", rationale: "Base gratuita grande", expectedImpact: "Mais conversões (hipótese)", priority: "high", evidence: ["F1"] }],
+  dataGaps: ["Pagamentos não integrados"],
+}));
+const campaign = {
+  objective: "[teste] Converter usuários gratuitos", audience: "Criadores iniciantes", communicationStrategy: "Educativa, com casos reais", valueProposition: "Uma equipe de agentes para o seu canal",
+  adCopies: [{ headline: "[teste] Seu canal com uma equipe de IA", body: "Roteiros, SEO e Shorts em um só lugar.", cta: "Comece grátis" }],
+  videoIdeas: [{ title: "[teste] Do zero ao primeiro Short", description: "Tutorial em 60 s" }], scripts: [], socialPosts: [{ network: "Instagram", text: "[teste] Post de lançamento" }],
+  emails: [{ subject: "[teste] Seu próximo vídeo em minutos", body: "Corpo do e-mail" }], calendar: [{ when: "Semana 1", channel: "E-mail", action: "Envio inicial" }],
+  kpis: [{ name: "Cadastros", target: "+10%", measurement: "Novos usuários no painel" }],
+};
+ai.on("marketing.campaign", async () => (await wait(300), campaign));
+ai.on("marketing.competitor", async () => (await wait(300), {
+  summary: "[teste] O Rival foca em roteiros com preço baixo.",
+  items: [
+    { category: "pricing", statement: "[teste] Plano Pro custa R$ 49 por mês", kind: "verificado", quote: "Plano Pro por R$ 49 por mês", page: "P1" },
+    { category: "features", statement: "[teste] Tem 100 agentes", kind: "verificado", quote: "100 agentes especializados", page: "P1" },
+    { category: "opportunities", statement: "[teste] Destacar a equipe de agentes coordenada", kind: "hipótese", quote: "", page: "" },
+  ],
+}));
+ai.on("marketing.report", async () => (await wait(300), {
+  summary: "[teste] Semana estável, sem dados de receita.",
+  highlights: [{ text: "[teste] Usuários ativos medidos", kind: "fato", evidence: ["F1"] }], changes: [], opportunities: [], problems: [{ text: "[teste] Receita indisponível sem pagamentos", kind: "fato", evidence: [] }],
+  recommendations: [], priorities: ["[teste] Integrar pagamentos"],
+}));
+
+const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")), TELEGRAM_WEBHOOK_URL: "https://seo-master.e2e/api/telegram/webhook", PLATFORM_ADMIN_EMAILS: "demo-a@seomaster.local" }), { ai, tts, web, telegram: { token: "999:e2e-token", fetch: tgFetch, mode: "webhook", webhookSecret: "e2e_webhook_secret", appUrl: "http://localhost:3100", paceMs: 0 }, youtube: { fetch: yt.fetch, imageFetch: yt.imageFetch, apiKey: "e2e-teste" }, google: { clientId: "e2e-client", clientSecret: "e2e-secret", redirectUri: "http://localhost:3100/api/analytics/oauth/callback", authUrl: "http://localhost:4000/test-google/authorize", fetch: google.fetch, encryptionKey: Buffer.alloc(32, 3).toString("base64") } });
 // Tela de consentimento SIMULADA (só no servidor de teste): escolha de conta e retorno com código.
 app.get("/test-google/authorize", async (req, reply) => {
   const params = new URLSearchParams(req.query as Record<string, string>);

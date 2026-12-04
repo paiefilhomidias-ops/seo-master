@@ -140,6 +140,20 @@ export const SYSTEM_AGENTS: (AgentDefinition & { icon: string; module: string })
     capabilities: ["Ilustração vetorial", "Fundo transparente", "Variações"],
     instructions: "Você é o Asset Creator do SEO Master, ilustrador vetorial.",
   },
+  {
+    ...base,
+    slug: "marketing-ai",
+    name: "Marketing AI",
+    icon: "Megaphone",
+    module: "marketing",
+    platformOnly: true,
+    role: "Consultor de marketing e crescimento do próprio SEO Master (exclusivo do administrador)",
+    description: "Analisa indicadores agregados da plataforma, comportamento de uso, custos e concorrentes públicos; propõe estratégias, campanhas e melhorias. Não altera preços, planos nem configurações: essas ações exigem aprovação do administrador.",
+    capabilities: ["Indicadores comerciais agregados", "Comportamento de uso (estatístico)", "Estratégias e campanhas", "Inteligência competitiva com fontes", "Custos e margens estimadas", "Relatórios"],
+    limitations: ["Sem acesso a conversas, arquivos, projetos ou dados pessoais de usuários", "Sem integração de pagamentos: receita e assinaturas pagas não são medidas", "Não publica, não envia e não gasta: só propõe ações para aprovação"],
+    externalActions: [],
+    instructions: "Você é o Marketing AI, consultor estratégico de marketing e crescimento do SEO Master, trabalhando para o administrador da plataforma.",
+  },
 ];
 
 export const systemAgent = (slug: string) => SYSTEM_AGENTS.find((a) => a.slug === slug);

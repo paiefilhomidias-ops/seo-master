@@ -68,6 +68,8 @@ export type AgentDefinition = {
   specialty?: string;
   /** Pode receber tarefas do Sigma / ser etapa de workflows. */
   collaboration?: { sigmaCanAssign: boolean; workflows: boolean };
+  /** Agente exclusivo da administração da plataforma (não aparece nos workspaces de clientes). */
+  platformOnly?: boolean;
   /** Permissões concedidas pelas ferramentas habilitadas (exibição e auditoria). */
   permissions?: string[];
 };

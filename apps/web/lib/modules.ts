@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import {
-  AudioLines, BarChart3, Bot, Brain, LayoutGrid, Sigma, Clapperboard, FolderKanban, Image, Lightbulb, MessageSquare, Network, Radar, Send, Settings, Users, Workflow,
+  AudioLines, BarChart3, Megaphone, ShieldCheck, Bot, Brain, LayoutGrid, Sigma, Clapperboard, FolderKanban, Image, Lightbulb, MessageSquare, Network, Radar, Send, Users, Workflow,
 } from "@seo-master/ui/icons";
 
 /**
@@ -15,6 +15,8 @@ export type PlatformModule = {
   section: "Criar" | "Agentes" | "Crescer" | "Negócio";
   /** false = módulo ainda não construído (mostra tela "em breve"). */
   ready: boolean;
+  /** Só aparece para administradores da plataforma (a proteção real é feita no backend). */
+  adminOnly?: boolean;
 };
 
 export const modules: PlatformModule[] = [
@@ -33,7 +35,8 @@ export const modules: PlatformModule[] = [
   { slug: "spyseo", label: "SpySEO", description: "Inteligência competitiva com dados públicos do YouTube: concorrentes, comparação, monitoramento e relatórios.", icon: Radar, section: "Crescer", ready: true },
   { slug: "workspace", label: "Workspace", description: "Central de produtividade: tarefas (lista, Kanban, calendário, linha do tempo), agenda, calendário editorial dos canais, agentes executando tarefas e notificações.", icon: LayoutGrid, section: "Negócio", ready: true },
   { slug: "telegram", label: "Telegram AI", description: "Bot oficial: converse com o Sigma e os agentes, acompanhe projetos e tarefas, envie arquivos, aprove ações e receba notificações.", icon: Send, section: "Negócio", ready: true },
-  { slug: "admin", label: "Administração", description: "Plano, créditos, equipe e configurações do negócio.", icon: Settings, section: "Negócio", ready: false },
+  { slug: "admin", label: "Admin Panel", description: "Administração da plataforma: indicadores do negócio, decisões, administradores e auditoria.", icon: ShieldCheck, section: "Negócio", ready: true, adminOnly: true },
+  { slug: "marketing", label: "Marketing AI", description: "Consultor do negócio: indicadores reais, comportamento agregado, campanhas, concorrentes, relatórios e recomendações.", icon: Megaphone, section: "Negócio", ready: true, adminOnly: true },
 ];
 
 export const chatModule = { slug: "", label: "Novo chat", icon: MessageSquare };

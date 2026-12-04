@@ -24,4 +24,8 @@ export {
   Filter,
   Inbox,
   Tv,
+  Megaphone,
+  Swords,
+  Gauge,
+  Wallet,
 } from "lucide-react";

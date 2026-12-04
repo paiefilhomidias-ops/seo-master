@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 04/12/2026 (Bloco 22 — Telegram AI concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 04/12/2026 (Bloco 23 — Marketing AI e Admin Panel concluídos). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -27,8 +27,9 @@
 | 19 | YouTube Analytics | ✅ Concluído (OAuth 2.0 + Data, Analytics e Reporting APIs; aguardando credenciais OAuth do Google) |
 | 21 | SEO Master Workspace (tarefas, agenda, calendário editorial) | ✅ Concluído (avisos no app e no Telegram; e-mail não configurado) |
 | 22 | Telegram AI (bot oficial) | ✅ Concluído (Bot API oficial pronta para `TELEGRAM_BOT_TOKEN`; não testado com o Telegram real) |
+| 23 | Marketing AI + Admin Panel (administrador da plataforma) | ✅ Concluído (sem integração de pagamentos: receita, MRR e conversão aparecem como indisponíveis) |
 
-**Testes:** 147 testes automatizados + 18 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI), todos passando após o Bloco 22.
+**Testes:** 157 testes automatizados + 19 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI, Marketing AI), todos passando após o Bloco 23.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
@@ -36,6 +37,7 @@
 - **ElevenLabs (voz):** opcional, variável `ELEVENLABS_API_KEY`. Sem ela, o Sentence Sync prepara roteiro e frases, mas não gera áudio (a interface informa).
 - **YouTube Data API:** opcional, variável `YOUTUBE_API_KEY` (dados públicos de canais na reformulação). Sem ela, o usuário informa os dados.
 - **Telegram (bot):** opcional, `TELEGRAM_BOT_TOKEN` (@BotFather), `TELEGRAM_MODE=webhook`, `TELEGRAM_WEBHOOK_URL` (HTTPS), `TELEGRAM_WEBHOOK_SECRET` e `APP_PUBLIC_URL`. Sem token, a página Telegram AI mostra "pendente de configuração".
+- **Administradores da plataforma:** variável `PLATFORM_ADMIN_EMAILS` (e-mails separados por vírgula) define os donos do Admin Panel e do Marketing AI. Sem ela, ninguém acessa essas áreas. Donos concedem acesso de analista com permissões pela interface.
 - **Processamento de vídeo** usa `ffmpeg`/`ffprobe` (com libx264, aac, libass) e fontes Inter instalados no servidor — requisito de produção.
 - **Código no GitHub:** `paiefilhomidias-ops/seo-master`, branch `claude/kind-ritchie-pljtam` (ainda sem pull request para `main`).
 
@@ -256,6 +258,23 @@ Detalhes em `docs/modules/YOUTUBE-ANALYTICS.md` (inclui o que a documentação o
 **Arquivos criados (Bloco 19):** `packages/contracts/src/analytics.ts`, `packages/agent-core/src/analytics.ts`, `packages/ui/src/components/Charts.tsx`, `modules/analytics/**` (crypto, google, periods, service, queries, reports, routes, testing; ui/: api, parts, AnalyticsHome, ConnectionPage, VideoPage, ReportsTab; test/analytics.test.ts), `packages/db/migrations/0034_youtube_analytics.sql`, `0035_youtube_analytics_rls.sql`, `apps/web/components/AnalyticsRoutes.tsx`, `apps/web/app/(platform)/metricas/**`, `e2e/analytics.cjs`, `docs/modules/YOUTUBE-ANALYTICS.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, `packages/contracts/src/{index,spyseo}.ts`, `packages/agents/src/{system,types,executor}.ts`, `packages/agent-core/src/{execute,tasks,index}.ts`, `packages/ui/src/{index,icons}.ts`, `modules/sigma/src/{engine,service}.ts`, `modules/shorts/src/service.ts`, `modules/spyseo/src/{service,routes}.ts`, `modules/spyseo/src/ui/{api,charts,ChannelPage,ReportView}.tsx`, `modules/spyseo/test/spyseo.test.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/{app,config}.ts`, `apps/api/test/e2e-server.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/README.md`.
 
+### Bloco 23 — Marketing AI e Admin Panel (`modules/marketing`, rotas `/marketing` e `/admin`)
+Detalhes em `docs/modules/MARKETING-AI.md`. Agente exclusivo do administrador da plataforma, executado pelo Agent Core (identidade de sistema `marketing-ai`, oculta dos clientes) num workspace interno.
+- **Acesso:** donos por `PLATFORM_ADMIN_EMAILS`; analistas concedidos por donos com permissões (financeiro, campanhas, concorrentes, decisões). Verificação no backend em todas as rotas (403); tabelas `mkt_*` com RLS sem política para usuários comuns; menu visível só para administradores.
+- **Indicadores reais** (14) com período, comparação e evolução diária; sem pagamentos integrados, MRR, receita, novas assinaturas, cancelamentos e conversão aparecem **indisponíveis com o motivo**; planos como cobertura parcial.
+- **Comportamento agregado:** uso de 18 funcionalidades, funis, falhas, coortes semanais; grupos com menos de 3 usuários sem detalhe; nenhum conteúdo, arquivo ou dado pessoal de usuário.
+- **Financeiro:** custo de IA medido (texto, imagem, áudio; uso interno separado), créditos por plano, custos operacionais informados (rateados), margem **estimada** por plano a partir de preços de tabela informados, evolução de 6 meses, desequilíbrios.
+- **Chat** no padrão do SEO Master, com fatos numerados (F1…), memória entre conversas (limite configurável) e ações propostas só como pedido de aprovação.
+- **Análises** (comportamento, estratégia em 9 focos, melhorias, finanças) e **relatórios** (diário, semanal, mensal, personalizado; automáticos opcionais; exportação Markdown/CSV) com fato × hipótese conferido no servidor; recomendações com justificativa, impacto esperado e prioridade.
+- **Campanhas:** geração/revisão pela IA, editor, versões e restauração, resultados manuais com fonte, pedido de envio/publicação.
+- **Concorrentes:** só páginas públicas lidas pelo servidor (bloqueio de endereços internos); "verificado" exige trecho literal da página, senão vira hipótese.
+- **Aprovações** obrigatórias para preços, planos, promoções, envio de campanhas, publicação, configurações comerciais e despesas; aprovar registra a decisão (nenhuma integração executa). **Auditoria** de consultas sensíveis, decisões e mudanças de acesso.
+- **Admin Panel:** resumo, contagens, decisões, administradores e auditoria.
+- Banco: migrações `0040`, `0041` (15 tabelas `mkt_*` + `workspaces.kind`).
+
+**Arquivos criados (Bloco 23):** `modules/marketing/` (`package.json`, `tsconfig.json`, `vitest.config.ts`, `src/{errors,admins,metrics,service,routes,index}.ts`, `src/ui/{api.ts,parts.tsx,Overview.tsx,Chat.tsx,Analyses.tsx,Decisions.tsx,Campaigns.tsx,Competitors.tsx,Reports.tsx,Settings.tsx,MarketingHome.tsx,AdminPanel.tsx,index.ts}`, `test/marketing.test.ts`), `packages/contracts/src/marketing.ts`, `packages/db/migrations/0040_marketing_ai.sql`, `0041_marketing_ai_rls.sql`, `apps/web/app/(platform)/{admin,marketing}/page.tsx`, `apps/web/components/MarketingRoutes.tsx`, `e2e/marketing.cjs`, `docs/modules/MARKETING-AI.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, `packages/contracts/src/{index,common}.ts`, `packages/agents/src/{system,types}.ts`, `packages/agent-core/src/{execute,service}.ts`, `packages/ui/src/icons.ts`, `apps/api/src/{app,auth,config}.ts`, `apps/api/.env.example`, `apps/api/test/e2e-server.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,components/PlatformSidebar.tsx,next.config.ts,package.json}`, `e2e/README.md`, `PROGRESSO.md`.
+
 ### Bloco 22 — Telegram AI (`modules/telegram`, rota `/telegram`)
 Detalhes em `docs/modules/TELEGRAM-AI.md`. Bot oficial (Bot API) que usa os serviços centrais: conversas do Workspace, Sigma, Agent Core, tarefas e notificações do Workspace, SpySEO, Channel Architect e Voiceover Architect — nada de lógica de agente duplicada.
 - **Vinculação** por código temporário gerado na plataforma (10 min, uso único, hash no banco, 6 por hora, bloqueio de 15 min após 5 erros), deep link `t.me/<bot>?start=`; identidade = `from.id` vinculado, verificada em cada update; nome de usuário nunca é prova.
@@ -379,6 +398,15 @@ OAuth do Google para o YouTube Analytics (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUT
 `GOOGLE_OAUTH_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`), com um canal real de usuário de teste. Depois: publicação e
 agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot do Telegram com token real (Bloco 22).
 
+### Pendências do Bloco 23
+- [ ] Integração de pagamentos (Stripe, Mercado Pago ou Asaas) para MRR, receita, novas assinaturas, cancelamentos, conversão e margem real — hoje indisponíveis ou estimados.
+- [ ] Execução das ações aprovadas (alterar preços/planos, promoções, envio de e-mail, publicação em redes, despesas): exige integrações oficiais; hoje aprovar só registra a decisão.
+- [ ] Resultados de campanhas automáticos (APIs de anúncios e e-mail); hoje são informados com a fonte.
+- [ ] Importação de faturas (infraestrutura e provedores de IA); hoje custos operacionais são informados e o custo de IA usa o preço de tabela.
+- [ ] Histórico de planos por workspace (mudanças de plano) para comparar assinaturas entre períodos.
+- [ ] Agendador de relatórios automáticos em processo (um servidor); fila distribuída para vários servidores.
+- [ ] Avaliar as análises com o Claude real (verificado só com a IA de teste).
+
 ### Pendências do Bloco 22
 - [ ] Configurar o bot real (token do @BotFather, webhook HTTPS com segredo, `APP_PUBLIC_URL`) e validar com o Telegram real — tudo foi verificado com a Bot API simulada no formato oficial.
 - [ ] Foto do bot: definir no @BotFather (`/setuserpic`).
@@ -459,7 +487,7 @@ agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot 
 ### Pendências do Bloco 27
 - [ ] Adaptadores e testes reais de outros provedores (Gemini, ElevenLabs; Manus/NotebookLM dependem de API oficial).
 - [ ] Fila distribuída (BullMQ) para tarefas do Core e estado do disjuntor compartilhado entre servidores (hoje em processo).
-- [ ] Painel administrativo multi‑workspace (Administração) e alertas de custo/limite.
+- [x] Painel administrativo da plataforma (Bloco 23: Admin Panel). Alertas de custo/limite ainda pendentes.
 - [ ] Memória de canal e bibliotecas (módulos Canais e SEO Knowledge Studio).
 - [ ] Avaliar com o Claude real (sem chave neste ambiente): retentativas, alternativo e custos estimados.
 
@@ -490,6 +518,6 @@ agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot 
 - [ ] Autenticação real (Supabase Auth) e banco/armazenamento no Supabase.
 - [ ] Definir valores reais de planos e créditos.
 - [ ] Provedores de imagem, voz e vídeo (avatares fotorrealistas, narração, Shorts).
-- [ ] Módulos ainda "em breve": Administração.
+- [x] Administração da plataforma (Bloco 23: Admin Panel e Marketing AI). Nenhum módulo "em breve" restante.
 - [ ] Fila distribuída (BullMQ) e Supabase Realtime para rodar com vários servidores.
 - [ ] Leitura de PDF nos arquivos de conhecimento dos agentes.

@@ -13,6 +13,7 @@ import {
   uniqueIndex,
   uuid,
   customType,
+  doublePrecision,
 } from "drizzle-orm/pg-core";
 
 /*
@@ -41,6 +42,8 @@ export const workspaces = pgTable("workspaces", {
   name: text("name").notNull(),
   /** Plano do workspace (limites e créditos mensais definidos em @seo-master/billing). */
   plan: text("plan").notNull().default("free"),
+  /** "customer" = workspace de cliente; "platform" = workspace interno da administração (Marketing AI). Fica fora das métricas de clientes. */
+  kind: text("kind", { enum: ["customer", "platform"] }).notNull().default("customer"),
   createdBy: uuid("created_by").notNull().references(() => users.id),
   createdAt: createdAt(),
 });
@@ -2486,4 +2489,241 @@ export const telegramAudit = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("telegram_audit_user_idx").on(t.userId, t.createdAt)],
+);
+
+/* ---------------- Marketing AI (Bloco 23) — administração da plataforma ----------------
+ * Tabelas sem workspace de cliente: RLS ativado e nenhuma política para app_user, ou seja,
+ * só o servidor (papel de sistema) lê e grava, depois de verificar o administrador no backend. */
+
+const mktUser = (name: string) => uuid(name).references(() => users.id, { onDelete: "set null" });
+
+/** Administradores da plataforma. Donos vêm de PLATFORM_ADMIN_EMAILS; analistas são concedidos por um dono. */
+export const mktAdmins = pgTable("mkt_admins", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  role: text("role", { enum: ["owner", "analyst"] }).notNull(),
+  permissions: jsonb("permissions").notNull().default(sql`'{}'::jsonb`),
+  source: text("source", { enum: ["env", "granted"] }).notNull(),
+  grantedBy: mktUser("granted_by"),
+  createdAt: createdAt(),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+});
+
+/** Configurações do módulo (perfil do negócio, preços de referência, relatórios automáticos, memória). */
+export const mktSettings = pgTable("mkt_settings", {
+  id: text("id").primaryKey(),
+  data: jsonb("data").notNull(),
+  updatedBy: mktUser("updated_by"),
+  updatedAt: updatedAt(),
+});
+
+/** Custos operacionais informados pelo administrador (infraestrutura, ferramentas, marketing…). */
+export const mktCosts = pgTable(
+  "mkt_costs",
+  {
+    id: id(),
+    category: text("category", { enum: ["infrastructure", "tools", "marketing", "staff", "ai_other", "other"] }).notNull(),
+    description: text("description").notNull(),
+    amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+    periodStart: text("period_start").notNull(),
+    periodEnd: text("period_end").notNull(),
+    createdBy: mktUser("created_by"),
+    createdAt: createdAt(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("mkt_costs_period_idx").on(t.periodStart)],
+);
+
+export const mktConversations = pgTable(
+  "mkt_conversations",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+  },
+  (t) => [index("mkt_conversations_user_idx").on(t.userId, t.updatedAt)],
+);
+
+export const mktMessages = pgTable(
+  "mkt_messages",
+  {
+    id: id(),
+    conversationId: uuid("conversation_id").notNull().references(() => mktConversations.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["user", "assistant"] }).notNull(),
+    content: text("content").notNull(),
+    status: text("status", { enum: ["pending", "done", "failed"] }).notNull().default("done"),
+    meta: jsonb("meta").notNull().default(sql`'{}'::jsonb`),
+    error: text("error"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("mkt_messages_conv_idx").on(t.conversationId, t.createdAt)],
+);
+
+/** Análises do Marketing AI (comportamento, estratégia, melhorias, financeira). */
+export const mktAnalyses = pgTable(
+  "mkt_analyses",
+  {
+    id: id(),
+    kind: text("kind", { enum: ["behavior", "strategy", "improvements", "financial"] }).notNull(),
+    title: text("title").notNull(),
+    input: jsonb("input").notNull(),
+    status: text("status", { enum: ["running", "done", "failed"] }).notNull(),
+    data: jsonb("data"),
+    error: text("error"),
+    createdBy: mktUser("created_by"),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("mkt_analyses_created_idx").on(t.createdAt)],
+);
+
+export const mktCampaigns = pgTable("mkt_campaigns", {
+  id: id(),
+  name: text("name").notNull(),
+  objective: text("objective").notNull(),
+  status: text("status", { enum: ["draft", "ready", "active", "finished", "archived"] }).notNull().default("draft"),
+  currentVersion: integer("current_version").notNull().default(0),
+  generating: boolean("generating").notNull().default(false),
+  error: text("error"),
+  createdBy: mktUser("created_by"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const mktCampaignVersions = pgTable(
+  "mkt_campaign_versions",
+  {
+    id: id(),
+    campaignId: uuid("campaign_id").notNull().references(() => mktCampaigns.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    content: jsonb("content").notNull(),
+    source: text("source", { enum: ["ai", "manual"] }).notNull(),
+    note: text("note"),
+    createdBy: mktUser("created_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("mkt_campaign_versions_uq").on(t.campaignId, t.version)],
+);
+
+/** Resultados de campanha informados pelo administrador (sem integração de anúncios/e-mail). */
+export const mktCampaignResults = pgTable(
+  "mkt_campaign_results",
+  {
+    id: id(),
+    campaignId: uuid("campaign_id").notNull().references(() => mktCampaigns.id, { onDelete: "cascade" }),
+    date: text("date").notNull(),
+    metric: text("metric").notNull(),
+    value: doublePrecision("value").notNull(),
+    source: text("source").notNull(),
+    note: text("note"),
+    createdBy: mktUser("created_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("mkt_campaign_results_idx").on(t.campaignId, t.date)],
+);
+
+export const mktCompetitors = pgTable("mkt_competitors", {
+  id: id(),
+  name: text("name").notNull(),
+  website: text("website").notNull(),
+  urls: jsonb("urls").notNull().default(sql`'[]'::jsonb`),
+  notes: text("notes").notNull().default(""),
+  createdBy: mktUser("created_by"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+});
+
+export const mktCompetitorAnalyses = pgTable(
+  "mkt_competitor_analyses",
+  {
+    id: id(),
+    competitorId: uuid("competitor_id").notNull().references(() => mktCompetitors.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["running", "done", "failed"] }).notNull(),
+    pages: jsonb("pages").notNull().default(sql`'[]'::jsonb`),
+    data: jsonb("data"),
+    error: text("error"),
+    createdBy: mktUser("created_by"),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("mkt_competitor_analyses_idx").on(t.competitorId, t.createdAt)],
+);
+
+export const mktReports = pgTable(
+  "mkt_reports",
+  {
+    id: id(),
+    kind: text("kind", { enum: ["daily", "weekly", "monthly", "custom"] }).notNull(),
+    title: text("title").notNull(),
+    periodFrom: text("period_from").notNull(),
+    periodTo: text("period_to").notNull(),
+    status: text("status", { enum: ["running", "done", "failed"] }).notNull(),
+    data: jsonb("data"),
+    error: text("error"),
+    /** null = gerado automaticamente pelo agendador. */
+    createdBy: mktUser("created_by"),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("mkt_reports_created_idx").on(t.createdAt), uniqueIndex("mkt_reports_auto_uq").on(t.kind, t.periodFrom, t.periodTo).where(sql`created_by IS NULL`)],
+);
+
+/** Recomendações (com justificativa, impacto esperado e prioridade) e a decisão do administrador. */
+export const mktRecommendations = pgTable(
+  "mkt_recommendations",
+  {
+    id: id(),
+    sourceType: text("source_type", { enum: ["analysis", "report", "competitor"] }).notNull(),
+    sourceId: uuid("source_id").notNull(),
+    area: text("area").notNull(),
+    title: text("title").notNull(),
+    rationale: text("rationale").notNull(),
+    expectedImpact: text("expected_impact").notNull(),
+    priority: text("priority", { enum: ["high", "medium", "low"] }).notNull(),
+    evidence: jsonb("evidence").notNull().default(sql`'[]'::jsonb`),
+    status: text("status", { enum: ["open", "accepted", "dismissed", "done"] }).notNull().default("open"),
+    decidedBy: mktUser("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionNote: text("decision_note"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("mkt_recommendations_status_idx").on(t.status, t.createdAt)],
+);
+
+/** Ações que exigem aprovação do administrador (preços, planos, promoções, envios, publicações, despesas). */
+export const mktActions = pgTable(
+  "mkt_actions",
+  {
+    id: id(),
+    type: text("type", { enum: ["price_change", "plan_change", "promotion", "send_campaign", "publish_content", "commercial_setting", "expense"] }).notNull(),
+    title: text("title").notNull(),
+    rationale: text("rationale").notNull(),
+    payload: jsonb("payload").notNull().default(sql`'{}'::jsonb`),
+    origin: text("origin").notNull(),
+    status: text("status", { enum: ["pending", "approved", "rejected", "cancelled"] }).notNull().default("pending"),
+    requestedBy: mktUser("requested_by"),
+    decidedBy: mktUser("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decisionNote: text("decision_note"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("mkt_actions_status_idx").on(t.status, t.createdAt)],
+);
+
+/** Auditoria: consultas e ações administrativas relevantes. */
+export const mktAudit = pgTable(
+  "mkt_audit",
+  {
+    id: id(),
+    userId: mktUser("user_id"),
+    action: text("action").notNull(),
+    targetType: text("target_type"),
+    targetId: text("target_id"),
+    detail: text("detail").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("mkt_audit_created_idx").on(t.createdAt)],
 );

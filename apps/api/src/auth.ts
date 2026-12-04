@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import { asSystem, users, workspaceMembers, workspaces, type Database } from "@seo-master/db";
 import type { Actor } from "@seo-master/module-ideas";
@@ -45,7 +45,8 @@ export function createDevAuth(db: Database) {
         .select({ workspaceId: workspaceMembers.workspaceId, workspaceName: workspaces.name })
         .from(workspaceMembers)
         .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
-        .where(eq(workspaceMembers.userId, user.id))
+        // O workspace interno da plataforma (Marketing AI) nunca é o workspace da sessão.
+        .where(and(eq(workspaceMembers.userId, user.id), eq(workspaces.kind, "customer")))
         .limit(1),
     );
     if (!row) throw new UnauthorizedError();
