@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 04/12/2026 (Bloco 23 — Marketing AI e Admin Panel concluídos). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 04/12/2026 (Bloco 24 — Desktop Automation concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -28,6 +28,7 @@
 | 21 | SEO Master Workspace (tarefas, agenda, calendário editorial) | ✅ Concluído (avisos no app e no Telegram; e-mail não configurado) |
 | 22 | Telegram AI (bot oficial) | ✅ Concluído (Bot API oficial pronta para `TELEGRAM_BOT_TOKEN`; não testado com o Telegram real) |
 | 23 | Marketing AI + Admin Panel (administrador da plataforma) | ✅ Concluído (sem integração de pagamentos: receita, MRR e conversão aparecem como indisponíveis) |
+| 24 | Desktop Automation (aplicativo desktop, extensão do navegador, aprovações) | ✅ MVP seguro concluído (sem instaladores assinados nem publicação na Chrome Web Store) |
 
 **Testes:** 157 testes automatizados + 19 suítes E2E no navegador (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI, Marketing AI), todos passando após o Bloco 23.
 
@@ -258,6 +259,20 @@ Detalhes em `docs/modules/YOUTUBE-ANALYTICS.md` (inclui o que a documentação o
 **Arquivos criados (Bloco 19):** `packages/contracts/src/analytics.ts`, `packages/agent-core/src/analytics.ts`, `packages/ui/src/components/Charts.tsx`, `modules/analytics/**` (crypto, google, periods, service, queries, reports, routes, testing; ui/: api, parts, AnalyticsHome, ConnectionPage, VideoPage, ReportsTab; test/analytics.test.ts), `packages/db/migrations/0034_youtube_analytics.sql`, `0035_youtube_analytics_rls.sql`, `apps/web/components/AnalyticsRoutes.tsx`, `apps/web/app/(platform)/metricas/**`, `e2e/analytics.cjs`, `docs/modules/YOUTUBE-ANALYTICS.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, `packages/contracts/src/{index,spyseo}.ts`, `packages/agents/src/{system,types,executor}.ts`, `packages/agent-core/src/{execute,tasks,index}.ts`, `packages/ui/src/{index,icons}.ts`, `modules/sigma/src/{engine,service}.ts`, `modules/shorts/src/service.ts`, `modules/spyseo/src/{service,routes}.ts`, `modules/spyseo/src/ui/{api,charts,ChannelPage,ReportView}.tsx`, `modules/spyseo/test/spyseo.test.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/{app,config}.ts`, `apps/api/test/e2e-server.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/README.md`.
 
+### Bloco 24 — Desktop Automation (`modules/automation`, `apps/desktop`, `apps/extension`, rota `/automacao`)
+Detalhes, MVP seguro e limites do aplicativo em `docs/modules/DESKTOP-AUTOMATION.md`. Agentes executam tarefas autorizadas no computador e no navegador do usuário, sempre por um catálogo fechado de operações validado no servidor.
+- **Servidor:** pareamento por código (10 min, uso único, hash) → token por dispositivo (só hash no banco, revogável); plano do agente pelo Agent Core feito antes de ler conteúdo externo e validado por inteiro; fila no Postgres com reivindicação e lease (sem duplicidade; dispositivo offline pausa), chave de idempotência, limite por hora, retomada após reinício; aprovações por grupo de etapas; auditoria completa.
+- **Catálogo:** 14 operações (arquivos, páginas, resumo por IA, documento no projeto). Publicar, enviar mensagens, alterar configurações, finanças, credenciais e executar programas não existem como operação.
+- **Agentes:** Sigma (todas), Script, SEO, Thumbnail Architect, Shorts Architect e Research Agent, cada um com seu subconjunto; o usuário restringe por agente, operação e aplicação.
+- **Autonomia:** Manual (padrão), Supervisionado, Autonomia limitada; nunca ultrapassa as permissões; destrutivas sempre pedem aprovação; regras recalculadas a cada etapa.
+- **Aplicativo desktop** (Electron + linha de comando, mesmo núcleo; Windows/macOS/Linux): só pastas escolhidas nele (somente leitura por padrão), realpath e links simbólicos recusados, padrões sensíveis bloqueados, lixeira própria, cópia de segurança, token no chaveiro do sistema (arquivo 0600 quando não há chaveiro, com aviso).
+- **Extensão** (Chrome/Edge, MV3): lê páginas e preenche formulários só nos domínios permitidos (no SEO Master e no navegador), aviso com "Parar" na aba, recusa captcha/senha/cartão/campos ocultos, nunca envia formulários.
+- **Interface:** Visão geral, Automações, Execuções em andamento, Central de aprovações, Aplicações conectadas, Permissões, Histórico (filtros por agente, projeto, aplicação, data e situação + auditoria) e Configurações; painel "Automações" no Agent Canvas; "Automatizar" na tarefa do Workspace; resultados no projeto, comentários e conclusão da tarefa, notificações.
+- Banco: migrações `0042`, `0043` (8 tabelas `auto_*` com RLS por usuário).
+
+**Arquivos criados (Bloco 24):** `modules/automation/` (`package.json`, `tsconfig.json`, `vitest.config.ts`, `src/{deps,policy,devices,service,routes,index}.ts`, `src/ui/{api.ts,parts.tsx,Tabs.tsx,AutomationHome.tsx,index.ts}`, `test/automation.test.ts`), `apps/desktop/` (`package.json`, `tsconfig.json`, `vitest.config.ts`, `build.mjs`, `src/core/{config,client,executor,runner}.ts`, `src/cli.ts`, `src/electron/{main,preload}.ts`, `src/renderer/{index.html,style.css,app.ts}`, `test/executor.test.ts`), `apps/extension/` (`package.json`, `tsconfig.json`, `build.mjs`, `static/{manifest.json,popup.html,popup.css}`, `src/{background,page,popup}.ts`), `packages/contracts/src/automation.ts`, `packages/db/migrations/0042_desktop_automation.sql`, `0043_desktop_automation_rls.sql`, `modules/canvas/src/ui/AutomationsPanel.tsx`, `apps/web/app/(platform)/automacao/page.tsx`, `apps/web/components/AutomationRoutes.tsx`, `e2e/automation.cjs`, `e2e/desktop-electron.cjs`, `docs/modules/DESKTOP-AUTOMATION.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, `packages/contracts/src/index.ts`, `packages/ui/src/icons.ts`, `modules/canvas/src/ui/CanvasBoard.tsx`, `modules/workspace/src/ui/hub/TaskPanel.tsx`, `apps/api/src/app.ts`, `apps/api/test/e2e-server.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `pnpm-lock.yaml`, `.gitignore`, `e2e/README.md`, `PROGRESSO.md`.
+
 ### Bloco 23 — Marketing AI e Admin Panel (`modules/marketing`, rotas `/marketing` e `/admin`)
 Detalhes em `docs/modules/MARKETING-AI.md`. Agente exclusivo do administrador da plataforma, executado pelo Agent Core (identidade de sistema `marketing-ai`, oculta dos clientes) num workspace interno.
 - **Acesso:** donos por `PLATFORM_ADMIN_EMAILS`; analistas concedidos por donos com permissões (financeiro, campanhas, concorrentes, decisões). Verificação no backend em todas as rotas (403); tabelas `mkt_*` com RLS sem política para usuários comuns; menu visível só para administradores.
@@ -397,6 +412,15 @@ Configurar as credenciais e validar com dados reais: Anthropic (IA), YouTube Dat
 OAuth do Google para o YouTube Analytics (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`,
 `GOOGLE_OAUTH_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`), com um canal real de usuário de teste. Depois: publicação e
 agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot do Telegram com token real (Bloco 22).
+
+### Pendências do Bloco 24
+- [ ] Instaladores assinados do aplicativo desktop (electron-builder: .exe com assinatura, .dmg notarizado, AppImage/.deb) e atualização automática.
+- [ ] Publicar a extensão na Chrome Web Store / Edge Add-ons (hoje: carregar sem compactação).
+- [ ] Testar o chaveiro do sistema em Windows, macOS e Linux com desktop real (neste ambiente não há chaveiro; o app usou o arquivo 0600 e avisou).
+- [ ] Rodar o binário do Electron exige aprovar o script de instalação (`pnpm approve-builds`).
+- [ ] Integrações oficiais com aplicativos externos (Google Drive, Docs, YouTube Studio etc.) por API — fora do MVP; hoje só arquivos locais e páginas.
+- [ ] Fila distribuída e agendador fora do processo para vários servidores.
+- [ ] Avaliar o planejamento com o Claude real (verificado com o planejador de teste).
 
 ### Pendências do Bloco 23
 - [ ] Integração de pagamentos (Stripe, Mercado Pago ou Asaas) para MRR, receita, novas assinaturas, cancelamentos, conversão e margem real — hoje indisponíveis ou estimados.
