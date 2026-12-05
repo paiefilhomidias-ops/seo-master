@@ -1,7 +1,8 @@
 import { and, eq } from "drizzle-orm";
-import { AIError, DEFAULT_MODEL, ProviderHealth, modelSpec, priceOf, providerById, providerOfModel, type AIMessage, type AIProvider, type StructuredRequest, type StructuredResult } from "@seo-master/ai";
+import { AIError, DEFAULT_MODEL, ProviderHealth, modelSpec, providerById, providerOfModel, type AIMessage, type AIProvider, type StructuredRequest, type StructuredResult } from "@seo-master/ai";
 import { SECURITY_RULES, runOptions, systemAgent, systemPrompt, type AgentDefinition, type HireSettings } from "@seo-master/agents";
-import { InsufficientCreditsError, type CreditGate } from "@seo-master/billing";
+import { InsufficientCreditsError, costMicroUsd, currentRules, type CreditGate } from "@seo-master/billing";
+import type { BillingResource } from "@seo-master/contracts";
 import { agentRuns, withUser, type Database, type Tx } from "@seo-master/db";
 import { CoreError } from "./errors";
 
@@ -41,6 +42,10 @@ export type ExecuteRequest<T> = {
   tools?: CoreTool[];
   /** Mesma chave = mesma execução: se já concluiu, o resultado é reaproveitado (sem nova cobrança). */
   idempotencyKey?: string;
+  /** Projeto do consumo (histórico e filtros da carteira). */
+  projectId?: string | null;
+  /** Recurso cobrado (padrão: "research" com pesquisa na internet, senão "text"). */
+  resource?: BillingResource;
   signal?: AbortSignal;
 };
 
@@ -131,12 +136,15 @@ export class AgentCore {
       if (prev?.status === "running" && Date.now() - new Date(prev.createdAt).getTime() < 10 * 60_000) throw new CoreError("conflict", "Esta execução já está em andamento.");
     }
 
-    // 3. Créditos e limites do agente.
+    // 3. Plano, agente, limites e créditos para o custo PREVISTO — antes de qualquer chamada.
+    const resource: BillingResource = req.resource ?? (req.webResearch || (req.webResearch === undefined && def && runOptions(def).webResearch) ? "research" : "text");
+    const estimate = this.estimate(req, resource);
+    const planAgent = req.agent.kind === "system" ? null : req.agent.def.slug;
     await this.tx(actor, async (tx) => {
       try {
-        await this.deps.credits.assertCanSpend(tx, actor.workspaceId);
+        await this.deps.credits.assertCanSpend(tx, actor.workspaceId, { resource, estimate, agentSlug: planAgent });
       } catch (e) {
-        if (e instanceof InsufficientCreditsError) throw new CoreError("insufficient_credits", e.message);
+        if (e instanceof InsufficientCreditsError) throw new CoreError("insufficient_credits", e.message, e.block);
         throw e;
       }
       if (req.agent.kind === "hired" && def?.limits) {
@@ -162,7 +170,8 @@ export class AgentCore {
     const opts = def ? runOptions(def) : null;
     const tools = [...new Set([...(req.tools ?? []), ...(req.webResearch || (req.webResearch === undefined && opts?.webResearch) ? (["web_research"] as const) : [])])];
 
-    // 5. Registro da execução.
+    // 5. Registro da execução e reserva do custo previsto (liberada se a execução falhar).
+    let holdId: string | null = null;
     const runId = await this.tx(actor, async (tx) => {
       const [r] = await tx
         .insert(agentRuns)
@@ -184,6 +193,14 @@ export class AgentCore {
           tools,
         })
         .returning({ id: agentRuns.id });
+      if (this.deps.credits.reserve) {
+        try {
+          holdId = await this.deps.credits.reserve(tx, actor, { resource, estimate, purpose: req.purpose, agentSlug: planAgent, projectId: req.projectId ?? null, key: `run:${r!.id}` });
+        } catch (e) {
+          if (e instanceof InsufficientCreditsError) throw new CoreError("insufficient_credits", e.message, e.block);
+          throw e;
+        }
+      }
       return r!.id;
     });
 
@@ -208,7 +225,7 @@ export class AgentCore {
           signal: req.signal,
         });
         this.health.success(providerId(model));
-        return await this.finish(actor, req, runId, res, { started, attempts, fallbackUsed: fallbackUsed || (res.usage.model !== "fake" && Boolean(models.fallback) && res.usage.model.startsWith(models.fallback!)), requested: models.primary });
+        return await this.finish(actor, req, runId, res, { holdId, resource, started, attempts, fallbackUsed: fallbackUsed || (res.usage.model !== "fake" && Boolean(models.fallback) && res.usage.model.startsWith(models.fallback!)), requested: models.primary });
       } catch (e) {
         lastError = e;
         const ai = e instanceof AIError ? e : null;
@@ -225,12 +242,20 @@ export class AgentCore {
         await sleep(retry.baseDelayMs * 2 ** (attempts - 1));
       }
     }
-    throw await this.fail(actor, runId, lastError, started, attempts);
+    throw await this.fail(actor, runId, lastError, started, attempts, holdId);
   }
 
-  private async finish<T>(actor: CoreActor, req: ExecuteRequest<T>, runId: string, res: StructuredResult<T>, m: { started: number; attempts: number; fallbackUsed: boolean; requested: string }): Promise<ExecuteResult<T>> {
-    const price = priceOf(res.usage.model);
-    const cost = Math.round(((res.usage.inputTokens / 1e6) * price.inputPerM + (res.usage.outputTokens / 1e6) * price.outputPerM) * 1e6);
+  /** Custo previsto: entrada (≈ 1 token a cada 3,5 caracteres) + saída reservada (limitada a maxTokens). */
+  private estimate<T>(req: ExecuteRequest<T>, resource: BillingResource) {
+    if (!this.deps.credits.estimate) return 0;
+    const chars = (this.systemFor(req.agent, req.system, req.identityOnly) ?? "").length + JSON.stringify(req.messages).length;
+    const out = Math.min(req.maxTokens ?? 16_000, currentRules().reserveOutputTokens);
+    const model = req.model ?? req.userModel ?? DEFAULT_MODEL;
+    return this.deps.credits.estimate({ provider: providerOfModel(model)?.id ?? this.deps.ai.id, model, inputTokens: Math.ceil(chars / 3.5), outputTokens: out }, resource);
+  }
+
+  private async finish<T>(actor: CoreActor, req: ExecuteRequest<T>, runId: string, res: StructuredResult<T>, m: { holdId: string | null; resource: BillingResource; started: number; attempts: number; fallbackUsed: boolean; requested: string }): Promise<ExecuteResult<T>> {
+    const cost = costMicroUsd(currentRules(), res.usage);
     const durationMs = Date.now() - m.started;
     const summary = summarize(res.data);
     const credits = await this.tx(actor, async (tx) => {
@@ -241,6 +266,10 @@ export class AgentCore {
         agentSlug: req.agent.kind === "system" ? null : req.agent.def.slug,
         hireId: req.agent.kind === "hired" ? req.agent.hireId : null,
         taskKey: req.ref?.taskKey ?? null,
+        resource: m.resource,
+        projectId: req.projectId ?? null,
+        holdId: m.holdId,
+        idempotencyKey: `run:${runId}`,
       });
       await tx
         .update(agentRuns)
@@ -264,7 +293,7 @@ export class AgentCore {
     return { ...res, runId, credits, model: res.usage.model, fallbackUsed: m.fallbackUsed, durationMs, attempts: m.attempts, reused: false };
   }
 
-  private async fail(actor: CoreActor, runId: string, e: unknown, started: number, attempts: number) {
+  private async fail(actor: CoreActor, runId: string, e: unknown, started: number, attempts: number, holdId: string | null = null) {
     const ai = e instanceof AIError ? e : null;
     const err =
       e instanceof CoreError
@@ -278,12 +307,14 @@ export class AgentCore {
               : ai
                 ? new CoreError("ai_unavailable", ai.message)
                 : new CoreError("internal", (e as Error)?.message ?? "Falha inesperada.");
-    await this.tx(actor, (tx) =>
-      tx
+    await this.tx(actor, async (tx) => {
+      // Falha ou interrupção: a reserva é liberada (nada é cobrado).
+      if (holdId && this.deps.credits.release) await this.deps.credits.release(tx, holdId, `${err.code}: ${err.message}`.slice(0, 500));
+      await tx
         .update(agentRuns)
         .set({ status: err.code === "cancelled" ? "cancelled" : "failed", errorCode: err.code, error: err.message.slice(0, 1_000), attempts, durationMs: Date.now() - started, finishedAt: new Date() })
-        .where(eq(agentRuns.id, runId)),
-    ).catch((x) => this.deps.log?.warn?.({ err: x }, "falha ao registrar erro da execução"));
+        .where(eq(agentRuns.id, runId));
+    }).catch((x) => this.deps.log?.warn?.({ err: x }, "falha ao registrar erro da execução"));
     return err;
   }
 }

@@ -436,9 +436,9 @@ export class VoiceService {
   }
 
   /** Limite de créditos da narração: gasto registrado + estimativa da operação não pode passar do limite. */
-  protected async assertBudget(tx: Tx, a: Actor, p: ProjectRow, estimate: number) {
+  protected async assertBudget(tx: Tx, a: Actor, p: ProjectRow, estimate: number, resource: "voice" | "audio" = "voice") {
     try {
-      await this.d.credits.assertCanSpend(tx, a.workspaceId);
+      await this.d.credits.assertCanSpend(tx, a.workspaceId, { resource, estimate });
     } catch (e) {
       if (e instanceof InsufficientCreditsError) throw new VoiceError("insufficient_credits", e.message);
       throw e;
@@ -610,7 +610,7 @@ export class VoiceService {
       const targets = input.full ? [] : dto.segments.filter((s) => s.current && (!input.segmentIds || input.segmentIds.includes(s.id)));
       if (!input.full && !targets.length) throw new VoiceError("conflict", "Nenhuma frase com áudio para conferir.");
       const seconds = full ? Math.ceil(full.durationMs / 1000) : targets.reduce((n, s) => n + Math.max(1, Math.ceil(s.current!.durationMs / 1000)), 0);
-      await this.assertBudget(tx, a, p, creditsFor({ model: ELEVEN_STT_MODEL, inputTokens: seconds, outputTokens: 0 }));
+      await this.assertBudget(tx, a, p, creditsFor({ model: ELEVEN_STT_MODEL, inputTokens: seconds, outputTokens: 0 }), "audio");
       const [j] = await tx.insert(voiceJobs).values({ workspaceId: a.workspaceId, voiceProjectId: pid, kind: "transcribe", input: { takeIds: targets.map((s) => s.current!.id), fullTakeIds: full ? [full.id] : [] }, createdBy: a.userId }).returning();
       return j!.id;
     });

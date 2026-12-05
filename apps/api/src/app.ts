@@ -69,13 +69,13 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const ensureGrant = async (workspaceId: string) => {
     const last = granted.get(workspaceId) ?? 0;
     if (Date.now() - last < 3_600_000) return;
-    await credits.ensureMonthlyGrant(workspaceId);
+    await credits.ensurePeriodGrant(workspaceId);
     granted.set(workspaceId, Date.now());
   };
 
   // Créditos (plano + consumo de IA) e Marketplace: o diretório de agentes é a
   // única fonte de agentes para o Sigma (contratados, ativos e autorizados por projeto).
-  const credits = new CreditService(handle.db);
+  const credits = new CreditService(handle.db, { ownerUserId: config.PLATFORM_OWNER_USER_ID || null });
   // Disponibilidade real de modelos: provedor implementado + credenciais configuradas.
   const models = modelsInfo({ anthropic: ai.available });
   const directory = new AgentDirectory({ isModelAvailable: (id) => models.some((m) => m.id === id && m.available) || !ai.available });
@@ -195,7 +195,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const marketing = new MarketingService({ db: handle.db, ai, admins: platformAdmins, health: agentCoreService.core.health, web: overrides.web, log: app.log });
   app.decorate("marketing", marketing);
   // Desktop Automation (Bloco 24): aplicativo desktop e extensão pareados; etapas validadas no servidor.
-  const automation = new AutomationService({ db: handle.db, core: agentCoreService, directory, workspace, log: app.log, leaseSeconds: overrides.automation?.leaseSeconds });
+  const automation = new AutomationService({ db: handle.db, core: agentCoreService, directory, workspace, credits, log: app.log, leaseSeconds: overrides.automation?.leaseSeconds });
   app.decorate("automation", automation);
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);

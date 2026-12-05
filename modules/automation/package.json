@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@seo-master/agent-core": "workspace:*",
+    "@seo-master/billing": "workspace:*",
     "@seo-master/contracts": "workspace:*",
     "@seo-master/db": "workspace:*",
     "@seo-master/module-workspace": "workspace:*",
@@ -27,7 +28,6 @@
   },
   "devDependencies": {
     "@seo-master/ai": "workspace:*",
-    "@seo-master/billing": "workspace:*",
     "@seo-master/config": "workspace:*",
     "@seo-master/module-agents": "workspace:*",
     "@seo-master/module-sigma": "workspace:*",

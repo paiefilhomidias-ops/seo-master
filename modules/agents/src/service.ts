@@ -176,6 +176,13 @@ export class MarketplaceService {
       const [existing] = await tx.select().from(agentHires).where(and(eq(agentHires.workspaceId, actor.workspaceId), eq(agentHires.agentSlug, slug)));
       if (existing?.status === "active") return existing.id;
       await this.assertActiveLimit(tx, actor);
+      // Agente incluído no plano e taxa de contratação (agentes iniciais: sem taxa; regra do administrador).
+      try {
+        await this.deps.credits.chargeHire(tx, actor, slug);
+      } catch (e) {
+        if (e instanceof InsufficientCreditsError) throw new MarketplaceError(e.block.kind === "credits" ? "insufficient_credits" : "plan_limit", e.message);
+        throw e;
+      }
       if (existing) {
         await tx.update(agentHires).set({ status: "active", updatedAt: new Date() }).where(eq(agentHires.id, existing.id));
         return existing.id;
@@ -425,9 +432,9 @@ export class MarketplaceService {
       const ids = [...new Set(conv.messages.flatMap((m) => m.attachments.map((a) => a.id)))];
       const fileRows = ids.length ? await tx.select().from(files).where(inArray(files.id, ids)) : [];
       try {
-        await this.deps.credits.assertCanSpend(tx, actor.workspaceId);
+        await this.deps.credits.assertCanSpend(tx, actor.workspaceId, { resource: "text", agentSlug: resolved.def.slug });
       } catch (e) {
-        if (e instanceof InsufficientCreditsError) throw new MarketplaceError("insufficient_credits", e.message);
+        if (e instanceof InsufficientCreditsError) throw new MarketplaceError(e.block.kind === "credits" ? "insufficient_credits" : "plan_limit", e.message);
         throw e;
       }
       return { conv, resolved, files: fileRows };

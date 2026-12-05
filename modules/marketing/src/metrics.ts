@@ -1,6 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
 import { ELEVEN_STT_MODEL, GEMINI_IMAGE_MODEL, priceOf } from "@seo-master/ai";
-import { PLANS } from "@seo-master/billing";
 import { MKT_COST_LABEL, type MktAvailability, type MktBehaviorDTO, type MktFailure, type MktFeatureUsage, type MktFinancialDTO, type MktFunnel, type MktKpiDTO, type MktMoney, type MktOverviewDTO, type MktPeriodInput, type MktRange, type MktSettings } from "@seo-master/contracts";
 import { asSystem, type Database, type Tx } from "@seo-master/db";
 
@@ -292,8 +291,10 @@ export class Metrics {
       const byCategory = (Object.keys(cats) as (keyof typeof cats)[]).map((c) => ({ category: c, label: cats[c], usd: Math.round(ai.filter((x) => aiCategory(x.model) === c).reduce((a, x) => a + x.usd, 0) * 10000) / 10000, calls: ai.filter((x) => aiCategory(x.model) === c).reduce((a, x) => a + x.calls, 0) }));
       const providers = [...new Set(ai.map((x) => x.provider))].map((p) => ({ provider: p, usd: Math.round(ai.filter((x) => x.provider === p).reduce((a, x) => a + x.usd, 0) * 10000) / 10000 }));
       const plans = await this.plans(tx);
-      const planKeys = [...new Set([...Object.keys(PLANS), ...plans.map((p) => p.plan)])];
-      const label = (p: string) => (PLANS as Record<string, { name: string }>)[p]?.name ?? p;
+      // Planos administrados no banco (Bloco 25); o plano efetivo de cada workspace fica em workspaces.plan.
+      const catalog = await this.q<{ slug: string; name: string }>(tx, sql`select slug, name from billing_plans where status <> 'archived' order by sort`);
+      const planKeys = [...new Set([...catalog.map((p) => p.slug), ...plans.map((p) => p.plan)])];
+      const label = (p: string) => catalog.find((c) => c.slug === p)?.name ?? p;
       const credits = planKeys.map((p) => ({ plan: p, label: label(p), credits: customerAi.filter((x) => x.plan === p).reduce((a, x) => a + x.credits, 0), workspaces: plans.find((x) => x.plan === p)?.n ?? 0 }));
       const manual = await this.manualCosts(tx, period);
       const manualTotal = manual.any ? [...manual.by.values()].reduce((a, b) => a + b, 0) : null;

@@ -1,3 +1,4 @@
+import { InsufficientCreditsError } from "@seo-master/billing";
 import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { and, asc, desc, eq, gte, inArray, lt, lte, sql, type SQL } from "drizzle-orm";
@@ -206,6 +207,7 @@ export class AutomationService {
     if (pol.rules.agents[input.agentSlug]?.enabled === false) throw new AutomationError("forbidden", "Este agente está desativado nas suas permissões de automação.");
     if (!this.d.core.core.deps.ai.available) throw new AutomationError("ai_unavailable", "A IA não está configurada neste servidor; o agente não consegue planejar a automação.");
     await this.rateLimit(actor, pol.rules);
+    await this.assertPlan(actor, input.agentSlug);
     const projectId = await this.checkLinks(actor, input.projectId, input.taskId);
     const devs = await this.pickDevices(actor, input);
     const id = randomUUID();
@@ -290,6 +292,7 @@ export class AutomationService {
     if ("error" in agent) throw new AutomationError("validation_error", agent.error);
     if (pol.rules.agents[a.agentSlug]?.enabled === false) throw new AutomationError("forbidden", "Este agente está desativado nas suas permissões de automação.");
     await this.rateLimit(actor, pol.rules);
+    await this.assertPlan(actor, a.agentSlug);
     const projectId = await this.checkLinks(actor, input.projectId === undefined ? a.projectId : input.projectId, input.taskId);
     const devs = await this.pickDevices(actor, input);
     const steps = PlannedStep.array().parse(a.steps);
@@ -378,7 +381,21 @@ export class AutomationService {
       if (next.first) await this.onStarted(next.e);
       this.track(this.runServerStep(next.e, next.step));
     }
-    if (next.kind === "completed") await this.onFinished(next.e.id);
+    if (next.kind === "completed") {
+      // Consumo da automação registrado só ao concluir (idempotente por execução).
+      const a = { userId: next.e.userId, workspaceId: next.e.workspaceId };
+      if (this.d.credits?.chargeOperation) await tx(this.d, a, (t) => this.d.credits!.chargeOperation!(t, a, "automation", { purpose: "automation.execution", refType: "auto_execution", refId: next.e.id, agentSlug: next.e.agentSlug, projectId: next.e.projectId, idempotencyKey: `auto:${next.e.id}` })).catch((err) => this.d.log?.error({ err }, "automação: registro de consumo"));
+      await this.onFinished(next.e.id);
+    }
+  }
+
+  /** Plano: limite de automações do período, agente incluído e créditos da tabela — antes de começar. */
+  private async assertPlan(actor: Actor, agentSlug: string) {
+    if (!this.d.credits) return;
+    await tx(this.d, actor, (t) => this.d.credits!.assertCanSpend(t, actor.workspaceId, { resource: "automation", agentSlug })).catch((e) => {
+      if (e instanceof InsufficientCreditsError) throw new AutomationError("forbidden", e.message);
+      throw e;
+    });
   }
 
   private async onStarted(e: ExecRow) {

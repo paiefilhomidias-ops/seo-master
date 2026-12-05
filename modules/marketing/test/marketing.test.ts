@@ -62,7 +62,7 @@ describe("Marketing AI", () => {
     await expect(admins.grant({ ...A, role: "analyst" }, analyst.email, {})).rejects.toThrow(/dono/);
     await admins.grant(A, analyst.email, { campaigns: true });
     const an = await admins.require(analyst.userId);
-    expect(an.permissions).toEqual({ financial: false, campaigns: true, competitors: false, decisions: false });
+    expect(an.permissions).toEqual({ financial: false, campaigns: true, competitors: false, decisions: false, billing: false });
     await expect(admins.require(analyst.userId, "financial")).rejects.toThrow(/permissão/);
     await expect(svc.updateSettings(an, { currency: "USD" })).rejects.toThrow(/dono/);
     await expect(admins.grant(A, "ninguem@t.dev", {})).rejects.toThrow(/Nenhum usuário/);

@@ -342,7 +342,11 @@ export class VisualService {
     const jobs = await this.tx(a, async (tx) => {
       await this.checkRefs(tx, a, input.projectId, input.channelId);
       try {
-        await this.d.credits.assertCanSpend(tx, a.workspaceId);
+        // Verificação prévia: limite de imagens do plano e créditos para o custo previsto de todas as variações
+        // (Gemini: ~1.290 tokens de saída por imagem, conforme a documentação do modelo).
+        const resource = "image" as const;
+        const per = input.engine === "image" ? (this.d.credits.estimate?.({ provider: "google", model: this.d.image.model.id, inputTokens: Math.ceil(input.prompt.length / 3.5) + 500, outputTokens: 1_290 }, resource) ?? 0) : 0;
+        await this.d.credits.assertCanSpend(tx, a.workspaceId, input.engine === "image" ? { resource, estimate: per * input.variations } : { resource: "text" });
       } catch (e) {
         if (e instanceof InsufficientCreditsError) throw new VisualError("insufficient_credits", e.message);
         throw e;
@@ -479,7 +483,7 @@ export class VisualService {
   }
 
   private async chargeImage(a: Actor, usage: { provider: string; model: string; inputTokens: number; outputTokens: number }, purpose: string, assetId: string) {
-    await this.tx(a, (tx) => this.d.credits.charge(tx, a, usage, { purpose, refType: "visual_asset", refId: assetId }));
+    await this.tx(a, (tx) => this.d.credits.charge(tx, a, usage, { purpose, refType: "visual_asset", refId: assetId, resource: /thumbnail/.test(purpose) ? "thumbnail" : "image" }));
   }
 
   /* ---------------- Fila de trabalhos ---------------- */

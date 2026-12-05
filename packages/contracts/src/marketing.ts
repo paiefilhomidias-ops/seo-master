@@ -10,13 +10,14 @@ import { z } from "zod";
 
 /* ---------------- Administradores e permissões ---------------- */
 
-export const MKT_PERMISSIONS = ["financial", "campaigns", "competitors", "decisions"] as const;
+export const MKT_PERMISSIONS = ["financial", "campaigns", "competitors", "decisions", "billing"] as const;
 export type MktPermission = (typeof MKT_PERMISSIONS)[number];
 export const MKT_PERMISSION_LABEL: Record<MktPermission, { label: string; description: string }> = {
   financial: { label: "Dados financeiros", description: "Custos, consumo de créditos, margens estimadas e relatórios financeiros." },
   campaigns: { label: "Campanhas", description: "Criar, editar e registrar resultados de campanhas." },
   competitors: { label: "Concorrentes", description: "Cadastrar concorrentes e pedir pesquisas em páginas públicas." },
   decisions: { label: "Decisões e aprovações", description: "Aprovar ou recusar ações propostas e decidir recomendações." },
+  billing: { label: "Planos e cobrança", description: "Criar e editar planos, pacotes, tabelas de créditos e custos, e ajustar saldos." },
 };
 export const MktAdminDTO = z.object({
   userId: z.string(),

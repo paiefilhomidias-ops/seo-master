@@ -259,9 +259,17 @@ export const usageEvents = pgTable(
     /** Tarefa do Sigma que gerou o consumo (Agent Canvas: consumo por tarefa). */
     taskKey: text("task_key"),
     credits: integer("credits").notNull().default(0),
+    /* Plans & Credits (Bloco 25). */
+    /** Recurso cobrado (text, research, image, thumbnail, audio, voice, video, file, automation). */
+    resource: text("resource"),
+    projectId: uuid("project_id"),
+    /** Custo ESTIMADO do provedor em micro-US$ (consumo medido × tabela de custos). */
+    costMicroUsd: bigint("cost_micro_usd", { mode: "number" }).notNull().default(0),
+    /** Conta isenta (proprietário): sem créditos, mas o custo do provedor continua registrado. */
+    exempt: boolean("exempt").notNull().default(false),
     createdAt: createdAt(),
   },
-  (t) => [index("usage_events_ws_idx").on(t.workspaceId, t.createdAt), index("usage_events_hire_idx").on(t.hireId, t.createdAt)],
+  (t) => [index("usage_events_ws_idx").on(t.workspaceId, t.createdAt), index("usage_events_hire_idx").on(t.hireId, t.createdAt), index("usage_events_created_idx").on(t.createdAt)],
 );
 
 /* ---------------- Sigma Agent ---------------- */
@@ -439,11 +447,22 @@ export const creditLedger = pgTable(
     id: id(),
     workspaceId: wsRef(),
     delta: integer("delta").notNull(),
-    reason: text("reason", { enum: ["grant", "usage", "adjustment"] }).notNull(),
+    reason: text("reason", { enum: ["grant", "usage", "adjustment", "purchase", "refund", "expire", "hire", "reversal"] }).notNull(),
     description: text("description").notNull(),
     /** Evita lançamentos duplicados (ex.: concessão mensal "grant:2026-11"). */
     idempotencyKey: text("idempotency_key"),
     usageEventId: uuid("usage_event_id"),
+    /* Plans & Credits (Bloco 25): saldo antes/depois, recurso, agente, projeto e vínculos. */
+    balanceBefore: integer("balance_before"),
+    balanceAfter: integer("balance_after"),
+    resource: text("resource"),
+    agentSlug: text("agent_slug"),
+    projectId: uuid("project_id"),
+    holdId: uuid("hold_id"),
+    paymentId: uuid("payment_id"),
+    /** completed | refunded (um estorno posterior referencia este lançamento em `reversalOf`). */
+    status: text("status", { enum: ["completed", "refunded"] }).notNull().default("completed"),
+    reversalOf: uuid("reversal_of"),
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: createdAt(),
   },
@@ -2903,4 +2922,205 @@ export const autoAudit = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("auto_audit_user_idx").on(t.userId, t.createdAt), index("auto_audit_exec_idx").on(t.executionId)],
+);
+
+/* =====================================================================
+ * Plans & Credits (Bloco 25)
+ * Catálogo (planos, pacotes, regras) é configuração da plataforma: leitura
+ * para app_user, escrita só pelo servidor (papel de sistema) em rotas de
+ * administrador. Carteira, lotes e reservas só mudam por funções do banco
+ * (débito/reserva/liberação do próprio workspace) ou pelo sistema.
+ * ===================================================================== */
+
+export const billingPlans = pgTable("billing_plans", {
+  id: id(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  priceCents: integer("price_cents"),
+  currency: text("currency").notNull().default("BRL"),
+  interval: text("interval", { enum: ["month", "year"] }).notNull().default("month"),
+  intervalCount: integer("interval_count").notNull().default(1),
+  credits: integer("credits").notNull().default(0),
+  limits: jsonb("limits").notNull().default(sql`'{}'::jsonb`),
+  features: text("features").array().notNull().default(sql`'{}'::text[]`),
+  agents: text("agents").array().notNull().default(sql`'{*}'::text[]`),
+  restrictions: text("restrictions").notNull().default(""),
+  rollover: boolean("rollover").notNull().default(false),
+  status: text("status", { enum: ["draft", "active", "inactive", "archived"] }).notNull().default("draft"),
+  isDefault: boolean("is_default").notNull().default(false),
+  sort: integer("sort").notNull().default(0),
+  stripeProductId: text("stripe_product_id"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const billingPacks = pgTable("billing_packs", {
+  id: id(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  credits: integer("credits").notNull(),
+  priceCents: integer("price_cents"),
+  currency: text("currency").notNull().default("BRL"),
+  validityDays: integer("validity_days"),
+  rules: jsonb("rules").notNull().default(sql`'{}'::jsonb`),
+  status: text("status", { enum: ["active", "inactive", "archived"] }).notNull().default("inactive"),
+  sort: integer("sort").notNull().default(0),
+  stripeProductId: text("stripe_product_id"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Regras e tabelas (créditos por recurso, custos de provedores, contratação). Uma linha: id = "main". */
+export const billingSettings = pgTable("billing_settings", {
+  id: text("id").primaryKey(),
+  data: jsonb("data").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: updatedAt(),
+});
+
+/** Saldo materializado (soma dos lotes − dívida). Travado com FOR UPDATE em cada movimento. */
+export const creditWallets = pgTable("credit_wallets", {
+  workspaceId: uuid("workspace_id").primaryKey().references(() => workspaces.id, { onDelete: "cascade" }),
+  balance: integer("balance").notNull().default(0),
+  /** Consumo que excedeu os lotes (operação já realizada no provedor); quitado pela próxima concessão. */
+  debt: integer("debt").notNull().default(0),
+  updatedAt: updatedAt(),
+});
+
+/** Lotes de créditos (plano, pacote, ajuste) com validade; o consumo usa primeiro os que vencem antes. */
+export const creditLots = pgTable(
+  "credit_lots",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    source: text("source", { enum: ["plan", "pack", "adjustment", "legacy", "refund"] }).notNull(),
+    ref: text("ref"),
+    granted: integer("granted").notNull(),
+    remaining: integer("remaining").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    paymentId: uuid("payment_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("credit_lots_ws_idx").on(t.workspaceId, t.expiresAt)],
+);
+
+/** Reservas: o custo previsto fica separado antes da operação; é liquidado (consumo real) ou liberado (falha). */
+export const creditHolds = pgTable(
+  "credit_holds",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").references(() => users.id),
+    amount: integer("amount").notNull(),
+    resource: text("resource").notNull(),
+    purpose: text("purpose").notNull(),
+    agentSlug: text("agent_slug"),
+    projectId: uuid("project_id"),
+    status: text("status", { enum: ["held", "settled", "released", "expired"] }).notNull().default("held"),
+    reason: text("reason"),
+    settledAmount: integer("settled_amount"),
+    key: text("key"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("credit_holds_ws_idx").on(t.workspaceId, t.status), uniqueIndex("credit_holds_key_uq").on(t.workspaceId, t.key)],
+);
+
+/** Assinatura atual do workspace (uma por conta). */
+export const billingSubscriptions = pgTable("billing_subscriptions", {
+  id: id(),
+  workspaceId: uuid("workspace_id").notNull().unique().references(() => workspaces.id, { onDelete: "cascade" }),
+  planId: uuid("plan_id").notNull().references(() => billingPlans.id),
+  status: text("status", { enum: ["active", "pending", "past_due", "canceled", "expired", "processing"] }).notNull(),
+  periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
+  periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+  pendingPlanId: uuid("pending_plan_id").references(() => billingPlans.id),
+  provider: text("provider", { enum: ["none", "stripe"] }).notNull().default("none"),
+  providerCustomerId: text("provider_customer_id"),
+  providerSubscriptionId: text("provider_subscription_id").unique(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  canceledAt: timestamp("canceled_at", { withTimezone: true }),
+});
+
+/** Pagamentos (assinatura e pacotes). Só o webhook assinado do provedor marca como pago. */
+export const billingPayments = pgTable(
+  "billing_payments",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    userId: uuid("user_id").references(() => users.id),
+    kind: text("kind", { enum: ["subscription", "pack"] }).notNull(),
+    status: text("status", { enum: ["pending", "processing", "paid", "failed", "canceled", "refunded"] }).notNull().default("pending"),
+    amountCents: integer("amount_cents").notNull(),
+    currency: text("currency").notNull(),
+    description: text("description").notNull(),
+    planId: uuid("plan_id").references(() => billingPlans.id),
+    packId: uuid("pack_id").references(() => billingPacks.id),
+    provider: text("provider").notNull().default("stripe"),
+    checkoutSessionId: text("checkout_session_id").unique(),
+    checkoutUrl: text("checkout_url"),
+    paymentIntentId: text("payment_intent_id"),
+    invoiceId: text("invoice_id").unique(),
+    invoiceNumber: text("invoice_number"),
+    invoiceUrl: text("invoice_url"),
+    invoicePdf: text("invoice_pdf"),
+    periodStart: timestamp("period_start", { withTimezone: true }),
+    periodEnd: timestamp("period_end", { withTimezone: true }),
+    creditsGranted: integer("credits_granted").notNull().default(0),
+    failureReason: text("failure_reason"),
+    idempotencyKey: text("idempotency_key"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+  },
+  (t) => [index("billing_payments_ws_idx").on(t.workspaceId, t.createdAt), uniqueIndex("billing_payments_idem_uq").on(t.workspaceId, t.idempotencyKey)],
+);
+
+/** Eventos de webhook já processados (idempotência: o mesmo evento nunca é aplicado duas vezes). */
+export const billingWebhookEvents = pgTable("billing_webhook_events", {
+  id: text("id").primaryKey(),
+  provider: text("provider").notNull(),
+  type: text("type").notNull(),
+  status: text("status", { enum: ["processed", "ignored", "failed"] }).notNull(),
+  error: text("error"),
+  receivedAt: createdAt(),
+});
+
+/** Auditoria administrativa (planos, pacotes, regras, ajustes de saldo, custos confirmados). */
+export const billingAudit = pgTable(
+  "billing_audit",
+  {
+    id: id(),
+    actorUserId: uuid("actor_user_id").references(() => users.id),
+    action: text("action").notNull(),
+    target: text("target").notNull(),
+    detail: jsonb("detail").notNull().default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (t) => [index("billing_audit_created_idx").on(t.createdAt)],
+);
+
+/** Custos CONFIRMADOS pelos provedores (faturas informadas pelo administrador). */
+export const providerCostEntries = pgTable(
+  "provider_cost_entries",
+  {
+    id: id(),
+    provider: text("provider").notNull(),
+    service: text("service").notNull(),
+    periodStart: text("period_start").notNull(),
+    periodEnd: text("period_end").notNull(),
+    /** Valor em micro-unidades da moeda. */
+    amountMicro: bigint("amount_micro", { mode: "number" }).notNull(),
+    currency: text("currency").notNull(),
+    reference: text("reference").notNull().default(""),
+    note: text("note").notNull().default(""),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("provider_cost_entries_period_idx").on(t.periodStart)],
 );

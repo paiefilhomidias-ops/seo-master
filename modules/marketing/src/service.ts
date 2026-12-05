@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import { AgentCore, type ExecuteRequest } from "@seo-master/agent-core";
 import type { AIMessage, AIProvider, ProviderHealth } from "@seo-master/ai";
-import { creditsFor, type CreditGate } from "@seo-master/billing";
+import { costMicroUsd, currentRules, inferResource, type CreditGate } from "@seo-master/billing";
 import {
   MKT_ACTION_LABEL, MKT_ANALYSIS_LABEL, MKT_COMPETITOR_CATEGORY_LABEL, MKT_REC_AREA_LABEL, MKT_STRATEGY_LABEL, MktAnalysisAI, MktCampaignContent, MktChatAI, MktCompetitorAI, MktReportAI, MktSettings,
   type AdminSummaryDTO, type CreateMktAnalysis, type CreateMktCost, type MktActionDTO, type MktActionType, type MktAnalysisDTO, type MktAuditDTO, type MktCampaignDTO, type MktCompetitorAnalysisDTO, type MktCompetitorDTO,
@@ -32,9 +32,10 @@ const MAX_PAGE_CHARS = 12_000;
 export class InternalCredits implements CreditGate {
   async assertCanSpend() {}
   async charge(tx: Tx, actor: { userId: string; workspaceId: string }, usage: Parameters<CreditGate["charge"]>[2], meta: Parameters<CreditGate["charge"]>[3]) {
-    const credits = creditsFor(usage);
-    await tx.insert(usageEvents).values({ workspaceId: actor.workspaceId, userId: actor.userId, provider: usage.provider, model: usage.model, purpose: meta.purpose, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, refType: meta.refType ?? null, refId: meta.refId ?? null, agentSlug: meta.agentSlug ?? null, credits });
-    return credits;
+    // Workspace interno da plataforma: sem créditos (isento), mas o custo do provedor é registrado.
+    const resource = meta.resource ?? inferResource(usage, meta.purpose);
+    await tx.insert(usageEvents).values({ workspaceId: actor.workspaceId, userId: actor.userId, provider: usage.provider, model: usage.model, purpose: meta.purpose, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, refType: meta.refType ?? null, refId: meta.refId ?? null, agentSlug: meta.agentSlug ?? null, credits: 0, resource, costMicroUsd: costMicroUsd(currentRules(), usage), exempt: true });
+    return 0;
   }
   async hireUsageToday() {
     return 0;

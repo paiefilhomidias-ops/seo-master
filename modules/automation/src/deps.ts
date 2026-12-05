@@ -1,3 +1,4 @@
+import type { CreditGate } from "@seo-master/billing";
 import type { AgentCoreService, AgentResolverPort } from "@seo-master/agent-core";
 import { withUser, type Database, type Tx } from "@seo-master/db";
 import type { WorkspaceService } from "@seo-master/module-workspace";
@@ -12,6 +13,8 @@ export type AutomationDeps = {
   log?: { error: (obj: unknown, msg?: string) => void; info?: (obj: unknown, msg?: string) => void; warn?: (obj: unknown, msg?: string) => void };
   /** Tempo de posse de uma etapa pelo dispositivo antes de a execução ser pausada por falta de resposta. */
   leaseSeconds?: number;
+  /** Plans & Credits: limite de automações do plano e créditos da tabela (verificados antes; registrados ao concluir). */
+  credits?: CreditGate;
 };
 
 export class AutomationError extends Error {

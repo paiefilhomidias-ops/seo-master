@@ -35,6 +35,15 @@ const Env = z.object({
   APP_PUBLIC_URL: z.string().url().optional(),
   /** Marketing AI / Admin Panel: e-mails (separados por vírgula) dos DONOS da plataforma. Vazio = ninguém tem acesso administrativo. */
   PLATFORM_ADMIN_EMAILS: z.string().default(""),
+  /**
+   * Plans & Credits: id (UUID) do usuário PROPRIETÁRIO da plataforma. Só vale junto com o e-mail em
+   * PLATFORM_ADMIN_EMAILS (dono ativo) e para o workspace que ele criou: acesso interno ilimitado, sem
+   * cobrança de créditos — o custo real dos provedores continua registrado. Vazio = ninguém isento.
+   */
+  PLATFORM_OWNER_USER_ID: z.union([z.uuid(), z.literal("")]).default(""),
+  /** Stripe (pagamentos): chave secreta (sk_...) e segredo do endpoint de webhook (whsec_...). Sem eles, compras ficam indisponíveis. */
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
   SEO_MASTER_AI_MODEL: z.string().default("claude-opus-5-5"),
   MAX_UPLOAD_MB: z.coerce.number().default(25),
 });

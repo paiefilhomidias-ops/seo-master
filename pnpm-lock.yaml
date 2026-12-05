@@ -395,6 +395,9 @@ importers:
       '@seo-master/agent-core':
         specifier: workspace:*
         version: link:../../packages/agent-core
+      '@seo-master/billing':
+        specifier: workspace:*
+        version: link:../../packages/billing
       '@seo-master/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -420,9 +423,6 @@ importers:
       '@seo-master/ai':
         specifier: workspace:*
         version: link:../../packages/ai
-      '@seo-master/billing':
-        specifier: workspace:*
-        version: link:../../packages/billing
       '@seo-master/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -748,6 +748,58 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@electric-sql/pglite@0.6.1)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@seo-master/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@types/node':
+        specifier: 22.20.7
+        version: 22.20.7
+      '@types/react':
+        specifier: 19.3.3
+        version: 19.3.3
+      fastify:
+        specifier: 5.12.8
+        version: 5.12.8
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
+  modules/plans:
+    dependencies:
+      '@seo-master/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
+      '@seo-master/billing':
+        specifier: workspace:*
+        version: link:../../packages/billing
+      '@seo-master/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@seo-master/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@seo-master/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@tanstack/react-query':
+        specifier: 5.108.4
+        version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.6.1)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      stripe:
+        specifier: 23.2.0
+        version: 23.2.0(@types/node@22.20.7)
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1435,6 +1487,9 @@ importers:
       '@seo-master/ai':
         specifier: workspace:*
         version: link:../ai
+      '@seo-master/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@seo-master/db':
         specifier: workspace:*
         version: link:../db
@@ -3650,6 +3705,15 @@ packages:
     resolution: {integrity: sha512-laJTa3Jb+VQpaC6DseHhF7dXVqHTfJPCRDaEbid/drOhgitgYku/letMUqOXFoWV0zIIUbjpdH2t+tYj4bQMRQ==}
     engines: {node: '>=8'}
 
+  stripe@23.2.0:
+    resolution: {integrity: sha512-0W0J4yA9qFO2rnF61v8Y62OiO2SmAR+Cv04VJaFUMpCxiq8lG5bxEYbeSMSpMDR9ofFZGd+Z/iUIgSFbOolmUw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@types/node': '>=20'
+    peerDependenciesMeta:
+      '@types/node':
+        optional: true
+
   styled-jsx@5.1.6:
     resolution: {integrity: sha512-qSVyDTeMotdvQYoHWLNGwRFJHC+i+ZvdBRYosOFgC+Wg1vx4frN2/RG/NA7SYqqvKNLf39P2LSRA2pu6n0XYZA==}
     engines: {node: '>= 12.0.0'}
@@ -5618,6 +5682,10 @@ snapshots:
   strip-indent@3.0.0:
     dependencies:
       min-indent: 1.0.1
+
+  stripe@23.2.0(@types/node@22.20.7):
+    optionalDependencies:
+      '@types/node': 22.20.7
 
   styled-jsx@5.1.6(react@19.3.1):
     dependencies:

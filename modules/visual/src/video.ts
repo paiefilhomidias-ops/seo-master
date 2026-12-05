@@ -1,3 +1,4 @@
+import { InsufficientCreditsError } from "@seo-master/billing";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
@@ -190,6 +191,13 @@ export class VideoStudioService extends VisualService {
       if (!tl.scenes.length) throw new VisualError("conflict", "Adicione ao menos uma cena antes de exportar.");
       const active = await tx.select({ id: visualJobs.id }).from(visualJobs).where(and(eq(visualJobs.videoId, id), inArray(visualJobs.status, ["queued", "running"])));
       if (active.length) throw new VisualError("conflict", "Já existe uma exportação deste vídeo em andamento.");
+      // Limite de vídeos do plano e créditos da tabela de renderização, antes de enfileirar.
+      try {
+        await this.d.credits.assertCanSpend(tx, a.workspaceId, { resource: "video" });
+      } catch (e) {
+        if (e instanceof InsufficientCreditsError) throw new VisualError("insufficient_credits", e.message);
+        throw e;
+      }
       const [j] = await tx.insert(visualJobs).values({ workspaceId: a.workspaceId, kind: "video", input: { revision: v.revision, name: v.name }, videoId: id, createdBy: a.userId }).returning();
       return j!.id;
     });
@@ -226,6 +234,8 @@ export class VideoStudioService extends VisualService {
       const out = join(dir, "video.mp4");
       await assembleVideo(parts, scenes, audio, video.durationSec, out);
       const f = await this.storeFile(a, null, { path: out, name: `${video.name.replace(/[^\w\- ]+/g, "").trim() || "video"}.mp4`, mimeType: "video/mp4" });
+      // Consumo registrado só com o vídeo pronto (falha/cancelamento não cobra). Idempotente por trabalho.
+      await this.tx(a, (tx) => this.d.credits.chargeOperation?.(tx, a, "video", { purpose: "visual.video.export", refType: "visual_video", refId: job.videoId!, idempotencyKey: `video:${job.id}` }) ?? Promise.resolve(0));
       return { fileId: f.id, durationSec: video.durationSec, revision: video.revision };
     });
   }
