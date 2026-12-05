@@ -19,3 +19,4 @@ export * from "./telegram";
 export * from "./marketing";
 export * from "./automation";
 export * from "./billing";
+export * from "./admin";

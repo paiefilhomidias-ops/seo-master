@@ -84,6 +84,7 @@ export class DeviceService {
     return asSystem(this.d.db, async (t) => {
       const [dev] = await t.select().from(autoDevices).where(eq(autoDevices.tokenHash, h));
       if (!dev || dev.revokedAt) throw new AutomationError("unauthorized", "Dispositivo desconectado. Pareie novamente.");
+      if (this.d.isSuspended?.(dev.userId)) throw new AutomationError("forbidden", "A conta deste dispositivo está suspensa.");
       const [mem] = await t.select().from(workspaceMembers).where(and(eq(workspaceMembers.userId, dev.userId), eq(workspaceMembers.workspaceId, dev.workspaceId)));
       if (!mem) {
         await t.update(autoDevices).set({ revokedAt: new Date(), revokedReason: "O usuário perdeu o acesso ao workspace." }).where(eq(autoDevices.id, dev.id));

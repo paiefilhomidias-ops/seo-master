@@ -197,6 +197,10 @@ export class TelegramBot {
     // Identidade verificada a cada atualização: o id numérico enviado pelo Telegram precisa ter vínculo ativo.
     const link = await this.links.byTelegram(from.id);
     if (!link) return this.unlinked(from, chat.id, m, q);
+    if (this.d.isSuspended?.(link.userId)) {
+      await this.out.api(chat.id, "sendMessage", { text: "Sua conta do SEO Master está suspensa. Entre em contato com o suporte da plataforma." }).catch(() => undefined);
+      return;
+    }
     if (link.chatId !== chat.id) await asSystem(this.d.db, (t) => t.update(telegramLinks).set({ chatId: chat.id }).where(eq(telegramLinks.id, link.id)));
     const ctx: Ctx = {
       link: { ...link, chatId: chat.id },

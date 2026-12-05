@@ -6,7 +6,7 @@ import { agentRuns, withUser, type Database, type Tx } from "@seo-master/db";
 import type { AgentIdentityDTO, AgentRunDTO } from "@seo-master/contracts";
 import { CommsBus } from "./comms";
 import { CoreError } from "./errors";
-import { AgentCore, type CoreActor } from "./execute";
+import { AgentCore, type AgentCoreDeps, type CoreActor } from "./execute";
 import type { AgentResolverPort } from "./identity";
 import { MemoryService } from "./memory";
 import { coreStats, identityDTO, providerStatus, runDTO } from "./monitor";
@@ -25,6 +25,8 @@ export type CoreServiceDeps = {
   taskConcurrency?: number;
   /** Aviso de acontecimentos das tarefas (ex.: notificações do workspace). */
   onTaskEvent?: (e: CoreTaskEvent) => void;
+  /** Política da plataforma (Admin Panel): agentes desativados pela administração. */
+  policy?: AgentCoreDeps["policy"];
 };
 
 /**
@@ -45,7 +47,7 @@ export class AgentCoreService {
 
   constructor(private readonly deps: CoreServiceDeps) {
     for (const a of [...deps.resolver.catalog(), ...SYSTEM_AGENTS]) this.nameCache.set(a.slug, a.name);
-    this.core = new AgentCore({ db: deps.db, ai: deps.ai, credits: deps.credits, health: deps.health, retry: deps.retry, log: deps.log });
+    this.core = new AgentCore({ db: deps.db, ai: deps.ai, credits: deps.credits, health: deps.health, retry: deps.retry, log: deps.log, policy: deps.policy });
     this.memory = new MemoryService(deps.db, this.name);
     this.comms = new CommsBus(this.name);
     this.tasks = new CoreTaskService({ db: deps.db, core: this.core, resolver: deps.resolver, memory: this.memory, names: this.name, log: deps.log, concurrency: deps.taskConcurrency, onEvent: (e) => this.taskListeners.forEach((l) => l(e)) });

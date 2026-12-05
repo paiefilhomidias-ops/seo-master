@@ -59,6 +59,8 @@ export type AgentCoreDeps = {
   /** Novas tentativas para falhas técnicas transitórias. */
   retry?: { attempts: number; baseDelayMs: number };
   log?: { warn?: (obj: unknown, msg?: string) => void };
+  /** Política da plataforma (Admin Panel): retorna o motivo se o agente estiver desativado para este usuário. */
+  policy?: (actor: CoreActor, agentSlug: string, kind: "marketplace" | "custom" | "system") => string | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -122,6 +124,8 @@ export class AgentCore {
 
     // 1. Disponibilidade e permissões do agente.
     if (def && def.available === false) throw new CoreError("agent_unavailable", def.unavailableReason ?? `O agente ${def.name} está indisponível.`);
+    const blocked = this.deps.policy?.(actor, slug, agentKind(req.agent));
+    if (blocked) throw new CoreError("agent_unavailable", blocked);
     if (def) for (const t of req.tools ?? []) if (!hasTool(def, t)) throw new CoreError("permission_denied", `O agente ${def.name} não tem permissão para usar "${t === "web_research" ? "pesquisa na internet" : t === "file_reading" ? "leitura de arquivos" : t}". Habilite a ferramenta na configuração do agente.`);
     if (req.webResearch && def && !hasTool(def, "web_research")) throw new CoreError("permission_denied", `O agente ${def.name} não tem permissão para pesquisar na internet.`);
     if (!this.deps.ai.available) throw new CoreError("ai_unavailable", "A IA ainda não está configurada neste ambiente (chave da API ausente).");

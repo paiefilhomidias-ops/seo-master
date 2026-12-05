@@ -15,6 +15,8 @@ export type AutomationDeps = {
   leaseSeconds?: number;
   /** Plans & Credits: limite de automações do plano e créditos da tabela (verificados antes; registrados ao concluir). */
   credits?: CreditGate;
+  /** Admin Panel: dispositivos de contas suspensas são recusados. */
+  isSuspended?: (userId: string) => boolean;
 };
 
 export class AutomationError extends Error {

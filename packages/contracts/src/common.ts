@@ -23,6 +23,10 @@ export const SessionDTO = z.object({
   aiConfigured: z.boolean(),
   credits: z.object({ balance: z.number(), plan: z.string() }),
   /** Administrador da plataforma (Marketing AI / Admin Panel); null para usuários comuns. */
-  platformAdmin: z.object({ role: z.enum(["owner", "analyst"]), permissions: z.record(z.string(), z.boolean()) }).nullable().default(null),
+  platformAdmin: z.object({ role: z.enum(["owner", "admin", "operator", "analyst"]), permissions: z.record(z.string(), z.boolean()), principal: z.boolean().optional() }).nullable().default(null),
+  /** Estado público da plataforma (Admin Panel): identidade, módulos desativados e manutenção. Sem segredos. */
+  platform: z
+    .object({ name: z.string(), tagline: z.string(), disabledModules: z.array(z.string()), maintenance: z.object({ enabled: z.boolean(), message: z.string() }) })
+    .optional(),
 });
 export type SessionDTO = z.infer<typeof SessionDTO>;

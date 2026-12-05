@@ -35,6 +35,13 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   createdAt: createdAt(),
+  /* Admin Panel (Bloco 26). */
+  /** Último acesso (atualizado no máximo a cada 5 min por sessão). */
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  /** Conta suspensa pela administração: a API recusa a sessão (403) e os canais (Telegram, dispositivos). */
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  suspendedReason: text("suspended_reason"),
+  suspendedBy: uuid("suspended_by"),
 });
 
 export const workspaces = pgTable("workspaces", {
@@ -2519,7 +2526,7 @@ const mktUser = (name: string) => uuid(name).references(() => users.id, { onDele
 /** Administradores da plataforma. Donos vêm de PLATFORM_ADMIN_EMAILS; analistas são concedidos por um dono. */
 export const mktAdmins = pgTable("mkt_admins", {
   userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
-  role: text("role", { enum: ["owner", "analyst"] }).notNull(),
+  role: text("role", { enum: ["owner", "admin", "operator", "analyst"] }).notNull(),
   permissions: jsonb("permissions").notNull().default(sql`'{}'::jsonb`),
   source: text("source", { enum: ["env", "granted"] }).notNull(),
   grantedBy: mktUser("granted_by"),
@@ -3123,4 +3130,141 @@ export const providerCostEntries = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [index("provider_cost_entries_period_idx").on(t.periodStart)],
+);
+
+/* ---------------- Admin Panel (Bloco 26) ----------------
+ * Somente o servidor (sistema) lê e grava estas tabelas; app_user não tem acesso.
+ * Auditoria, eventos de segurança e versões de configuração são SOMENTE INCLUSÃO
+ * (gatilho recusa UPDATE/DELETE) e a auditoria é encadeada por hash.
+ */
+
+/** Auditoria administrativa imutável, encadeada (hash = sha256(hash anterior + conteúdo)). */
+export const adminAudit = pgTable(
+  "admin_audit",
+  {
+    id: id(),
+    seq: bigserial("seq", { mode: "number" }).notNull(),
+    actorUserId: uuid("actor_user_id"),
+    /** Quem agiu, como texto (nome/e-mail no momento, "servidor (CLI)" ou "sistema"). */
+    actorLabel: text("actor_label").notNull(),
+    actorRole: text("actor_role"),
+    action: text("action").notNull(),
+    targetType: text("target_type"),
+    targetId: text("target_id"),
+    summary: text("summary").notNull(),
+    /** Estado anterior e posterior (sem segredos: higienizados antes de gravar). */
+    before: jsonb("before"),
+    after: jsonb("after"),
+    ipHash: text("ip_hash"),
+    prevHash: text("prev_hash").notNull(),
+    hash: text("hash").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("admin_audit_seq_idx").on(t.seq), index("admin_audit_target_idx").on(t.targetType, t.targetId), index("admin_audit_created_idx").on(t.createdAt)],
+);
+
+/** Eventos de segurança (tentativas não autorizadas, contas suspensas, alterações de permissão). */
+export const securityEvents = pgTable(
+  "security_events",
+  {
+    id: id(),
+    kind: text("kind").notNull(),
+    severity: text("severity", { enum: ["info", "warning", "critical"] }).notNull(),
+    userId: uuid("user_id"),
+    method: text("method"),
+    path: text("path"),
+    status: integer("status"),
+    ipHash: text("ip_hash"),
+    detail: text("detail").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [index("security_events_created_idx").on(t.createdAt), index("security_events_user_idx").on(t.userId, t.createdAt)],
+);
+
+/** Erros e falhas do sistema, agrupados por assinatura enquanto abertos. */
+export const platformIncidents = pgTable(
+  "platform_incidents",
+  {
+    id: id(),
+    fingerprint: text("fingerprint").notNull(),
+    severity: text("severity", { enum: ["warning", "error", "critical"] }).notNull(),
+    source: text("source").notNull(),
+    code: text("code").notNull(),
+    message: text("message").notNull(),
+    detail: jsonb("detail").notNull().default(sql`'{}'::jsonb`),
+    occurrences: integer("occurrences").notNull().default(1),
+    firstAt: timestamp("first_at", { withTimezone: true }).notNull().defaultNow(),
+    lastAt: timestamp("last_at", { withTimezone: true }).notNull().defaultNow(),
+    status: text("status", { enum: ["open", "resolved"] }).notNull().default("open"),
+    resolvedBy: uuid("resolved_by"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolution: text("resolution"),
+  },
+  (t) => [uniqueIndex("platform_incidents_open_idx").on(t.fingerprint).where(sql`status = 'open'`), index("platform_incidents_last_idx").on(t.lastAt)],
+);
+
+/** Verificações reais das integrações (chamadas leves às APIs oficiais). */
+export const integrationChecks = pgTable(
+  "integration_checks",
+  {
+    id: id(),
+    provider: text("provider").notNull(),
+    state: text("state", { enum: ["ok", "degraded", "down", "not_configured", "not_integrated"] }).notNull(),
+    latencyMs: integer("latency_ms"),
+    detail: text("detail").notNull().default(""),
+    error: text("error"),
+    checkedBy: uuid("checked_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("integration_checks_provider_idx").on(t.provider, t.createdAt)],
+);
+
+/** Configurações globais da plataforma (versão atual). */
+export const platformSettings = pgTable("platform_settings", {
+  id: text("id").primaryKey(),
+  data: jsonb("data").notNull(),
+  version: integer("version").notNull(),
+  updatedBy: uuid("updated_by"),
+  updatedAt: updatedAt(),
+});
+
+/** Histórico imutável das configurações (auditoria e reversão). */
+export const platformSettingsVersions = pgTable("platform_settings_versions", {
+  version: integer("version").primaryKey(),
+  data: jsonb("data").notNull(),
+  changedBy: uuid("changed_by"),
+  reason: text("reason").notNull().default(""),
+  restoredFrom: integer("restored_from"),
+  createdAt: createdAt(),
+});
+
+/** Execuções da recuperação automática/manual após falhas. */
+export const recoveryRuns = pgTable(
+  "recovery_runs",
+  {
+    id: id(),
+    trigger: text("trigger", { enum: ["boot", "manual", "scheduled"] }).notNull(),
+    triggeredBy: uuid("triggered_by"),
+    ok: boolean("ok").notNull(),
+    results: jsonb("results").notNull().default(sql`'[]'::jsonb`),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("recovery_runs_started_idx").on(t.startedAt)],
+);
+
+/** Cópias de segurança do banco embarcado (arquivos em DATA_DIR/backups). */
+export const platformBackups = pgTable(
+  "platform_backups",
+  {
+    id: id(),
+    fileName: text("file_name").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    sha256: text("sha256").notNull(),
+    kind: text("kind", { enum: ["manual", "scheduled"] }).notNull(),
+    createdBy: uuid("created_by"),
+    createdAt: createdAt(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("platform_backups_created_idx").on(t.createdAt)],
 );

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { MKT_COST_CATEGORIES, MKT_COST_LABEL, MKT_PERMISSIONS, MKT_PERMISSION_LABEL, type MktPermission, type MktSettings, type PlatformAdminDTO } from "@seo-master/contracts";
+import { ADMIN_LEVELS, MKT_COST_CATEGORIES, MKT_COST_LABEL, MKT_PERMISSIONS, MKT_PERMISSION_LABEL, type MktPermission, type MktSettings, type PlatformAdminDTO } from "@seo-master/contracts";
 import { Badge, Button, Card, ConfirmDialog, Field, IconButton, InlineAlert, Input, LoadingState, Textarea, errorMessage } from "@seo-master/ui";
 import { Trash2 } from "@seo-master/ui/icons";
 import { dt, dtt, money, mktApi, useMkt, useMktMutation } from "./api";
@@ -144,13 +144,14 @@ function Memory() {
   );
 }
 
-/** Administradores da plataforma: donos (configuração do servidor) e analistas (concedidos por donos). */
+/**
+ * Administradores da plataforma. Donos vêm da configuração do servidor; os demais níveis são
+ * concedidos pela linha de comando do servidor (não há promoção pela interface). Níveis e
+ * permissões de quem já é administrador são ajustados no Admin Panel (Usuários).
+ */
 export function AdminsManager({ owner }: { owner: boolean }) {
   const q = useMkt(["admins"], mktApi.admins);
-  const [email, setEmail] = useState("");
-  const [perms, setPerms] = useState<Partial<Record<MktPermission, boolean>>>({});
   const [revoke, setRevoke] = useState<{ id: string; name: string } | null>(null);
-  const grant = useMktMutation(() => mktApi.grant({ email, permissions: perms }), () => (setEmail(""), setPerms({})));
   const rv = useMktMutation((id: string) => mktApi.revoke(id), () => setRevoke(null));
   return (
     <Section title="Administradores da plataforma">
@@ -160,24 +161,18 @@ export function AdminsManager({ owner }: { owner: boolean }) {
             <li key={a.userId} className="flex flex-wrap items-center gap-2 border-b border-line py-1.5" data-testid="admin-row">
               <span className="font-medium">{a.name}</span>
               <span className="text-xs text-fg-subtle">{a.email}</span>
-              <Badge tone={a.role === "owner" ? "brand" : "outline"}>{a.role === "owner" ? "Dono" : "Analista"}</Badge>
+              <Badge tone={a.role === "owner" ? "brand" : "outline"}>{ADMIN_LEVELS[a.role].label}</Badge>
               <span className="min-w-0 flex-1 text-xs text-fg-muted">{a.role === "owner" ? "Todas as permissões" : MKT_PERMISSIONS.filter((p) => a.permissions[p]).map((p) => MKT_PERMISSION_LABEL[p].label).join(", ") || "Somente leitura"}</span>
               {owner && a.source === "granted" && <Button size="sm" variant="ghost" onClick={() => setRevoke({ id: a.userId, name: a.name })}>Remover acesso</Button>}
               {a.source === "env" && <span className="text-[11px] text-fg-subtle">definido em PLATFORM_ADMIN_EMAILS</span>}
             </li>
           ))}
         </ul>
-        {owner ? (
-          <div className="flex flex-col gap-2" data-testid="grant-admin">
-            <p className="text-sm font-medium">Conceder acesso de analista</p>
-            <Input aria-label="E-mail do usuário" placeholder="E-mail de um usuário já cadastrado" className="h-9 max-w-sm" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <div className="flex flex-wrap gap-4 text-sm">
-              {MKT_PERMISSIONS.map((p) => <label key={p} className="flex items-center gap-2" title={MKT_PERMISSION_LABEL[p].description}><input type="checkbox" checked={!!perms[p]} onChange={(e) => setPerms({ ...perms, [p]: e.target.checked })} />{MKT_PERMISSION_LABEL[p].label}</label>)}
-            </div>
-            {grant.error && <InlineAlert>{errorMessage(grant.error)}</InlineAlert>}
-            <Button size="sm" className="self-start" onClick={() => grant.mutate(undefined)} loading={grant.isPending} disabled={!/^\S+@\S+\.\S+$/.test(email)}>Conceder acesso</Button>
-          </div>
-        ) : <p className="text-xs text-fg-subtle">Somente donos concedem ou removem acesso.</p>}
+        {rv.error && <InlineAlert>{errorMessage(rv.error)}</InlineAlert>}
+        <p className="text-xs text-fg-subtle" data-testid="grant-admin-note">
+          Por segurança, não há como transformar uma conta comum em administradora pela interface. Isso é feito apenas no servidor
+          (<code>pnpm --filter @seo-master/api admin:grant &lt;e-mail&gt; &lt;nível&gt;</code>). Níveis e permissões de quem já é administrador são ajustados no Admin Panel → Usuários.
+        </p>
       </Card>
       <ConfirmDialog open={!!revoke} onClose={() => setRevoke(null)} onConfirm={() => revoke && rv.mutate(revoke.id)} title={`Remover o acesso de ${revoke?.name ?? ""}?`} description="A pessoa deixa de ver o Admin Panel e o Marketing AI imediatamente." confirmLabel="Remover acesso" loading={rv.isPending} />
     </Section>

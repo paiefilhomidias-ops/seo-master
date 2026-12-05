@@ -1,14 +1,26 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { MKT_PERMISSIONS, type MktAdminDTO, type MktPermission, type PlatformAdminDTO } from "@seo-master/contracts";
+import { ADMIN_LEVELS, MKT_PERMISSIONS, type AdminRole, type MktAdminDTO, type MktPermission, type PlatformAdminDTO } from "@seo-master/contracts";
 import { asSystem, mktAdmins, mktAudit, users, workspaceMembers, workspaces, type Database, type Tx } from "@seo-master/db";
 import { MktError } from "./errors";
 
 export type AdminActor = { userId: string };
 /** Administrador verificado no backend; `workspaceId` = workspace interno da plataforma (execuções do agente). */
-export type VerifiedAdmin = { userId: string; workspaceId: string; role: "owner" | "analyst"; permissions: Record<MktPermission, boolean> };
+export type VerifiedAdmin = { userId: string; workspaceId: string; role: AdminRole; permissions: Record<MktPermission, boolean>; principal: boolean };
+/** Hooks do Admin Panel: auditoria imutável e eventos de segurança (registrados fora deste módulo). */
+export type AdminAuditHook = (e: { actorUserId: string | null; actorLabel: string; actorRole: string | null; action: string; targetType: string; targetId: string; summary: string; before?: unknown; after?: unknown }) => Promise<void>;
 
 const ALL: Record<MktPermission, boolean> = Object.fromEntries(MKT_PERMISSIONS.map((p) => [p, true])) as Record<MktPermission, boolean>;
 const NONE: Record<MktPermission, boolean> = Object.fromEntries(MKT_PERMISSIONS.map((p) => [p, false])) as Record<MktPermission, boolean>;
+/** Permissões efetivas: dono = todas; demais = padrão do nível + ajustes gravados (nunca acima do que o nível permite ao dono conceder). */
+export function effectivePermissions(role: AdminRole, stored: unknown): Record<MktPermission, boolean> {
+  if (role === "owner") return { ...ALL };
+  const defaults = Object.fromEntries(ADMIN_LEVELS[role].defaults.map((p) => [p, true]));
+  const saved = (stored ?? {}) as Partial<Record<MktPermission, boolean>>;
+  const out = { ...NONE, ...defaults } as Record<MktPermission, boolean>;
+  for (const p of MKT_PERMISSIONS) if (typeof saved[p] === "boolean") out[p] = saved[p]!;
+  return out;
+}
+export const rankOf = (role: AdminRole | null | undefined) => (role ? ADMIN_LEVELS[role].rank : 0);
 export const PLATFORM_WORKSPACE_NAME = "SEO Master — Administração da plataforma";
 
 /**
@@ -24,8 +36,17 @@ export class PlatformAdmins {
   private platformWs: string | null = null;
   private readonly ownerEmails: Set<string>;
 
-  constructor(private readonly db: Database, ownerEmails: string[]) {
+  private auditHook: AdminAuditHook | null = null;
+  constructor(private readonly db: Database, ownerEmails: string[], private readonly principalUserId: string | null = null) {
     this.ownerEmails = new Set(ownerEmails.map((e) => e.trim().toLowerCase()).filter(Boolean));
+  }
+  /** Liga a auditoria imutável do Admin Panel (alterações de acesso administrativo). */
+  setAuditHook(h: AdminAuditHook) {
+    this.auditHook = h;
+  }
+  /** Proprietário principal: PLATFORM_OWNER_USER_ID E dono ativo vindo da configuração. */
+  isPrincipal(userId: string, role: AdminRole, source: string) {
+    return Boolean(this.principalUserId && this.principalUserId === userId && role === "owner" && source === "env");
   }
 
   get configured() {
@@ -86,14 +107,13 @@ export class PlatformAdmins {
       }
       const workspaceId = await this.ensureWorkspace(tx, userId);
       await tx.insert(workspaceMembers).values({ workspaceId, userId, role: "admin" }).onConflictDoNothing();
-      const perms = row!.role === "owner" ? ALL : { ...NONE, ...(row!.permissions as Partial<Record<MktPermission, boolean>>) };
-      return { userId, workspaceId, role: row!.role, permissions: perms };
+      return { userId, workspaceId, role: row!.role, permissions: effectivePermissions(row!.role, row!.permissions), principal: this.isPrincipal(userId, row!.role, row!.source) };
     });
   }
 
   async dto(userId: string): Promise<PlatformAdminDTO> {
     const a = await this.of(userId);
-    return a ? { role: a.role, permissions: a.permissions } : null;
+    return a ? { role: a.role, permissions: a.permissions, principal: a.principal } : null;
   }
 
   /** Verificação de acesso no backend (403 para quem não é administrador ou não tem a permissão). */
@@ -114,27 +134,60 @@ export class PlatformAdmins {
     const rows = await asSystem(this.db, (tx) => tx.select({ a: mktAdmins, u: users }).from(mktAdmins).innerJoin(users, eq(users.id, mktAdmins.userId)).where(isNull(mktAdmins.revokedAt)));
     return rows.map(({ a, u }) => ({
       userId: a.userId, name: u.name, email: u.email, role: a.role, source: a.source, createdAt: new Date(a.createdAt).toISOString(),
-      permissions: a.role === "owner" ? ALL : { ...NONE, ...(a.permissions as Partial<Record<MktPermission, boolean>>) },
+      permissions: effectivePermissions(a.role, a.permissions),
+      principal: this.isPrincipal(a.userId, a.role, a.source),
     }));
   }
 
-  /** Só donos concedem acesso de analista, a usuários já cadastrados. */
-  async grant(owner: VerifiedAdmin, email: string, permissions: Partial<Record<MktPermission, boolean>>) {
-    if (owner.role !== "owner") throw new MktError("forbidden", "Só um dono pode conceder acesso administrativo.");
-    await asSystem(this.db, async (tx) => {
+  /** Nível administrativo atual de um usuário (null = conta comum). */
+  async roleOf(userId: string): Promise<AdminRole | null> {
+    const [r] = await asSystem(this.db, (tx) => tx.select({ role: mktAdmins.role }).from(mktAdmins).where(and(eq(mktAdmins.userId, userId), isNull(mktAdmins.revokedAt))));
+    return r?.role ?? null;
+  }
+
+  /**
+   * Promoção de uma conta comum a administrador: SOMENTE pela configuração do servidor
+   * (linha de comando `pnpm --filter @seo-master/api admin:grant`). Não existe rota da API
+   * nem botão na interface para isso. Donos continuam vindo de PLATFORM_ADMIN_EMAILS.
+   */
+  async grantFromServer(email: string, role: Exclude<AdminRole, "owner">, permissions: Partial<Record<MktPermission, boolean>> = {}) {
+    if (!ADMIN_LEVELS[role] || role === ("owner" as AdminRole)) throw new MktError("validation_error", "Nível inválido. Donos são definidos em PLATFORM_ADMIN_EMAILS.");
+    const res = await asSystem(this.db, async (tx) => {
       const [u] = await tx.select().from(users).where(eq(sql`lower(${users.email})`, email.trim().toLowerCase()));
       if (!u) throw new MktError("not_found", "Nenhum usuário cadastrado com este e-mail.");
       const [cur] = await tx.select().from(mktAdmins).where(eq(mktAdmins.userId, u.id));
       if (cur && !cur.revokedAt && cur.role === "owner") throw new MktError("conflict", "Este usuário já é dono.");
-      const perms = { ...NONE, ...permissions };
-      await tx.insert(mktAdmins).values({ userId: u.id, role: "analyst", permissions: perms, source: "granted", grantedBy: owner.userId }).onConflictDoUpdate({ target: mktAdmins.userId, set: { role: "analyst", permissions: perms, source: "granted", grantedBy: owner.userId, revokedAt: null } });
-      await tx.insert(mktAudit).values({ userId: owner.userId, action: "admin.grant", targetType: "user", targetId: u.id, detail: `Acesso de analista concedido a ${u.email} (${Object.entries(perms).filter(([, v]) => v).map(([k]) => k).join(", ") || "somente leitura"})` });
+      await tx.insert(mktAdmins).values({ userId: u.id, role, permissions, source: "granted", grantedBy: null }).onConflictDoUpdate({ target: mktAdmins.userId, set: { role, permissions, source: "granted", grantedBy: null, revokedAt: null } });
+      await tx.insert(mktAudit).values({ userId: null, action: "admin.grant", targetType: "user", targetId: u.id, detail: `Acesso administrativo (${ADMIN_LEVELS[role].label}) concedido a ${u.email} pela configuração do servidor` });
       await this.syncMembers(tx);
+      return { user: u, before: cur && !cur.revokedAt ? { role: cur.role, permissions: cur.permissions } : null };
     });
+    await this.auditHook?.({ actorUserId: null, actorLabel: "servidor (linha de comando)", actorRole: null, action: "admin.grant", targetType: "user", targetId: res.user.id, summary: `${res.user.email} recebeu o nível ${ADMIN_LEVELS[role].label}`, before: res.before, after: { role, permissions } });
+    return res.user;
+  }
+
+  /** Alterar nível/permissões de quem JÁ é administrador (só o dono; nunca de outro dono). */
+  async updateAccess(owner: VerifiedAdmin, userId: string, role: Exclude<AdminRole, "owner">, permissions: Partial<Record<MktPermission, boolean>>, reason: string) {
+    if (owner.role !== "owner") throw new MktError("forbidden", "Só o proprietário altera permissões administrativas.");
+    if (owner.userId === userId) throw new MktError("forbidden", "Você não pode alterar o próprio acesso.");
+    if (!["admin", "operator", "analyst"].includes(role)) throw new MktError("validation_error", "Nível inválido.");
+    const clean = Object.fromEntries(Object.entries(permissions).filter(([k, v]) => (MKT_PERMISSIONS as readonly string[]).includes(k) && typeof v === "boolean"));
+    const before = await asSystem(this.db, async (tx) => {
+      const [cur] = await tx.select().from(mktAdmins).where(eq(mktAdmins.userId, userId));
+      if (!cur || cur.revokedAt) throw new MktError("forbidden", "Esta conta não é administradora. A promoção de contas comuns só é feita pela configuração do servidor.");
+      if (cur.role === "owner") throw new MktError("forbidden", "Donos são definidos na configuração do servidor (PLATFORM_ADMIN_EMAILS).");
+      await tx.update(mktAdmins).set({ role, permissions: clean }).where(eq(mktAdmins.userId, userId));
+      await tx.insert(mktAudit).values({ userId: owner.userId, action: "admin.update", targetType: "user", targetId: userId, detail: `Nível ${ADMIN_LEVELS[role].label}${reason ? ` — ${reason}` : ""}` });
+      return { role: cur.role, permissions: effectivePermissions(cur.role, cur.permissions) };
+    });
+    const after = { role, permissions: effectivePermissions(role, clean) };
+    await this.auditHook?.({ actorUserId: owner.userId, actorLabel: owner.userId, actorRole: owner.role, action: "admin.update_access", targetType: "user", targetId: userId, summary: `Acesso administrativo alterado para ${ADMIN_LEVELS[role].label}${reason ? ` — ${reason}` : ""}`, before, after });
+    return after;
   }
 
   async revoke(owner: VerifiedAdmin, userId: string) {
     if (owner.role !== "owner") throw new MktError("forbidden", "Só um dono pode remover administradores.");
+    if (owner.userId === userId) throw new MktError("forbidden", "Você não pode remover o próprio acesso.");
     await asSystem(this.db, async (tx) => {
       const [cur] = await tx.select().from(mktAdmins).where(eq(mktAdmins.userId, userId));
       if (!cur || cur.revokedAt) throw new MktError("not_found", "Administrador não encontrado.");
@@ -142,6 +195,7 @@ export class PlatformAdmins {
       await tx.update(mktAdmins).set({ revokedAt: new Date() }).where(eq(mktAdmins.userId, userId));
       await tx.insert(mktAudit).values({ userId: owner.userId, action: "admin.revoke", targetType: "user", targetId: userId, detail: "Acesso administrativo removido" });
       await this.syncMembers(tx);
-    });
+      return cur;
+    }).then((cur) => this.auditHook?.({ actorUserId: owner.userId, actorLabel: owner.userId, actorRole: owner.role, action: "admin.revoke", targetType: "user", targetId: userId, summary: "Acesso administrativo removido", before: { role: cur.role, permissions: cur.permissions }, after: null }));
   }
 }

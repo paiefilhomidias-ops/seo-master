@@ -41,6 +41,8 @@ export type TelegramDeps = {
   client: TelegramClient | null;
   config: TelegramConfig;
   integrations?: TelegramIntegrations;
+  /** Admin Panel: conta suspensa não usa o bot. */
+  isSuspended?: (userId: string) => boolean;
   log?: { error: (obj: unknown, msg?: string) => void; info?: (obj: unknown, msg?: string) => void; warn?: (obj: unknown, msg?: string) => void };
 };
 

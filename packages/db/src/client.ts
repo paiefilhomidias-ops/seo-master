@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
@@ -22,9 +22,16 @@ export type DbConfig =
   /** Postgres real (Supabase em produção). */
   | { kind: "postgres"; url: string }
   /** Postgres embarcado (PGlite) — desenvolvimento local e testes. `dataDir` omitido = memória. */
-  | { kind: "pglite"; dataDir?: string };
+  | { kind: "pglite"; dataDir?: string; /** Restaura uma cópia (`dumpDataDir`) — só se `dataDir` estiver vazio. */ restoreFrom?: string };
 
-export type DbHandle = { db: Database; close: () => Promise<void> };
+export type DbHandle = {
+  db: Database;
+  close: () => Promise<void>;
+  /** Cópia de segurança do banco embarcado (tar.gz). Ausente no Postgres (use o backup do provedor). */
+  dump?: () => Promise<Uint8Array>;
+  /** Origem da restauração aplicada nesta inicialização, se houve. */
+  restoredFrom?: string | null;
+};
 
 export async function createDb(config: DbConfig): Promise<DbHandle> {
   if (config.kind === "postgres") {
@@ -34,10 +41,24 @@ export async function createDb(config: DbConfig): Promise<DbHandle> {
     return { db, close: () => pool.end() };
   }
   if (config.dataDir) mkdirSync(config.dataDir, { recursive: true });
-  const client = new PGlite(config.dataDir);
+  let loadDataDir: Blob | undefined;
+  let restoredFrom: string | null = null;
+  if (config.restoreFrom) {
+    if (!config.dataDir) throw new Error("DB_RESTORE_FILE exige um diretório de dados (banco em memória não restaura).");
+    if (readdirSync(config.dataDir).length > 0) throw new Error(`DB_RESTORE_FILE: o diretório ${config.dataDir} não está vazio. Mova o banco atual antes de restaurar (nada foi sobrescrito).`);
+    if (!existsSync(config.restoreFrom)) throw new Error(`DB_RESTORE_FILE: arquivo não encontrado: ${config.restoreFrom}`);
+    loadDataDir = new Blob([readFileSync(config.restoreFrom)]);
+    restoredFrom = config.restoreFrom;
+  }
+  const client = new PGlite(config.dataDir, loadDataDir ? { loadDataDir } : undefined);
   const db = drizzlePglite(client, { schema }) as unknown as Database;
   await migratePglite(db as never, { migrationsFolder });
-  return { db, close: () => client.close() };
+  return {
+    db,
+    close: () => client.close(),
+    dump: async () => new Uint8Array(await (await client.dumpDataDir("gzip")).arrayBuffer()),
+    restoredFrom,
+  };
 }
 
 /**

@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@seo-master/ui";
 import type {
-  AdminSummaryDTO, CreateMktAnalysis, CreateMktCost, GrantAdminInput, MktActionDTO, MktAdminDTO, MktAnalysisDTO, MktAuditDTO, MktBehaviorDTO, MktCampaignContent, MktCampaignDTO,
+  AdminSummaryDTO, CreateMktAnalysis, CreateMktCost, MktActionDTO, MktAdminDTO, MktAnalysisDTO, MktAuditDTO, MktBehaviorDTO, MktCampaignContent, MktCampaignDTO,
   MktCompetitorAnalysisDTO, MktCompetitorDTO, MktConversationDTO, MktCostDTO, MktFinancialDTO, MktMessageDTO, MktOverviewDTO, MktPeriodInput, MktReportDTO, MktRecommendationDTO, MktSettings,
   MktUnit, SessionDTO, UpdateMktSettings,
 } from "@seo-master/contracts";
@@ -16,7 +16,6 @@ export const mktApi = {
   decisions: () => apiRequest<AdminSummaryDTO["decisions"]>("/admin/decisions"),
   audit: (before?: string) => apiRequest<MktAuditDTO[]>(`/admin/audit${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   admins: () => apiRequest<MktAdminDTO[]>("/admin/admins"),
-  grant: (i: GrantAdminInput) => apiRequest<{ ok: boolean }>("/admin/admins", { method: "POST", ...j(i) }),
   revoke: (userId: string) => apiRequest<void>(`/admin/admins/${userId}`, { method: "DELETE" }),
 
   overview: (p: MktPeriodInput) => apiRequest<MktOverviewDTO>(`${M}/overview?${qs(p)}`),

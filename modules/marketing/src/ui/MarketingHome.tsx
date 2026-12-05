@@ -53,7 +53,7 @@ export function MarketingHome({ initialTab }: { initialTab?: string }) {
   );
 }
 
-function Home({ admin, tab, setTab }: { admin: { role: "owner" | "analyst"; permissions: Record<string, boolean> }; tab: string; setTab: (t: string) => void }) {
+function Home({ admin, tab, setTab }: { admin: { role: "owner" | "admin" | "operator" | "analyst"; permissions: Record<string, boolean> }; tab: string; setTab: (t: string) => void }) {
   const pending = useMkt(["actions", "pending"], () => mktApi.actions("pending"));
   const n = pending.data?.length ?? 0;
   const items = TABS.map((t) => (t.id === "recomendacoes" && n ? { ...t, badge: <Badge tone="warning">{n}</Badge> } : t));
@@ -65,7 +65,7 @@ function Home({ admin, tab, setTab }: { admin: { role: "owner" | "analyst"; perm
           <h1 className="text-2xl font-semibold">Marketing AI</h1>
           <p className="text-sm text-fg-muted">Consultor do negócio SEO Master: indicadores reais, comportamento agregado, campanhas, concorrentes e relatórios. Mudanças comerciais só com sua aprovação.</p>
         </div>
-        <Badge tone={admin.role === "owner" ? "brand" : "outline"}>{admin.role === "owner" ? "Dono" : "Analista"}</Badge>
+        <Badge tone={admin.role === "owner" ? "brand" : "outline"}>{({ owner: "Proprietário", admin: "Administrador", operator: "Operador", analyst: "Analista" } as const)[admin.role]}</Badge>
       </header>
       <Tabs items={items} value={tab} onChange={setTab} />
       <div role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>

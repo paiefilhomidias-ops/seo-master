@@ -3,7 +3,8 @@ import cookie from "@fastify/cookie";
 import multipart from "@fastify/multipart";
 import { join } from "node:path";
 import { AnthropicProvider, type AIProvider } from "@seo-master/ai";
-import { createDb, withUser, type DbConfig, type DbHandle } from "@seo-master/db";
+import { asSystem, createDb, users, withUser, workspaces, type DbConfig, type DbHandle } from "@seo-master/db";
+import { and, eq } from "drizzle-orm";
 import { IdeaService, registerIdeaRoutes } from "@seo-master/module-ideas";
 import { SigmaService, registerSigmaRoutes, registerSigmaSubscribers } from "@seo-master/module-sigma";
 import { CreditService } from "@seo-master/billing";
@@ -25,12 +26,15 @@ import { MarketingService, PlatformAdmins, registerMarketingRoutes } from "@seo-
 import { PlansService, StripeGateway, registerPlansRoutes, registerStripeWebhook } from "@seo-master/module-plans";
 import { TelegramClient, TelegramService, registerTelegramRoutes, registerTelegramWebhook } from "@seo-master/module-telegram";
 import { AutomationService, registerAutomationDeviceRoutes, registerAutomationRoutes } from "@seo-master/module-automation";
+import { AdminAuditLog, AdminService, Incidents, IntegrationMonitor, PlatformPolicy, Recovery, SecurityLog, SettingsService, SuspensionCache, ipHash, registerAdminRoutes } from "@seo-master/module-admin";
+import { mkdirSync } from "node:fs";
 import { ElevenLabsProvider, GeminiImageProvider, type ImageProvider, type TTSProvider } from "@seo-master/ai";
 import type { SessionDTO } from "@seo-master/contracts";
 import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
 import type { Config } from "./config";
 import { registerFileRoutes } from "./files";
 import { LocalDiskStorage, type FileStorage, type MediaStorage } from "./storage";
+import { integrationProbes } from "./integration-probes";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -43,20 +47,35 @@ declare module "fastify" {
     marketing: MarketingService;
     automation: AutomationService;
     plans: PlansService;
+    admin: AdminService;
   }
 }
 
 export type AppOverrides = { ai?: AIProvider; image?: ImageProvider; tts?: TTSProvider; web?: SafeFetchDeps; /** fetch da YouTube Data API e das miniaturas públicas (testes). */ youtube?: { fetch: typeof fetch; imageFetch?: typeof fetch; apiKey?: string }; /** Google OAuth + APIs do YouTube Analytics (testes). */ google?: GoogleConfig & { encryptionKey?: string }; storage?: FileStorage; db?: DbConfig; /** Bot API do Telegram (testes: fetch simulado e sem espera entre mensagens). */ telegram?: { token?: string; fetch?: typeof fetch; mode?: "webhook" | "polling" | "off"; webhookSecret?: string; appUrl?: string; paceMs?: number }; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean; /** Automação: prazo de posse das etapas e intervalo do agendador (testes). */ automation?: { leaseSeconds?: number; schedulerMs?: number }; /** Stripe (testes: HTTP simulado e segredos de teste). */ stripe?: { secretKey?: string; webhookSecret?: string; fetch?: typeof fetch } };
 
 export async function buildApp(config: Config, overrides: AppOverrides = {}) {
+  const bootAt = new Date();
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.cookie", "req.headers.authorization", 'req.headers["x-telegram-bot-api-secret-token"]'] },
     bodyLimit: 1_000_000,
   });
 
   const dbConfig: DbConfig =
-    overrides.db ?? (config.DATABASE_URL ? { kind: "postgres", url: config.DATABASE_URL } : { kind: "pglite", dataDir: join(config.DATA_DIR, "pg") });
+    overrides.db ?? (config.DATABASE_URL ? { kind: "postgres", url: config.DATABASE_URL } : { kind: "pglite", dataDir: join(config.DATA_DIR, "pg"), restoreFrom: config.DB_RESTORE_FILE || undefined });
   const handle: DbHandle = await createDb(dbConfig);
+  if (handle.restoredFrom) app.log.warn({ file: handle.restoredFrom }, "banco restaurado a partir da cópia de segurança");
+
+  // Admin Panel (Bloco 26): configurações globais, suspensões, incidentes e política por requisição.
+  // Ficam antes dos módulos porque a política vale para toda a plataforma (inclusive o Agent Core).
+  const ownerUserId = config.PLATFORM_OWNER_USER_ID || null;
+  const ipSalt = config.TOKEN_ENCRYPTION_KEY ?? config.DATA_DIR;
+  const adminAudit = new AdminAuditLog(handle.db);
+  const incidents = new Incidents(handle.db, app.log);
+  const platformSettings = new SettingsService(handle.db, { maxUploadMb: config.MAX_UPLOAD_MB });
+  const suspensions = new SuspensionCache(handle.db);
+  const securityLog = new SecurityLog(handle.db, incidents, () => platformSettings.current.notifications.unauthorizedAlertThreshold);
+  const policy = new PlatformPolicy({ db: handle.db, settings: platformSettings, suspensions, security: securityLog, ownerUserId });
+  const reqIp = (req: FastifyRequest) => ipHash(req.ip, ipSalt);
 
   const ai = overrides.ai ?? new AnthropicProvider({ apiKey: config.ANTHROPIC_API_KEY, model: config.SEO_MASTER_AI_MODEL });
   const image: ImageProvider = overrides.image ?? new GeminiImageProvider({ apiKey: config.GEMINI_API_KEY });
@@ -83,7 +102,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const directory = new AgentDirectory({ isModelAvailable: (id) => models.some((m) => m.id === id && m.available) || !ai.available });
   // Agent Core: núcleo único de execução de todos os agentes (identidade, modelo,
   // limites, custos, falhas, memória, comunicação e tarefas). Credenciais ficam no servidor.
-  const agentCoreService = new AgentCoreService({ db: handle.db, ai, credits, resolver: directory, configured: { anthropic: ai.available, google: image.available, elevenlabs: tts.available }, log: app.log });
+  const agentCoreService = new AgentCoreService({ db: handle.db, ai, credits, resolver: directory, configured: { anthropic: ai.available, google: image.available, elevenlabs: tts.available }, log: app.log, policy: (actor, slug, kind) => policy.agentBlocked(actor.userId, slug, kind) });
   const agentCore = agentCoreService.core;
   const marketplace = new MarketplaceService({ db: handle.db, ai, credits, directory, agentCore });
   const studio = new StudioService({ db: handle.db, ai, credits, directory, storage, anthropicConfigured: ai.available, agentCore });
@@ -137,10 +156,11 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   });
   // Telegram AI (Bloco 22): bot oficial ligado aos serviços centrais. O token fica só no servidor.
   const tgToken = overrides.telegram?.token ?? config.TELEGRAM_BOT_TOKEN;
+  const tgClient = tgToken ? new TelegramClient({ token: tgToken, fetch: overrides.telegram?.fetch }) : null;
   const telegram = new TelegramService(
     {
-      db: handle.db, workspace, sigma, core: agentCoreService, storage: media, log: app.log,
-      client: tgToken ? new TelegramClient({ token: tgToken, fetch: overrides.telegram?.fetch }) : null,
+      db: handle.db, workspace, sigma, core: agentCoreService, storage: media, log: app.log, isSuspended: (id) => suspensions.has(id),
+      client: tgClient,
       config: {
         token: tgToken ?? null,
         mode: overrides.telegram?.mode ?? config.TELEGRAM_MODE,
@@ -193,19 +213,52 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   );
   app.decorate("telegram", telegram);
   // Marketing AI (Bloco 23): exclusivo dos administradores da plataforma; execuções num workspace interno.
-  const platformAdmins = new PlatformAdmins(handle.db, config.PLATFORM_ADMIN_EMAILS.split(","));
+  const platformAdmins = new PlatformAdmins(handle.db, config.PLATFORM_ADMIN_EMAILS.split(","), ownerUserId);
+  platformAdmins.setAuditHook((e) => adminAudit.append({ ...e, actorLabel: e.actorUserId && e.actorLabel === e.actorUserId ? undefined : e.actorLabel }));
   const marketing = new MarketingService({ db: handle.db, ai, admins: platformAdmins, health: agentCoreService.core.health, web: overrides.web, log: app.log });
   app.decorate("marketing", marketing);
   // Desktop Automation (Bloco 24): aplicativo desktop e extensão pareados; etapas validadas no servidor.
-  const automation = new AutomationService({ db: handle.db, core: agentCoreService, directory, workspace, credits, log: app.log, leaseSeconds: overrides.automation?.leaseSeconds });
+  const automation = new AutomationService({ db: handle.db, core: agentCoreService, directory, workspace, credits, log: app.log, leaseSeconds: overrides.automation?.leaseSeconds, isSuspended: (id) => suspensions.has(id) });
   app.decorate("automation", automation);
   // Plans & Credits (Bloco 25): planos/pacotes administráveis, carteira, Stripe (Checkout + webhooks assinados).
-  const ownerUserId = config.PLATFORM_OWNER_USER_ID || null;
   const plans = new PlansService({
     db: handle.db, credits, log: app.log,
     stripe: new StripeGateway({ secretKey: overrides.stripe?.secretKey ?? config.STRIPE_SECRET_KEY, webhookSecret: overrides.stripe?.webhookSecret ?? config.STRIPE_WEBHOOK_SECRET, appUrl: config.APP_PUBLIC_URL ?? "http://localhost:3000", fetch: overrides.stripe?.fetch }),
   });
   app.decorate("plans", plans);
+
+  // Admin Panel (Bloco 26): integrações verificadas pelas APIs oficiais, recuperação e serviço.
+  const integrations = new IntegrationMonitor(
+    handle.db,
+    integrationProbes({
+      config, db: handle.db, tts: tts as never, telegram: tgClient, stripe: plans.d.stripe,
+      youtube: { apiKey: overrides.youtube?.apiKey, fetch: overrides.youtube?.fetch },
+      google: overrides.google ? { ...overrides.google, encryptionKey: overrides.google.encryptionKey } : { clientId: config.GOOGLE_OAUTH_CLIENT_ID, clientSecret: config.GOOGLE_OAUTH_CLIENT_SECRET, redirectUri: config.GOOGLE_OAUTH_REDIRECT_URI, encryptionKey: config.TOKEN_ENCRYPTION_KEY },
+    }),
+    incidents,
+    { status: (id) => { const st = agentCoreService.core.health?.status(id); return st ? { state: st.state, consecutiveFailures: st.consecutiveFailures, lastError: st.lastError, retryAt: st.retryAt } : { state: "closed", consecutiveFailures: 0, lastError: null, retryAt: null }; } },
+  );
+  const embedded = dbConfig.kind === "pglite" && Boolean(dbConfig.dataDir);
+  if (embedded) mkdirSync(config.DATA_DIR, { recursive: true });
+  const recovery = new Recovery({
+    db: handle.db, dataDir: embedded ? config.DATA_DIR : null, audit: adminAudit, incidents, settings: platformSettings,
+    expireHolds: () => credits.expireHolds(), dump: embedded ? handle.dump : undefined, bootAt,
+  });
+  const adminService = new AdminService({ db: handle.db, admins: platformAdmins, audit: adminAudit, incidents, security: securityLog, settings: platformSettings, suspensions, integrations, recovery, plans, ownerUserId, startedAt: bootAt });
+  app.decorate("admin", adminService);
+  // Falhas críticas avisam os administradores (central de notificações do workspace de cliente de cada um).
+  incidents.setNotifier(async (nt) => {
+    for (const a of await platformAdmins.list()) {
+      const ws = await asSystem(handle.db, (tx) => tx.select({ id: workspaces.id }).from(workspaces).where(and(eq(workspaces.createdBy, a.userId), eq(workspaces.kind, "customer"))).limit(1));
+      if (ws[0]) await workspace.notifications.push({ workspaceId: ws[0].id, userId: a.userId, kind: "system", title: nt.title, body: nt.body, href: nt.href, dedupeKey: `${nt.dedupeKey}:${a.userId}` });
+    }
+  }, () => platformSettings.current.notifications.notifyAdminsOnCritical);
+  // Configurações e suspensões valem desde a primeira requisição (também nos testes).
+  app.addHook("onReady", async () => {
+    await platformSettings.load();
+    await suspensions.reload();
+  });
+  let integrationTimer: NodeJS.Timeout | null = null;
   const billingTimer = overrides.background === false ? null : setInterval(() => void plans.maintenance().catch((err) => app.log.error({ err }, "plans: manutenção")), 10 * 60_000);
   billingTimer?.unref();
   const events = new OutboxDispatcher(handle.db, app.log);
@@ -214,6 +267,9 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   app.decorate("events", events);
   if (overrides.background !== false) {
     app.addHook("onReady", async () => {
+      // Recuperação após falhas críticas: detecta queda anterior; os módulos retomam o próprio trabalho e
+      // a recuperação central fecha o que ficou preso (execuções, reservas), verifica auditoria e disco.
+      recovery.detectUncleanShutdown();
       events.start();
       const resumed = await sigma.runner.resumeAll();
       const jobs = await shorts.runner.resumeAll();
@@ -243,11 +299,37 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       if (coreTasks) app.log.info({ coreTasks }, "tarefas do Agent Core retomadas");
       if (jobs) app.log.info({ jobs }, "tarefas do Shorts retomadas");
       if (resumed) app.log.info({ resumed }, "projetos do Sigma retomados");
+      const step = (step: string, label: string, n: number) => recovery.addBootStep({ step, label, ok: true, affected: n, detail: n ? `${n} retomado(s) após o reinício.` : "Nada pendente." });
+      step("sigma", "Projetos do Sigma", resumed);
+      step("shorts", "Trabalhos do Shorts", jobs);
+      step("core_tasks", "Tarefas do Agent Core", coreTasks);
+      step("conversations", "Conversas interrompidas", chats);
+      step("visual", "Trabalhos visuais", visualJobs);
+      step("knowledge", "Processamento de fontes", kbJobs);
+      step("voice", "Trabalhos de voz", voiceJobs);
+      step("spyseo", "Coletas do SpySEO", spyJobs);
+      step("analytics", "Sincronizações do YouTube Analytics", ytaJobs);
+      step("automation", "Automações", autoJobs);
+      const boot = await recovery.run("boot");
+      if (boot && !boot.ok) app.log.warn({ results: boot.results.filter((r) => !r.ok) }, "recuperação no início com falhas");
+      recovery.start(app.log);
+      // Verificação automática das integrações (intervalo nas configurações; 0 = desligada).
+      const tick = async () => {
+        const min = platformSettings.current.integrations.autoCheckMinutes;
+        if (min > 0) await integrations.checkAll(null).catch((err) => app.log.error({ err }, "verificação de integrações"));
+      };
+      let last = 0;
+      integrationTimer = setInterval(() => {
+        const min = platformSettings.current.integrations.autoCheckMinutes;
+        if (min > 0 && Date.now() - last >= min * 60_000) { last = Date.now(); void tick(); }
+      }, 60_000);
+      integrationTimer.unref();
     });
   }
   // Encerramento ordenado: para eventos, espera o motor e só então fecha o banco.
   app.addHook("onClose", async () => {
     if (billingTimer) clearInterval(billingTimer);
+    if (integrationTimer) clearInterval(integrationTimer);
     await events.stop();
     await sigma.runner.idle();
     await workflowService.idle();
@@ -269,7 +351,17 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     await analytics.idle();
     await knowledge.idle();
     await handle.close();
+    recovery.markCleanShutdown();
   });
+
+  // Último acesso (no máximo uma gravação a cada 5 minutos por usuário).
+  const seen = new Map<string, number>();
+  const touchLastSeen = (userId: string) => {
+    const t = seen.get(userId) ?? 0;
+    if (Date.now() - t < 300_000) return;
+    seen.set(userId, Date.now());
+    void asSystem(handle.db, (tx) => tx.update(users).set({ lastSeenAt: new Date() }).where(eq(users.id, userId))).catch(() => undefined);
+  };
 
   await app.register(cookie);
   await app.register(multipart, { limits: { fileSize: config.MAX_UPLOAD_MB * 1024 * 1024, files: 1 } });
@@ -286,6 +378,13 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       api.addHook("preHandler", async (req, reply) => {
         try {
           req.session = await resolveSession(req);
+          // Política da plataforma no servidor: suspensão, manutenção, módulos/agentes desativados, envio.
+          const path = req.url.replace(/^\/api/, "").split("?")[0]!;
+          const denied = policy.check({ userId: req.session.userId, method: req.method, path, contentType: req.headers["content-type"], contentLength: Number(req.headers["content-length"] ?? 0), ipHash: reqIp(req) });
+          if (denied && (denied.code === "maintenance" || denied.code === "module_disabled") && (await platformAdmins.of(req.session.userId))) {
+            /* administradores mantêm o acesso para operar a plataforma */
+          } else if (denied) return reply.code(denied.status).send({ error: { code: denied.code, message: denied.message } });
+          touchLastSeen(req.session.userId);
           await ensureGrant(req.session.workspaceId);
         } catch (e) {
           if (e instanceof UnauthorizedError) return reply.code(401).send({ error: { code: "unauthorized", message: "Faça login." } });
@@ -293,11 +392,16 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
         }
       });
       const getSession = (req: FastifyRequest) => req.session!;
+      // Tentativas de acesso administrativo sem permissão viram eventos de segurança.
+      api.addHook("onResponse", async (req, reply) => {
+        if (reply.statusCode === 403 && req.session && /^\/api\/(admin|marketing\/admin)(\/|$)/.test(req.url))
+          await securityLog.record({ kind: "unauthorized_admin_access", severity: "warning", userId: req.session.userId, method: req.method, path: req.url.split("?")[0], status: 403, ipHash: reqIp(req) });
+      });
 
       api.get("/session", async (req): Promise<SessionDTO> => {
         const s = getSession(req);
         const c = await withUser(handle.db, s.userId, (tx) => marketplace.credits(tx, s));
-        return { user: { id: s.userId, name: s.name, email: s.email }, workspace: { id: s.workspaceId, name: s.workspaceName }, aiConfigured: ai.available, credits: { balance: c.balance, plan: c.plan.name }, platformAdmin: await platformAdmins.dto(s.userId) };
+        return { user: { id: s.userId, name: s.name, email: s.email }, workspace: { id: s.workspaceId, name: s.workspaceName }, aiConfigured: ai.available, credits: { balance: c.balance, plan: c.plan.name }, platformAdmin: await platformAdmins.dto(s.userId), platform: platformSettings.publicDTO() };
       });
       registerFileRoutes(api, { db: handle.db, storage, getSession });
       registerIdeaRoutes(api, { service: new IdeaService({ db: handle.db, ai, files: storage, credits, agentCore }), getActor: getSession });
@@ -319,6 +423,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerAutomationRoutes(api, { service: automation, getActor: getSession });
       registerMarketingRoutes(api, { service: marketing, admins: platformAdmins, getUserId: (req) => getSession(req).userId });
       registerPlansRoutes(api, { service: plans, getActor: getSession, requireAdmin: (userId) => platformAdmins.require(userId, "billing"), ownerUserId });
+      registerAdminRoutes(api, { service: adminService, getUserId: (req) => getSession(req).userId, ipHash: reqIp });
     },
     { prefix: "/api" },
   );
@@ -326,6 +431,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   app.setErrorHandler((error, req, reply) => {
     req.log.error({ err: error }, "erro não tratado");
     const status = (error as { statusCode?: number }).statusCode ?? 500;
+    if (status >= 500) void incidents.record({ severity: "error", source: "api", code: (error as { code?: string }).code ?? "internal_error", message: `${req.method} ${req.routeOptions?.url ?? req.url.split("?")[0]}: ${(error as Error).message}` });
     reply.code(status).send({
       error: { code: status >= 500 ? "internal_error" : "bad_request", message: status >= 500 ? "Erro interno." : (error as Error).message },
     });

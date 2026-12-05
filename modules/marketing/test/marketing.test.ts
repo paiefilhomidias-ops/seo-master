@@ -59,13 +59,23 @@ describe("Marketing AI", () => {
     const [pws] = await asSystem(h.db, (tx) => tx.select().from(workspaces).where(eq(workspaces.id, A.workspaceId)));
     expect(pws!.kind).toBe("platform");
 
-    await expect(admins.grant({ ...A, role: "analyst" }, analyst.email, {})).rejects.toThrow(/dono/);
-    await admins.grant(A, analyst.email, { campaigns: true });
+    // Promoção só pela configuração do servidor (não existe método/rota para um administrador promover contas).
+    expect((admins as unknown as Record<string, unknown>).grant).toBeUndefined();
+    await admins.grantFromServer(analyst.email, "analyst", { campaigns: true });
     const an = await admins.require(analyst.userId);
-    expect(an.permissions).toEqual({ financial: false, campaigns: true, competitors: false, decisions: false, billing: false });
+    expect(an.role).toBe("analyst");
+    expect(Object.entries(an.permissions).filter(([, v]) => v).map(([k]) => k)).toEqual(["campaigns"]);
     await expect(admins.require(analyst.userId, "financial")).rejects.toThrow(/permissão/);
     await expect(svc.updateSettings(an, { currency: "USD" })).rejects.toThrow(/dono/);
-    await expect(admins.grant(A, "ninguem@t.dev", {})).rejects.toThrow(/Nenhum usuário/);
+    await expect(admins.grantFromServer("ninguem@t.dev", "analyst")).rejects.toThrow(/Nenhum usuário/);
+    // Só o dono altera níveis; ninguém altera o próprio acesso; conta comum não vira administradora por aqui.
+    await expect(admins.updateAccess(an, owner.userId, "admin", {}, "")).rejects.toThrow(/proprietário/);
+    await expect(admins.updateAccess(A, customer.userId, "admin", {}, "")).rejects.toThrow(/não é administradora/);
+    const up = await admins.updateAccess(A, analyst.userId, "operator", { financial: true }, "suporte");
+    expect(up.permissions.users_manage).toBe(true);
+    expect(up.permissions.financial).toBe(true);
+    expect(up.permissions.settings).toBe(false);
+    await admins.updateAccess(A, analyst.userId, "analyst", { campaigns: true }, "volta a analista");
 
     // Usuários comuns não leem as tabelas administrativas (RLS sem política para app_user).
     await expect(withUser(h.db, customer.userId, (tx) => tx.select().from(mktCampaigns))).rejects.toThrow();
@@ -74,8 +84,8 @@ describe("Marketing AI", () => {
     await expect(admins.require(analyst.userId)).rejects.toThrow(MktError);
     const members = await asSystem(h.db, (tx) => tx.select().from(workspaceMembers).where(eq(workspaceMembers.workspaceId, A.workspaceId)));
     expect(members.map((m) => m.userId)).toEqual([owner.userId]);
-    await expect(admins.revoke(A, owner.userId)).rejects.toThrow(/configuração/);
-    await admins.grant(A, analyst.email, { campaigns: true });
+    await expect(admins.revoke(A, owner.userId)).rejects.toThrow(/próprio acesso/);
+    await admins.grantFromServer(analyst.email, "analyst", { campaigns: true });
     const audit = await asSystem(h.db, (tx) => tx.select().from(mktAudit));
     expect(audit.map((x) => x.action)).toEqual(expect.arrayContaining(["admin.grant", "admin.revoke"]));
   });

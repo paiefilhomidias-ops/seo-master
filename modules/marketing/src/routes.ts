@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
-  AddCampaignResult, CreateMktAnalysis, CreateMktCampaign, CreateMktCompetitor, CreateMktCost, CreateMktReport, DecideAction, DecideRecommendation, GrantAdminInput, MktPeriodInput, ReviseCampaign, SaveCampaignVersion,
+  AddCampaignResult, CreateMktAnalysis, CreateMktCampaign, CreateMktCompetitor, CreateMktCost, CreateMktReport, DecideAction, DecideRecommendation, UpdateAdminAccessInput, MktPeriodInput, ReviseCampaign, SaveCampaignVersion,
   SendMktMessage, UpdateMktCampaign, UpdateMktCompetitor, UpdateMktSettings, type MktPermission,
 } from "@seo-master/contracts";
 import type { PlatformAdmins, VerifiedAdmin } from "./admins";
@@ -42,10 +42,11 @@ export function registerMarketingRoutes(app: FastifyInstance, deps: { service: M
   app.get("/admin/decisions", handle(() => s.decisions(100)));
   app.get("/admin/audit", handle(async (req) => s.auditLog(z.object({ before: z.string().datetime().optional() }).parse(req.query ?? {}).before)));
   app.get("/admin/admins", handle(() => admins.list()));
-  app.post("/admin/admins", handle(async (req, a) => {
-    const i = GrantAdminInput.parse(body(req));
-    await admins.grant(a, i.email, i.permissions);
-    return { ok: true };
+  // Promover conta comum a administrador NÃO existe na API: só pela linha de comando do servidor.
+  app.put("/admin/admins/:userId", handle(async (req, a) => {
+    const { userId } = z.object({ userId: z.string().uuid() }).parse(req.params);
+    const i = UpdateAdminAccessInput.parse(body(req));
+    return admins.updateAccess(a, userId, i.role, i.permissions as Partial<Record<MktPermission, boolean>>, i.reason);
   }));
   app.delete("/admin/admins/:userId", handle(async (req, a) => void (await admins.revoke(a, z.object({ userId: z.string().uuid() }).parse(req.params).userId))));
 

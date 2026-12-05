@@ -10,7 +10,11 @@ import { z } from "zod";
 
 /* ---------------- Administradores e permissões ---------------- */
 
-export const MKT_PERMISSIONS = ["financial", "campaigns", "competitors", "decisions", "billing"] as const;
+/**
+ * Permissões administrativas (Marketing AI + Admin Panel, Bloco 26). O nível do administrador
+ * (ADMIN_LEVELS em admin.ts) define as permissões padrão; o dono pode ajustá-las.
+ */
+export const MKT_PERMISSIONS = ["financial", "campaigns", "competitors", "decisions", "billing", "users", "users_manage", "agents", "integrations", "security", "settings", "recovery"] as const;
 export type MktPermission = (typeof MKT_PERMISSIONS)[number];
 export const MKT_PERMISSION_LABEL: Record<MktPermission, { label: string; description: string }> = {
   financial: { label: "Dados financeiros", description: "Custos, consumo de créditos, margens estimadas e relatórios financeiros." },
@@ -18,13 +22,25 @@ export const MKT_PERMISSION_LABEL: Record<MktPermission, { label: string; descri
   competitors: { label: "Concorrentes", description: "Cadastrar concorrentes e pedir pesquisas em páginas públicas." },
   decisions: { label: "Decisões e aprovações", description: "Aprovar ou recusar ações propostas e decidir recomendações." },
   billing: { label: "Planos e cobrança", description: "Criar e editar planos, pacotes, tabelas de créditos e custos, e ajustar saldos." },
+  users: { label: "Ver usuários", description: "Lista de contas, último acesso, plano, consumo e contagens (sem conteúdo privado)." },
+  users_manage: { label: "Suspender e reativar contas", description: "Suspender ou reativar contas de usuários (com motivo e auditoria)." },
+  agents: { label: "Agentes e equipes", description: "Ativar ou desativar agentes oficiais na plataforma e acompanhar execuções e falhas." },
+  integrations: { label: "Integrações", description: "Estado das integrações e verificações reais das conexões." },
+  security: { label: "Logs e segurança", description: "Auditoria, tentativas não autorizadas, erros e incidentes." },
+  settings: { label: "Configurações gerais", description: "Configurações globais da plataforma (com histórico e reversão)." },
+  recovery: { label: "Recuperação e backups", description: "Executar a recuperação após falhas e gerar cópias de segurança." },
 };
+/** Níveis administrativos (do maior para o menor). */
+export const ADMIN_ROLES = ["owner", "admin", "operator", "analyst"] as const;
+export type AdminRole = (typeof ADMIN_ROLES)[number];
 export const MktAdminDTO = z.object({
   userId: z.string(),
   name: z.string(),
   email: z.string(),
-  role: z.enum(["owner", "analyst"]),
+  role: z.enum(ADMIN_ROLES),
   permissions: z.record(z.enum(MKT_PERMISSIONS), z.boolean()),
+  /** Proprietário principal (PLATFORM_OWNER_USER_ID): isenção de planos e créditos. */
+  principal: z.boolean().default(false),
   source: z.enum(["env", "granted"]),
   createdAt: z.string(),
 });
@@ -35,7 +51,7 @@ export const GrantAdminInput = z.object({
 });
 export type GrantAdminInput = z.infer<typeof GrantAdminInput>;
 /** Administrador da sessão (null = não é administrador da plataforma). */
-export type PlatformAdminDTO = { role: "owner" | "analyst"; permissions: Record<MktPermission, boolean> } | null;
+export type PlatformAdminDTO = { role: AdminRole; permissions: Record<MktPermission, boolean>; principal?: boolean } | null;
 
 /* ---------------- Períodos e indicadores ---------------- */
 
