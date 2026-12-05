@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import {
-  AudioLines, BarChart3, Megaphone, Monitor, ShieldCheck, Bot, Brain, LayoutGrid, Sigma, Clapperboard, FolderKanban, Image, Lightbulb, MessageSquare, Network, Radar, Send, Users, Workflow,
+  AudioLines, BarChart3, Megaphone, Monitor, ShieldCheck, Bot, Brain, LayoutGrid, Sigma, Clapperboard, FolderKanban, Image, Lightbulb, MessageSquare, Network, Radar, Send, Users, Wallet, Workflow, Receipt,
 } from "@seo-master/ui/icons";
 
 /**
@@ -36,8 +36,10 @@ export const modules: PlatformModule[] = [
   { slug: "workspace", label: "Workspace", description: "Central de produtividade: tarefas (lista, Kanban, calendário, linha do tempo), agenda, calendário editorial dos canais, agentes executando tarefas e notificações.", icon: LayoutGrid, section: "Negócio", ready: true },
   { slug: "automacao", label: "Automação", description: "Agentes operando no seu computador e navegador com permissão: aplicativo desktop, extensão, aprovações e histórico.", icon: Monitor, section: "Negócio", ready: true },
   { slug: "telegram", label: "Telegram AI", description: "Bot oficial: converse com o Sigma e os agentes, acompanhe projetos e tarefas, envie arquivos, aprove ações e receba notificações.", icon: Send, section: "Negócio", ready: true },
+  { slug: "planos", label: "Planos e créditos", description: "Planos, carteira de créditos, compra de pacotes, histórico de consumo, pagamentos e faturas.", icon: Wallet, section: "Negócio", ready: true },
   { slug: "admin", label: "Admin Panel", description: "Administração da plataforma: indicadores do negócio, decisões, administradores e auditoria.", icon: ShieldCheck, section: "Negócio", ready: true, adminOnly: true },
   { slug: "marketing", label: "Marketing AI", description: "Consultor do negócio: indicadores reais, comportamento agregado, campanhas, concorrentes, relatórios e recomendações.", icon: Megaphone, section: "Negócio", ready: true, adminOnly: true },
+  { slug: "cobranca", label: "Planos e cobrança", description: "Administração de planos, pacotes, custos reais dos provedores, receita, consumo e regras de créditos.", icon: Receipt, section: "Negócio", ready: true, adminOnly: true },
 ];
 
 export const chatModule = { slug: "", label: "Novo chat", icon: MessageSquare };

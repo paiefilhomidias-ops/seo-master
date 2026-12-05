@@ -11,6 +11,7 @@ import type { Briefing } from "@seo-master/contracts";
 import { FakeTTSProvider } from "@seo-master/module-voice";
 import { FakeYouTube, sampleChannels } from "@seo-master/module-spyseo";
 import { FakeGoogle, sampleAnalyticsChannels } from "@seo-master/module-analytics";
+import { FakeStripe } from "@seo-master/module-plans/testing";
 import { buildApp } from "../src/app";
 import { loadConfig } from "../src/config";
 
@@ -436,7 +437,9 @@ ai.on("automation.plan", async (r) => {
 });
 ai.on("automation.summarize", async () => (await wait(200), { text: "[teste] Resumo: orçamento, reserva e metas." }));
 
-const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")), TELEGRAM_WEBHOOK_URL: "https://seo-master.e2e/api/telegram/webhook", PLATFORM_ADMIN_EMAILS: "demo-a@seomaster.local" }), { ai, tts, web, telegram: { token: "999:e2e-token", fetch: tgFetch, mode: "webhook", webhookSecret: "e2e_webhook_secret", appUrl: "http://localhost:3100", paceMs: 0 }, youtube: { fetch: yt.fetch, imageFetch: yt.imageFetch, apiKey: "e2e-teste" }, google: { clientId: "e2e-client", clientSecret: "e2e-secret", redirectUri: "http://localhost:3100/api/analytics/oauth/callback", authUrl: "http://localhost:4000/test-google/authorize", fetch: google.fetch, encryptionKey: Buffer.alloc(32, 3).toString("base64") } });
+// Stripe SIMULADO (só no servidor de teste): Checkout, assinaturas e eventos assinados com o segredo do webhook.
+const stripe = new FakeStripe();
+const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")), TELEGRAM_WEBHOOK_URL: "https://seo-master.e2e/api/telegram/webhook", PLATFORM_ADMIN_EMAILS: "demo-a@seomaster.local", APP_PUBLIC_URL: "http://localhost:3100" }), { stripe: { secretKey: "sk_test_e2e", webhookSecret: stripe.webhookSecret, fetch: stripe.fetch }, ai, tts, web, telegram: { token: "999:e2e-token", fetch: tgFetch, mode: "webhook", webhookSecret: "e2e_webhook_secret", appUrl: "http://localhost:3100", paceMs: 0 }, youtube: { fetch: yt.fetch, imageFetch: yt.imageFetch, apiKey: "e2e-teste" }, google: { clientId: "e2e-client", clientSecret: "e2e-secret", redirectUri: "http://localhost:3100/api/analytics/oauth/callback", authUrl: "http://localhost:4000/test-google/authorize", fetch: google.fetch, encryptionKey: Buffer.alloc(32, 3).toString("base64") } });
 // Tela de consentimento SIMULADA (só no servidor de teste): escolha de conta e retorno com código.
 app.get("/test-google/authorize", async (req, reply) => {
   const params = new URLSearchParams(req.query as Record<string, string>);
@@ -447,4 +450,36 @@ app.get("/test-google/authorize", async (req, reply) => {
 });
 // Mensagens enviadas pelo bot (só no servidor de teste).
 app.get("/test-telegram/sent", async () => tgSent.filter((c) => c.method === "sendMessage" || c.method === "editMessageText" || c.method === "sendDocument"));
+// Stripe simulado: última sessão de Checkout e entrega de eventos ASSINADOS ao webhook real
+// (/api/plans/webhook/stripe) — o mesmo caminho que o Stripe usa em produção.
+let lastDelivered: { payload: string; header: string; type: string }[] = [];
+const deliver = async (events: { payload: string; header: string; type: string }[]) => {
+  lastDelivered = events;
+  const out = [];
+  for (const e of events) {
+    const r = await app.inject({ method: "POST", url: "/api/plans/webhook/stripe", payload: e.payload, headers: { "content-type": "application/json", "stripe-signature": e.header } });
+    out.push({ type: e.type, status: r.statusCode });
+  }
+  return out;
+};
+app.get("/test-stripe/last", async () => {
+  const s = [...stripe.sessions.values()].at(-1);
+  return s ? { sessionId: s.id, paymentId: s.client_reference_id, successUrl: s.success_url, mode: s.mode, subscription: s.subscription } : null;
+});
+app.post("/test-stripe/complete", async (req) => {
+  const b = req.body as { sessionId: string; paid?: boolean };
+  return deliver(stripe.complete(b.sessionId, { paid: b.paid }));
+});
+app.post("/test-stripe/renew", async (req) => {
+  const b = req.body as { subscription: string; paid?: boolean };
+  return deliver(stripe.renew(b.subscription, { paid: b.paid }));
+});
+// Reentrega dos MESMOS eventos (o Stripe reenvia quando não recebe 2xx a tempo).
+app.post("/test-stripe/replay", async () => deliver(lastDelivered));
+app.post("/test-stripe/end", async (req) => deliver(stripe.end((req.body as { subscription: string }).subscription)));
+app.post("/test-stripe/forged", async () => {
+  const e = stripe.event("checkout.session.completed", { id: "cs_forjado", object: "checkout.session" });
+  const r = await app.inject({ method: "POST", url: "/api/plans/webhook/stripe", payload: e.payload, headers: { "content-type": "application/json", "stripe-signature": "t=1,v1=assinatura-falsa" } });
+  return { status: r.statusCode };
+});
 await app.listen({ port: Number(process.env.PORT ?? 4000), host: "127.0.0.1" });

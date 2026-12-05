@@ -30,4 +30,7 @@ export {
   Wallet,
   Monitor,
   Globe,
+  CreditCard,
+  InfinityIcon,
+  Receipt,
 } from "lucide-react";
