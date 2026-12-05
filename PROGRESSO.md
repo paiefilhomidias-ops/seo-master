@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 04/12/2026 (Bloco 24 — Desktop Automation concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 05/12/2026 (Bloco 25 — Plans & Credits concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -29,6 +29,7 @@
 | 22 | Telegram AI (bot oficial) | ✅ Concluído (Bot API oficial pronta para `TELEGRAM_BOT_TOKEN`; não testado com o Telegram real) |
 | 23 | Marketing AI + Admin Panel (administrador da plataforma) | ✅ Concluído (sem integração de pagamentos: receita, MRR e conversão aparecem como indisponíveis) |
 | 24 | Desktop Automation (aplicativo desktop, extensão do navegador, aprovações) | ✅ MVP seguro concluído (sem instaladores assinados nem publicação na Chrome Web Store) |
+| 25 | Plans & Credits (planos, carteira, pacotes, assinaturas, custos) | ✅ Concluído (Stripe oficial pronto para `STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET`; preços dos planos pagos a definir pelo administrador) |
 
 **Testes:** 170 testes automatizados + 21 suítes E2E (Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI, Marketing AI, Desktop Automation com app desktop pela linha de comando e extensão no Chromium, app Electron), todos passando após o Bloco 24.
 
@@ -38,6 +39,7 @@
 - **ElevenLabs (voz):** opcional, variável `ELEVENLABS_API_KEY`. Sem ela, o Sentence Sync prepara roteiro e frases, mas não gera áudio (a interface informa).
 - **YouTube Data API:** opcional, variável `YOUTUBE_API_KEY` (dados públicos de canais na reformulação). Sem ela, o usuário informa os dados.
 - **Telegram (bot):** opcional, `TELEGRAM_BOT_TOKEN` (@BotFather), `TELEGRAM_MODE=webhook`, `TELEGRAM_WEBHOOK_URL` (HTTPS), `TELEGRAM_WEBHOOK_SECRET` e `APP_PUBLIC_URL`. Sem token, a página Telegram AI mostra "pendente de configuração".
+- **Pagamentos (Stripe):** `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` e `APP_PUBLIC_URL`; webhook em `/api/plans/webhook/stripe` (eventos em `docs/modules/PLANS-CREDITS.md`). Sem as chaves, a compra aparece como indisponível. Conta do proprietário: `PLATFORM_OWNER_USER_ID` (UUID) + dono em `PLATFORM_ADMIN_EMAILS`.
 - **Administradores da plataforma:** variável `PLATFORM_ADMIN_EMAILS` (e-mails separados por vírgula) define os donos do Admin Panel e do Marketing AI. Sem ela, ninguém acessa essas áreas. Donos concedem acesso de analista com permissões pela interface.
 - **Processamento de vídeo** usa `ffmpeg`/`ffprobe` (com libx264, aac, libass) e fontes Inter instalados no servidor — requisito de produção.
 - **Código no GitHub:** `paiefilhomidias-ops/seo-master`, branch `claude/kind-ritchie-pljtam` (ainda sem pull request para `main`).
@@ -259,6 +261,21 @@ Detalhes em `docs/modules/YOUTUBE-ANALYTICS.md` (inclui o que a documentação o
 **Arquivos criados (Bloco 19):** `packages/contracts/src/analytics.ts`, `packages/agent-core/src/analytics.ts`, `packages/ui/src/components/Charts.tsx`, `modules/analytics/**` (crypto, google, periods, service, queries, reports, routes, testing; ui/: api, parts, AnalyticsHome, ConnectionPage, VideoPage, ReportsTab; test/analytics.test.ts), `packages/db/migrations/0034_youtube_analytics.sql`, `0035_youtube_analytics_rls.sql`, `apps/web/components/AnalyticsRoutes.tsx`, `apps/web/app/(platform)/metricas/**`, `e2e/analytics.cjs`, `docs/modules/YOUTUBE-ANALYTICS.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, `packages/contracts/src/{index,spyseo}.ts`, `packages/agents/src/{system,types,executor}.ts`, `packages/agent-core/src/{execute,tasks,index}.ts`, `packages/ui/src/{index,icons}.ts`, `modules/sigma/src/{engine,service}.ts`, `modules/shorts/src/service.ts`, `modules/spyseo/src/{service,routes}.ts`, `modules/spyseo/src/ui/{api,charts,ChannelPage,ReportView}.tsx`, `modules/spyseo/test/spyseo.test.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/{app,config}.ts`, `apps/api/test/e2e-server.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/README.md`.
 
+### Bloco 25 — Plans & Credits (`packages/billing`, `modules/plans`, rotas `/planos` e `/cobranca`)
+Detalhes em `docs/modules/PLANS-CREDITS.md`. Planos, pacotes e regras ficam no banco e são administrados pela interface; todo consumo passa por uma única carteira de créditos.
+- **Planos** com preço, periodicidade, créditos, limites (IA, imagens, áudios, vídeos, armazenamento, projetos, agentes, automações), módulos, agentes permitidos e restrições; criar (rascunho), editar, ativar, desativar e excluir (arquiva se houver assinaturas/pagamentos). Iniciais: Gratuito (ativo) e Criador/Estúdio como **rascunho sem preço** (o administrador define).
+- **Carteira** com lotes por validade (FIFO), livro-razão com saldo antes/depois e idempotência, **reservas** antes de cada operação (30 min), cobrança do valor real e estorno em falha; saldo só muda por funções `SECURITY DEFINER` (frontend não altera créditos).
+- **Agent Core e módulos**: verificação prévia (agente permitido, módulo, limite e saldo) antes de iniciar; reserva `run:<id>` e cobrança única; Visual (imagem e vídeo), Voz, Agentes (contratação e uso), Automação e Marketing integrados. Cinco agentes iniciais sem taxa de contratação (Script, SEO, Thumbnail Architect, Research, Shorts Architect), configurável.
+- **Bloqueios** dizem o limite, o uso, a renovação e as alternativas.
+- **Stripe** (SDK oficial): Checkout de pacotes e assinaturas, **confirmação só pelo webhook assinado** (eventos idempotentes na mesma transação), Pix/boleto em processamento, renovação, falha → Em atraso, cancelamento/retomada, troca de plano na próxima fatura, portal de faturas, reembolso retira os créditos restantes.
+- **Custos reais**: cada chamada registra custo estimado pela tabela do provedor (referência marcada "confirmar" até o administrador ajustar); custos confirmados das faturas lançados à parte; estimado × confirmado por provedor.
+- **Conta do proprietário**: isenção decidida no backend (`PLATFORM_OWNER_USER_ID` + dono ativo em `mkt_admins` + dono do workspace); créditos 0, mas o custo real continua registrado e aparece no painel.
+- **Interface**: usuário (Planos disponíveis, Meu plano, Minha carteira com gráficos e previsão, Comprar créditos, Histórico com filtros, Pagamentos e faturas, Custos de utilização); administração (planos, pacotes, configuração de custos, receita, custos por provedor, consumo por usuário com ajuste auditado, regras e auditoria).
+- Banco: migrações `0044`, `0045`. O Marketing AI passou a ler os planos do banco.
+
+**Arquivos criados (Bloco 25):** `packages/billing/src/rules.ts`, `packages/contracts/src/billing.ts`, `packages/db/migrations/0044_plans_and_credits.sql`, `0045_plans_and_credits_rls.sql`, `meta/0044_snapshot.json`, `modules/plans/` (`package.json`, `tsconfig.json`, `vitest.config.ts`, `src/{errors,stripe,service,routes,testing,index}.ts`, `src/ui/{api.ts,parts.tsx,PlansHome.tsx,BillingAdmin.tsx,index.ts}`, `test/plans.test.ts`), `apps/web/app/(platform)/{planos,cobranca}/page.tsx`, `apps/web/components/PlansRoutes.tsx`, `e2e/plans.cjs`, `docs/modules/PLANS-CREDITS.md`.
+**Arquivos modificados:** `packages/billing/{package.json,src/index.ts,test/credits.test.ts}`, `packages/db/{src/schema.ts,migrations/meta/_journal.json}`, `packages/contracts/src/{index,marketing}.ts`, `packages/agent-core/src/execute.ts`, `packages/ui/src/icons.ts`, `modules/agents/src/service.ts`, `modules/automation/{package.json,src/deps.ts,src/service.ts}`, `modules/marketing/{src/service.ts,src/metrics.ts,test/marketing.test.ts}`, `modules/visual/src/{service,video}.ts`, `modules/voice/src/service.ts`, `apps/api/{package.json,.env.example,src/app.ts,src/config.ts,test/e2e-server.ts}`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `pnpm-lock.yaml`, `e2e/README.md`, `PROGRESSO.md`.
+
 ### Bloco 24 — Desktop Automation (`modules/automation`, `apps/desktop`, `apps/extension`, rota `/automacao`)
 Detalhes, MVP seguro e limites do aplicativo em `docs/modules/DESKTOP-AUTOMATION.md`. Agentes executam tarefas autorizadas no computador e no navegador do usuário, sempre por um catálogo fechado de operações validado no servidor.
 - **Servidor:** pareamento por código (10 min, uso único, hash) → token por dispositivo (só hash no banco, revogável); plano do agente pelo Agent Core feito antes de ler conteúdo externo e validado por inteiro; fila no Postgres com reivindicação e lease (sem duplicidade; dispositivo offline pausa), chave de idempotência, limite por hora, retomada após reinício; aprovações por grupo de etapas; auditoria completa.
@@ -413,6 +430,14 @@ OAuth do Google para o YouTube Analytics (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUT
 `GOOGLE_OAUTH_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`), com um canal real de usuário de teste. Depois: publicação e
 agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot do Telegram com token real (Bloco 22).
 
+### Pendências do Bloco 25
+- [ ] Configurar a conta Stripe real (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `APP_PUBLIC_URL`, endpoint e eventos) e validar em modo de teste do Stripe — verificado com respostas simuladas no formato do SDK oficial (a documentação do Stripe não estava acessível neste ambiente).
+- [ ] Definir preços, créditos e limites dos planos Criador e Estúdio (rascunhos sem preço) e dos pacotes; conferir a tabela de custos de referência com as faturas reais dos provedores.
+- [ ] Reembolso de fatura de assinatura depende do `payment_intent` informado nos pagamentos da fatura; reembolso parcial não retira créditos (só o total).
+- [ ] Hospedagem, armazenamento e taxas do Stripe só entram como custos confirmados lançados pelo administrador (sem importação automática de faturas).
+- [ ] Definir `PLATFORM_OWNER_USER_ID` no servidor de produção.
+- [ ] Cobrança proporcional (proration) na troca de plano: hoje a troca vale na próxima fatura.
+
 ### Pendências do Bloco 24
 - [ ] Instaladores assinados do aplicativo desktop (electron-builder: .exe com assinatura, .dmg notarizado, AppImage/.deb) e atualização automática.
 - [ ] Publicar a extensão na Chrome Web Store / Edge Add-ons (hoje: carregar sem compactação).
@@ -423,7 +448,7 @@ agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot 
 - [ ] Avaliar o planejamento com o Claude real (verificado com o planejador de teste).
 
 ### Pendências do Bloco 23
-- [ ] Integração de pagamentos (Stripe, Mercado Pago ou Asaas) para MRR, receita, novas assinaturas, cancelamentos, conversão e margem real — hoje indisponíveis ou estimados.
+- [x] Integração de pagamentos (Bloco 25: Stripe; receita confirmada no painel de cobrança). Indicadores do Marketing AI ainda a ligar à receita confirmada.
 - [ ] Execução das ações aprovadas (alterar preços/planos, promoções, envio de e-mail, publicação em redes, despesas): exige integrações oficiais; hoje aprovar só registra a decisão.
 - [ ] Resultados de campanhas automáticos (APIs de anúncios e e-mail); hoje são informados com a fonte.
 - [ ] Importação de faturas (infraestrutura e provedores de IA); hoje custos operacionais são informados e o custo de IA usa o preço de tabela.
