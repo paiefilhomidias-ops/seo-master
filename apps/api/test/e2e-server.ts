@@ -482,4 +482,10 @@ app.post("/test-stripe/forged", async () => {
   const r = await app.inject({ method: "POST", url: "/api/plans/webhook/stripe", payload: e.payload, headers: { "content-type": "application/json", "stripe-signature": "t=1,v1=assinatura-falsa" } });
   return { status: r.statusCode };
 });
+// Promoção a administrador: em produção só pela linha de comando (pnpm admin:grant), nunca por
+// rota ou botão. Aqui o servidor de TESTE chama o mesmo método do comando.
+app.post("/test-admin/grant", async (req) => {
+  const b = req.body as { email: string; role: "admin" | "operator" | "analyst"; permissions?: Record<string, boolean> };
+  return app.admin.d.admins.grantFromServer(b.email, b.role, b.permissions as never);
+});
 await app.listen({ port: Number(process.env.PORT ?? 4000), host: "127.0.0.1" });

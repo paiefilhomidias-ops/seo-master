@@ -175,12 +175,17 @@ const as = (user, path, init = {}) => fetch(API + path, { ...init, headers: { ..
   });
 
   await step('analista com permissões: acesso limitado e revogação', async () => {
-    await p.getByRole('textbox', { name: 'E-mail do usuário' }).fill('demo-b@seomaster.local');
-    await p.getByTestId('grant-admin').getByLabel('Campanhas').check();
-    await p.getByRole('button', { name: 'Conceder acesso' }).click();
+    // Promoção só pelo servidor (equivalente ao comando admin:grant); a interface não promove contas.
+    await as('demo-b', '/api/session');
+    const g = await fetch(API + '/test-admin/grant', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'demo-b@seomaster.local', role: 'analyst', permissions: { campaigns: true } }) });
+    if (!g.ok) throw new Error('promoção pelo servidor falhou: ' + g.status);
+    await p.reload({ waitUntil: 'networkidle' });
+    await tab('Configurações');
+    await p.getByTestId('grant-admin-note').waitFor();
     await p.getByTestId('admin-row').filter({ hasText: 'demo-b@seomaster.local' }).getByText('Analista').waitFor();
     if ((await as('demo-b', '/api/marketing/overview')).status !== 200) throw new Error('analista sem acesso à visão geral');
     if ((await as('demo-b', '/api/marketing/financial')).status !== 403) throw new Error('analista sem permissão financeira viu finanças');
+    if ((await as('demo-b', '/api/admin/finance')).status !== 403) throw new Error('analista sem permissão financeira viu o financeiro do Admin Panel');
     const pend = await (await as('demo-a', '/api/marketing/actions?status=pending')).json();
     const dec = await as('demo-b', `/api/marketing/actions/${pend[0].id}/decision`, { method: 'POST', body: JSON.stringify({ decision: 'approved' }) });
     if (dec.status !== 403) throw new Error('analista sem permissão aprovou ação');
@@ -192,12 +197,14 @@ const as = (user, path, init = {}) => fetch(API + path, { ...init, headers: { ..
     if ((await as('demo-b', '/api/marketing/overview')).status !== 403) throw new Error('acesso continua após revogação');
   });
 
-  await step('Admin Panel: contagens, decisões e auditoria', async () => {
+  await step('Admin Panel: Marketing AI agregado e auditoria', async () => {
     await p.getByRole('link', { name: 'Admin Panel' }).click();
-    await p.waitForURL(/\/admin$/);
-    await p.getByTestId('admin-panel').getByRole('heading', { name: 'Admin Panel' }).waitFor();
-    if ((await p.getByTestId('count-recomendacoes').first().innerText()).trim() !== '1') throw new Error('contagem de ações pendentes incorreta');
-    await p.getByRole('list', { name: 'Decisões' }).getByText('[teste] Desconto de 20% no plano Criador').waitFor();
+    await p.waitForURL(/\/admin/);
+    await p.getByTestId('admin-home').waitFor();
+    await p.getByRole('tab', { name: 'Marketing AI' }).click();
+    await p.getByTestId('section-marketing').getByText('Ações aguardando aprovação').waitFor();
+    await tab('Logs e segurança');
+    await p.getByRole('tab', { name: 'Auditoria' }).click();
     const audit = p.getByRole('list', { name: 'Registro de auditoria' });
     for (const re of [/financial\.view/, /action\.approve/, /admin\.grant/, /admin\.revoke/, /report\.export/]) await audit.getByText(re).first().waitFor();
   });

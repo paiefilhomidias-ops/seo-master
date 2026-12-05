@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 05/12/2026 (Bloco 25 — Plans & Credits concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 05/12/2026 (Bloco 26 — Admin Panel concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -30,8 +30,9 @@
 | 23 | Marketing AI + Admin Panel (administrador da plataforma) | ✅ Concluído (sem integração de pagamentos: receita, MRR e conversão aparecem como indisponíveis) |
 | 24 | Desktop Automation (aplicativo desktop, extensão do navegador, aprovações) | ✅ MVP seguro concluído (sem instaladores assinados nem publicação na Chrome Web Store) |
 | 25 | Plans & Credits (planos, carteira, pacotes, assinaturas, custos) | ✅ Concluído (Stripe oficial pronto para `STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET`; preços dos planos pagos a definir pelo administrador) |
+| 26 | Admin Panel (administração da plataforma, níveis de acesso, recuperação após falhas) | ✅ Concluído (9 seções com dados reais; Manus sem integração oficial; cópias automáticas só no banco embarcado) |
 
-**Testes:** 181 testes automatizados + 22 suítes E2E (Plans & Credits com Stripe simulado, Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI, Marketing AI, Desktop Automation com app desktop pela linha de comando e extensão no Chromium, app Electron), todos passando após o Bloco 25 (o app Electron não foi executado de novo nesta regressão: nada nele mudou).
+**Testes:** 193 testes automatizados + 23 suítes E2E (Admin Panel, Plans & Credits com Stripe simulado, Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI, Marketing AI, Desktop Automation com app desktop pela linha de comando e extensão no Chromium, app Electron), todos passando após o Bloco 25. No Bloco 26: 193 testes, typecheck de 30 pacotes e as suítes Admin Panel, Marketing AI, Plans & Credits, Telegram, Projects & AI Workspace, Agent Core, SpySEO e Idea Studio passando.
 
 **Atenção:**
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
@@ -40,7 +41,7 @@
 - **YouTube Data API:** opcional, variável `YOUTUBE_API_KEY` (dados públicos de canais na reformulação). Sem ela, o usuário informa os dados.
 - **Telegram (bot):** opcional, `TELEGRAM_BOT_TOKEN` (@BotFather), `TELEGRAM_MODE=webhook`, `TELEGRAM_WEBHOOK_URL` (HTTPS), `TELEGRAM_WEBHOOK_SECRET` e `APP_PUBLIC_URL`. Sem token, a página Telegram AI mostra "pendente de configuração".
 - **Pagamentos (Stripe):** `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` e `APP_PUBLIC_URL`; webhook em `/api/plans/webhook/stripe` (eventos em `docs/modules/PLANS-CREDITS.md`). Sem as chaves, a compra aparece como indisponível. Conta do proprietário: `PLATFORM_OWNER_USER_ID` (UUID) + dono em `PLATFORM_ADMIN_EMAILS`.
-- **Administradores da plataforma:** variável `PLATFORM_ADMIN_EMAILS` (e-mails separados por vírgula) define os donos do Admin Panel e do Marketing AI. Sem ela, ninguém acessa essas áreas. Donos concedem acesso de analista com permissões pela interface.
+- **Administradores da plataforma:** variável `PLATFORM_ADMIN_EMAILS` (e-mails separados por vírgula) define os donos do Admin Panel e do Marketing AI. Sem ela, ninguém acessa essas áreas. Outros níveis (administrador, operador, analista) só pela linha de comando do servidor: `pnpm --filter @seo-master/api admin:grant <e-mail> <nível>`; o proprietário ajusta permissões ou remove acesso no Admin Panel.
 - **Processamento de vídeo** usa `ffmpeg`/`ffprobe` (com libx264, aac, libass) e fontes Inter instalados no servidor — requisito de produção.
 - **Código no GitHub:** `paiefilhomidias-ops/seo-master`, branch `claude/kind-ritchie-pljtam` (ainda sem pull request para `main`).
 
@@ -261,6 +262,19 @@ Detalhes em `docs/modules/YOUTUBE-ANALYTICS.md` (inclui o que a documentação o
 **Arquivos criados (Bloco 19):** `packages/contracts/src/analytics.ts`, `packages/agent-core/src/analytics.ts`, `packages/ui/src/components/Charts.tsx`, `modules/analytics/**` (crypto, google, periods, service, queries, reports, routes, testing; ui/: api, parts, AnalyticsHome, ConnectionPage, VideoPage, ReportsTab; test/analytics.test.ts), `packages/db/migrations/0034_youtube_analytics.sql`, `0035_youtube_analytics_rls.sql`, `apps/web/components/AnalyticsRoutes.tsx`, `apps/web/app/(platform)/metricas/**`, `e2e/analytics.cjs`, `docs/modules/YOUTUBE-ANALYTICS.md`.
 **Arquivos modificados:** `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, `packages/contracts/src/{index,spyseo}.ts`, `packages/agents/src/{system,types,executor}.ts`, `packages/agent-core/src/{execute,tasks,index}.ts`, `packages/ui/src/{index,icons}.ts`, `modules/sigma/src/{engine,service}.ts`, `modules/shorts/src/service.ts`, `modules/spyseo/src/{service,routes}.ts`, `modules/spyseo/src/ui/{api,charts,ChannelPage,ReportView}.tsx`, `modules/spyseo/test/spyseo.test.ts`, `modules/agents/src/ui/core/CorePage.tsx`, `apps/api/src/{app,config}.ts`, `apps/api/test/e2e-server.ts`, `apps/api/package.json`, `apps/web/{lib/modules.ts,next.config.ts,package.json}`, `e2e/README.md`.
 
+### Bloco 26 — Admin Panel (`modules/admin`, rota `/admin`)
+Detalhes em `docs/modules/ADMIN-PANEL.md`. Administração completa da plataforma com autorização no servidor em todas as rotas.
+- **Níveis:** Proprietário (`PLATFORM_ADMIN_EMAILS`), Administrador, Operador e Analista com 12 permissões; promoção só pela linha de comando (`admin:grant`), sem botão na interface; ninguém age sobre si mesmo ou sobre nível igual/superior.
+- **9 seções:** Visão geral (dados reais; receita e custos só com permissão financeira), Usuários (detalhe só com contagens e auditado; suspensão/reativação com motivo e confirmação, bloqueio na API, no Telegram e na automação), Planos e assinaturas (Stripe real), Financeiro (receita confirmada × créditos × custo estimado × custo confirmado, nunca somados), Agentes e equipes (ativar/desativar com bloqueio no servidor; Sigma não desativa; personalizados só em totais), Integrações (verificação real nas APIs oficiais, credencial mascarada, Manus "não integrada"), Marketing AI (agregados), Logs e segurança (incidentes, auditoria encadeada, eventos de segurança, recuperação) e Configurações (versões, mudanças críticas com confirmação, reversão, manutenção, módulos).
+- **Proprietário:** isento de planos, créditos e limites (decidido no backend); custos continuam registrados.
+- **Logs protegidos:** tabelas só de inclusão (gatilho contra UPDATE/DELETE/TRUNCATE, sem acesso para `app_user`), cadeia SHA-256 verificável, segredos removidos antes de gravar.
+- **Recuperação após falhas críticas:** na inicialização (detecta encerramento não limpo), a cada 15 min e manual — execuções presas encerradas com estorno das reservas, reservas vencidas, cadeia da auditoria, disco, configurações; erros fatais e 5xx viram incidentes com aviso aos administradores; cópias do banco com SHA-256, download do proprietário e restauração por `DB_RESTORE_FILE`.
+- **Plataforma:** nome da plataforma na barra lateral, módulos desativados somem para usuários comuns, aviso de manutenção/módulo desativado.
+- Banco: migrações `0046`, `0047` (8 tabelas + colunas de suspensão e último acesso em `users`).
+
+**Arquivos criados (Bloco 26):** `modules/admin/` (`package.json`, `tsconfig.json`, `vitest.config.ts`, `src/{errors,sanitize,audit,incidents,settings,integrations,recovery,policy,service,routes,index}.ts`, `src/ui/{api.ts,parts.tsx,SectionsA.tsx,SectionsB.tsx,AdminHome.tsx,index.ts}`, `test/admin.test.ts`), `packages/contracts/src/admin.ts`, `packages/db/migrations/0046_admin_panel.sql`, `0047_admin_panel_security.sql`, `apps/api/src/{integration-probes,admin-grant}.ts`, `apps/web/components/{AdminRoutes,PlatformNotice}.tsx`, `e2e/admin.cjs`, `docs/modules/ADMIN-PANEL.md`.
+**Arquivos modificados:** `packages/db/src/{client,schema}.ts`, `packages/db/migrations/meta/_journal.json`, `packages/contracts/src/{index,common}.ts`, `packages/agent-core/src/{execute,service}.ts`, `modules/marketing/src/{admins,routes}.ts`, `modules/marketing/src/ui/Settings.tsx`, `modules/telegram/src/{deps,bot}.ts`, `modules/automation/src/{deps,devices}.ts`, `apps/api/{package.json,.env.example,src/app.ts,src/config.ts,src/server.ts,test/e2e-server.ts}`, `apps/web/{app/(platform)/admin/page.tsx,app/(platform)/layout.tsx,components/MarketingRoutes.tsx,components/PlatformSidebar.tsx,lib/modules.ts,next.config.ts,package.json}`, `e2e/{marketing.cjs,README.md}`, `pnpm-lock.yaml`, `PROGRESSO.md`.
+
 ### Bloco 25 — Plans & Credits (`packages/billing`, `modules/plans`, rotas `/planos` e `/cobranca`)
 Detalhes em `docs/modules/PLANS-CREDITS.md`. Planos, pacotes e regras ficam no banco e são administrados pela interface; todo consumo passa por uma única carteira de créditos.
 - **Planos** com preço, periodicidade, créditos, limites (IA, imagens, áudios, vídeos, armazenamento, projetos, agentes, automações), módulos, agentes permitidos e restrições; criar (rascunho), editar, ativar, desativar e excluir (arquiva se houver assinaturas/pagamentos). Iniciais: Gratuito (ativo) e Criador/Estúdio como **rascunho sem preço** (o administrador define).
@@ -429,6 +443,14 @@ Configurar as credenciais e validar com dados reais: Anthropic (IA), YouTube Dat
 OAuth do Google para o YouTube Analytics (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`,
 `GOOGLE_OAUTH_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`), com um canal real de usuário de teste. Depois: publicação e
 agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot do Telegram com token real (Bloco 22).
+
+### Pendências do Bloco 26
+- [ ] Manus AI: sem API oficial integrada (aparece como "não integrada"; nada é simulado).
+- [ ] Cópias automáticas só para o banco embarcado (PGlite); com Postgres/Supabase usar PITR do provedor.
+- [ ] Armazenar cópias fora do servidor (hoje em `DATA_DIR/backups`, mesmo disco).
+- [ ] Alertas por e-mail/Telegram para incidentes críticos (hoje: notificações no app dos administradores).
+- [ ] Autenticação real (Supabase Auth): a promoção por e-mail exige a conta já cadastrada.
+- [ ] Estados por servidor (cache de suspensões, configurações e disjuntor) precisam de sincronização para vários servidores.
 
 ### Pendências do Bloco 25
 - [ ] Configurar a conta Stripe real (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `APP_PUBLIC_URL`, endpoint e eventos) e validar em modo de teste do Stripe — verificado com respostas simuladas no formato do SDK oficial (a documentação do Stripe não estava acessível neste ambiente).

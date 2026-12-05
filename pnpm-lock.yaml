@@ -185,6 +185,9 @@ importers:
       '@seo-master/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@seo-master/module-admin':
+        specifier: workspace:*
+        version: link:../../modules/admin
       '@seo-master/module-agents':
         specifier: workspace:*
         version: link:../../modules/agents

@@ -248,7 +248,7 @@ describe("Admin Panel", () => {
     // Cópia adulterada no disco é recusada.
     const path = join(dir, "backups", b.fileName);
     const bytes = readFileSync(path);
-    bytes[bytes.length - 1] ^= 0xff;
+    bytes[bytes.length - 1] = bytes[bytes.length - 1]! ^ 0xff;
     (await import("node:fs")).writeFileSync(path, bytes);
     await expect(svc.downloadBackup(owner, b.id)).rejects.toThrow(/hash/);
     // Restauração real: a cópia abre num banco novo com os mesmos dados.

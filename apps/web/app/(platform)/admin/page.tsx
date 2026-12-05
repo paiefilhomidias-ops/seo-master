@@ -1,6 +1,11 @@
-import { AdminPanelRoute } from "@/components/MarketingRoutes";
+import { Suspense } from "react";
+import { AdminRoute } from "@/components/AdminRoutes";
 
 export const metadata = { title: "Admin Panel" };
 export default function Page() {
-  return <AdminPanelRoute />;
+  return (
+    <Suspense>
+      <AdminRoute />
+    </Suspense>
+  );
 }
