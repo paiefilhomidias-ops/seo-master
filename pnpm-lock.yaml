@@ -68,6 +68,9 @@ importers:
       '@seo-master/module-marketing':
         specifier: workspace:*
         version: link:../../modules/marketing
+      '@seo-master/module-plans':
+        specifier: workspace:*
+        version: link:../../modules/plans
       '@seo-master/module-shorts':
         specifier: workspace:*
         version: link:../../modules/shorts
