@@ -223,6 +223,9 @@ const B = 'http://localhost:3100';
     await p.getByRole('button', { name: 'Excluir projeto…' }).click();
     await p.getByLabel('Nome do projeto').fill('[teste] Série de finanças');
     await p.getByRole('dialog').getByRole('button', { name: 'Excluir' }).click();
+    // Bloco 28: exclusão de projeto é operação sensível — o servidor descreve e pede aprovação.
+    await p.getByTestId('approval-dialog').getByText(/Excluir definitivamente o projeto/).first().waitFor();
+    await p.getByTestId('approval-confirm').click();
     await p.waitForURL(/\/projetos$/);
     await p.goto(chatUrl, { waitUntil: 'networkidle' });
     await p.getByText('[teste] (script-agent) Resposta sobre: Escreva o gancho.').waitFor();
