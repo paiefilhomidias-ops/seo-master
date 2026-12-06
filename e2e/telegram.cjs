@@ -119,6 +119,9 @@ const waitSent = async (re, chatId = CHAT, timeout = 20000) => {
   await step('desconectar pela plataforma revoga o acesso do bot', async () => {
     await p.getByTestId('linked-card').getByRole('button', { name: 'Desconectar' }).click();
     await p.getByRole('dialog').getByRole('button', { name: 'Desconectar' }).click();
+    // Bloco 28: desvincular é operação sensível — o servidor descreve e pede aprovação.
+    await p.getByTestId('approval-dialog').getByText(/Desconectar o Telegram/).first().waitFor();
+    await p.getByTestId('approval-confirm').click();
     await p.getByTestId('link-card').waitFor({ timeout: 15000 });
     await waitSent(/foi desconectado do SEO Master pela plataforma/);
     await msg('/projects');
