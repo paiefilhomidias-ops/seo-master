@@ -434,9 +434,12 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   // token Bearer (dispositivos) e webhooks assinados não usam o cookie de sessão.
   const allowedOrigins = normalizeOrigins([config.APP_PUBLIC_URL, config.WEB_ORIGINS]);
   const authIpLimiter = new RequestLimiter(60, 60_000);
+  // Rotas que não usam a sessão do navegador (autenticadas por código de uso único): o pareamento
+  // da extensão vem da origem chrome-extension:// e não carrega cookie — sem risco de CSRF.
+  const cookieless = new Set(["/api/automation/pair"]);
   app.addHook("onRequest", async (req, reply) => {
     if (!req.url.startsWith("/api/")) return;
-    if (!req.headers.authorization && !originAllowed(req, allowedOrigins)) {
+    if (!req.headers.authorization && !cookieless.has(req.url.split("?")[0]!) && !originAllowed(req, allowedOrigins)) {
       void securityLog.record({ kind: "csrf_rejected", severity: "warning", method: req.method, path: req.url.split("?")[0], status: 403, ipHash: reqIp(req), detail: `Origem recusada: ${String(req.headers.origin ?? req.headers["sec-fetch-site"] ?? "?").slice(0, 120)}` }).catch(() => undefined);
       return reply.code(403).send({ error: { code: "csrf_rejected", message: "Origem da requisição não permitida." } });
     }

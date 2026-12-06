@@ -28,7 +28,8 @@ pnpm test         # testes
 pnpm typecheck
 ```
 
-Sem `DATABASE_URL`, a API usa Postgres embarcado (PGlite) em `apps/api/.data/`. Em desenvolvimento há dois usuários
-de demonstração (troca no rodapé da barra lateral) para verificar o isolamento de dados.
+Sem `DATABASE_URL`, a API usa Postgres embarcado (PGlite) em `apps/api/.data/`. Por padrão o acesso é por cadastro e
+login com senha (`/cadastro`, `/entrar`). Para testar o isolamento rapidamente, `AUTH_MODE=dev` liga dois usuários de
+demonstração (troca no menu "Conta" da barra lateral) — proibido em produção. Segurança: [docs/SECURITY.md](docs/SECURITY.md).
 
 Documentação: [docs/ARQUITETURA.md](docs/ARQUITETURA.md) · [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) · [docs/modules/IDEA-STUDIO.md](docs/modules/IDEA-STUDIO.md) · [docs/modules/SIGMA.md](docs/modules/SIGMA.md) · [docs/modules/MARKETPLACE.md](docs/modules/MARKETPLACE.md) · [docs/modules/AGENT-STUDIO.md](docs/modules/AGENT-STUDIO.md) · [e2e/README.md](e2e/README.md)

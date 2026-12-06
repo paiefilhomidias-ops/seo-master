@@ -167,6 +167,9 @@ const B = 'http://localhost:3100';
     await c.getByRole('list', { name: 'Histórico da integração' }).getByText(/Compartilhamento com agentes atualizado: thumbnail/).waitFor({ timeout: 15000 });
     await c.getByRole('button', { name: 'Desconectar e manter dados' }).click();
     await p.getByRole('dialog').getByRole('button', { name: 'Desconectar' }).click();
+    // Bloco 28: a desconexão é operação sensível — o servidor pede aprovação explícita.
+    await p.getByTestId('approval-dialog').getByText(/YouTube Analytics/).first().waitFor();
+    await p.getByTestId('approval-confirm').click();
     await p.getByText('Canal desconectado: mostrando os dados já coletados.').waitFor({ timeout: 15000 });
     await tab('Painel');
     await p.getByText(/Canal sem autorização ativa/).waitFor({ timeout: 20000 });

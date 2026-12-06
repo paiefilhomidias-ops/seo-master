@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 05/12/2026 (Bloco 26 — Admin Panel concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 06/12/2026 (Bloco 28 — Segurança, privacidade e permissões concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -31,10 +31,16 @@
 | 24 | Desktop Automation (aplicativo desktop, extensão do navegador, aprovações) | ✅ MVP seguro concluído (sem instaladores assinados nem publicação na Chrome Web Store) |
 | 25 | Plans & Credits (planos, carteira, pacotes, assinaturas, custos) | ✅ Concluído (Stripe oficial pronto para `STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET`; preços dos planos pagos a definir pelo administrador) |
 | 26 | Admin Panel (administração da plataforma, níveis de acesso, recuperação após falhas) | ✅ Concluído (9 seções com dados reais; Manus sem integração oficial; cópias automáticas só no banco embarcado) |
+| 28 | Segurança, privacidade e permissões (contas, sessões, aprovações, LGPD) | ✅ Concluído (login próprio por senha; e-mail via SMTP genérico a configurar; sem 2FA) |
 
 **Testes:** 193 testes automatizados + 23 suítes E2E (Admin Panel, Plans & Credits com Stripe simulado, Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI, Marketing AI, Desktop Automation com app desktop pela linha de comando e extensão no Chromium, app Electron), todos passando após o Bloco 25. No Bloco 26: 193 testes, typecheck de 30 pacotes e as suítes Admin Panel, Marketing AI, Plans & Credits, Telegram, Projects & AI Workspace, Agent Core, SpySEO e Idea Studio passando.
 
+No Bloco 28: 221 testes automatizados (módulo de segurança 18, API 24 incluindo 10 de segurança com contas reais), typecheck de 31 pacotes e a nova suíte E2E de segurança (login por senha real) passando, além da regressão E2E das demais suítes.
+
 **Atenção:**
+- **Login por senha é o padrão** (`AUTH_MODE=password`): cadastro em `/cadastro`, login em `/entrar`. `AUTH_MODE=dev` (usuários de demonstração) só em desenvolvimento — a API recusa em produção.
+- **E-mail (SMTP genérico):** `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`. Sem eles, confirmação de e-mail e recuperação de senha aparecem como indisponíveis. O **proprietário só é reconhecido com e-mail confirmado**: sem SMTP, confirme pela linha de comando `pnpm --filter @seo-master/api account verify-email <e-mail>`.
+- **Produção:** `NODE_ENV=production`, `APP_PUBLIC_URL` com https, `WEB_ORIGINS` com o domínio do site e `TRUST_PROXY` com o proxy reverso. Detalhes em `docs/SECURITY.md`.
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
 - **Gemini (imagens):** opcional, variável `GEMINI_API_KEY` (modelo `gemini-2.5-flash-image`). Sem ela, o Visual Studio usa só ilustração vetorial e envios, e mostra o Gemini como não configurado.
 - **ElevenLabs (voz):** opcional, variável `ELEVENLABS_API_KEY`. Sem ela, o Sentence Sync prepara roteiro e frases, mas não gera áudio (a interface informa).
@@ -48,6 +54,21 @@
 ---
 
 ## O que já foi feito
+### Bloco 28 — Segurança, privacidade e permissões (`modules/security`, rotas `/entrar`, `/cadastro`, `/recuperar-senha`, `/redefinir-senha`, `/verificar-email`, `/conta`)
+Detalhes em `docs/SECURITY.md`. Todos os controles estão no servidor; a interface só conduz o fluxo.
+- **Autenticação própria**: cadastro (aceite LGPD), login, logout, recuperação de senha (link de 1 h, encerra todas as sessões), confirmação de e-mail (24 h), troca de senha (encerra as outras sessões e avisa), sessões no servidor com cookie HttpOnly/SameSite/Secure e token guardado como hash (7 dias sem uso, 30 dias no total), lista de sessões e encerramento das outras, exclusão da conta com senha e frase.
+- **Senhas**: scrypt com parâmetros autodescritivos; mínimo de 10 caracteres; recusa senhas comuns ou com o e-mail/nome.
+- **Perfis**: proprietário identificado no backend (UUID ou e-mail **confirmado**; registrar o e-mail do dono não dá acesso), administradores só com as permissões concedidas, usuário comum só com os próprios dados (RLS), agentes só com ferramentas autorizadas (recusas viram eventos de segurança).
+- **Operações sensíveis com aprovação** descrita pelo servidor (excluir projeto/arquivo/conversa, desconectar YouTube Analytics, desvincular Telegram, remover dispositivo, encerrar sessões, exportar dados, alterar administradores): 428 → confirmação (senha quando exigida) → execução de uso único, mesma ação e mesmo alvo, válida 15 min, resultado registrado. Diálogo global (`ApprovalGate`) sem mudar os módulos.
+- **Proteções**: bloqueio **temporário** por força bruta (conta e IP), limite nas rotas de autenticação, CSRF (origem + SameSite), cabeçalhos de segurança/CSP/HSTS, monitor de abuso com pausa de 5 min, redirecionamento interno apenas.
+- **Conversas privadas por padrão**, compartilhamento com o workspace pelo criador e histórico de acesso.
+- **Privacidade (LGPD)** em Minha conta: dados guardados, exportação JSON (com aprovação, válida 48 h, só o titular baixa), política de retenção, exclusão da conta (mantém só registros fiscais por 5 anos e logs sem conteúdo); limpeza automática a cada 6 h, inclusive o conteúdo de arquivos na lixeira há 30 dias.
+- **Minha conta**: perfil, segurança (senha, sessões, aprovações), atividade da conta, integrações conectadas (YouTube Analytics com escopos, Telegram, dispositivos) e dados e privacidade. Barra lateral com menu "Conta" (Minha conta / Sair) e aviso para confirmar o e-mail.
+- Banco: migrações `0048_security.sql` e `0049_security_rls.sql` (9 tabelas novas; `users.email_verified_at`/`deleted_at`, `agent_conversations.visibility`, `files.purged_at`).
+
+**Arquivos criados (Bloco 28):** `modules/security/` (`package.json`, `tsconfig.json`, `vitest.config.ts`, `src/{crypto,mailer,limits,activity,errors,sessions,auth,approvals,privacy,http,routes,testing,index}.ts`, `src/ui/{api.ts,ApprovalGate.tsx,AuthPages.tsx,AccountHome.tsx,index.ts}`, `test/security.test.ts`), `packages/contracts/src/security.ts`, `packages/db/migrations/0048_security.sql`, `0049_security_rls.sql`, `apps/api/src/{sensitive,account,account-admin}.ts`, `apps/api/test/security.test.ts`, `apps/web/app/{entrar,cadastro,recuperar-senha,redefinir-senha,verificar-email}/page.tsx`, `apps/web/app/(platform)/conta/page.tsx`, `apps/web/components/AuthRoutes.tsx`, `e2e/security.cjs`, `docs/SECURITY.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/db/migrations/meta/_journal.json`, `packages/contracts/src/{index,common,workspace}.ts`, `packages/agent-core/src/{execute,service}.ts`, `modules/workspace/src/{conversations,routes}.ts`, `modules/marketing/src/admins.ts`, `apps/api/{package.json,.env.example,src/app.ts,src/auth.ts,src/config.ts,src/storage.ts,test/api.test.ts,test/e2e-server.ts}`, `apps/web/{package.json,next.config.ts,components/Providers.tsx,components/PlatformSidebar.tsx,components/PlatformNotice.tsx}`, `e2e/{analytics.cjs,README.md}`, `README.md`, `pnpm-lock.yaml`, `PROGRESSO.md`.
+
 
 ### Bloco 3 — Design System (`packages/ui`)
 - Tokens centralizados (cores, tipografia, espaçamento, raios, sombras, animações); paleta padrão do Tailwind desligada.
@@ -444,12 +465,20 @@ OAuth do Google para o YouTube Analytics (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUT
 `GOOGLE_OAUTH_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`), com um canal real de usuário de teste. Depois: publicação e
 agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot do Telegram com token real (Bloco 22).
 
+### Pendências do Bloco 28
+- [ ] Configurar um SMTP real e validar a entrega (verificado com caixa de saída só de teste).
+- [ ] Autenticação em dois fatores (TOTP) e login social (Google) — não fazem parte deste bloco.
+- [ ] Limites e sessões em cache por servidor: com vários servidores, usar Redis para o cache de sessão e o monitor de abuso.
+- [ ] Varredura de malware nos arquivos enviados (hoje: tipo, tamanho e acesso autenticado).
+- [ ] Papéis por pessoa dentro de workspaces compartilhados (hoje: um workspace de cliente por usuário).
+- [ ] Revisão de segurança externa (pentest) antes do lançamento.
+
 ### Pendências do Bloco 26
 - [ ] Manus AI: sem API oficial integrada (aparece como "não integrada"; nada é simulado).
 - [ ] Cópias automáticas só para o banco embarcado (PGlite); com Postgres/Supabase usar PITR do provedor.
 - [ ] Armazenar cópias fora do servidor (hoje em `DATA_DIR/backups`, mesmo disco).
 - [ ] Alertas por e-mail/Telegram para incidentes críticos (hoje: notificações no app dos administradores).
-- [ ] Autenticação real (Supabase Auth): a promoção por e-mail exige a conta já cadastrada.
+- [x] Autenticação real (Bloco 28: login próprio por senha; a promoção por e-mail exige a conta cadastrada e confirmada).
 - [ ] Estados por servidor (cache de suspensões, configurações e disjuntor) precisam de sincronização para vários servidores.
 
 ### Pendências do Bloco 25
@@ -586,7 +615,8 @@ agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot 
 ### Pendências gerais
 - [x] Repositório no GitHub (branch de desenvolvimento enviada; falta PR para `main`).
 - [ ] Configurar `ANTHROPIC_API_KEY` e avaliar a qualidade real das respostas.
-- [ ] Autenticação real (Supabase Auth) e banco/armazenamento no Supabase.
+- [x] Autenticação real (Bloco 28: login próprio por senha na API).
+- [ ] Banco/armazenamento no Supabase.
 - [ ] Definir valores reais de planos e créditos.
 - [ ] Provedores de imagem, voz e vídeo (avatares fotorrealistas, narração, Shorts).
 - [x] Administração da plataforma (Bloco 23: Admin Panel e Marketing AI). Nenhum módulo "em breve" restante.

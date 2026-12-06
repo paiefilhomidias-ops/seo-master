@@ -27,6 +27,8 @@ node e2e/analytics.cjs /tmp/e2e-out     # YouTube Analytics (Google OAuth e APIs
 node e2e/telegram.cjs /tmp/e2e-out      # Telegram AI (Bot API simulada só no servidor de teste; updates entram pelo webhook real com o segredo)
 node e2e/marketing.cjs /tmp/e2e-out     # Marketing AI e Admin Panel (PLATFORM_ADMIN_EMAILS=demo-a no servidor de teste; demo-b é usuário comum)
 node e2e/admin.cjs /tmp/e2e-out         # Admin Panel (9 seções; 403/503/suspensão/módulo e agente desativados verificados no servidor)
+AUTH_MODE=password pnpm --filter @seo-master/api exec tsx test/e2e-server.ts &   # suíte de segurança: login por senha real
+node e2e/security.cjs /tmp/e2e-out      # Segurança (cadastro, verificação, CSRF, isolamento, aprovações, recuperação, exportação, exclusão)
 node e2e/plans.cjs /tmp/e2e-out         # Plans & Credits (Stripe simulado só no servidor de teste; eventos assinados entregues ao webhook real)
 node e2e/automation.cjs /tmp/e2e-out    # Desktop Automation: linha de comando real do app desktop + extensão carregada no Chromium (planejador de teste no servidor)
 xvfb-run -a node e2e/desktop-electron.cjs /tmp/e2e-out  # App desktop Electron (precisa do binário: pnpm approve-builds; ELECTRON_DIR opcional)

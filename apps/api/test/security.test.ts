@@ -88,6 +88,9 @@ describe("autenticação", () => {
     expect(evil.json().error.code).toBe("csrf_rejected");
     const cross = await app.inject({ method: "POST", url: "/api/workspace/projects", payload: { name: "Ataque" }, headers: { cookie: u.cookie, "sec-fetch-site": "cross-site" } });
     expect(cross.statusCode).toBe(403);
+    // Pareamento da extensão (código de uso único, sem cookie) vem de chrome-extension:// e não é CSRF.
+    const pair = await app.inject({ method: "POST", url: "/api/automation/pair", payload: { code: "XXXX-0000", kind: "browser", name: "Ext" }, headers: { origin: "chrome-extension://abcdefghijklmnop" } });
+    expect(pair.statusCode).not.toBe(403);
   });
 
   it("login com mensagem genérica, bloqueio temporário após erros e logout que encerra a sessão", async () => {
