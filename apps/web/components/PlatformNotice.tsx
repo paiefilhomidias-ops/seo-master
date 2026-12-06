@@ -17,10 +17,17 @@ export function PlatformNotice() {
   });
   const p = session.data?.platform;
   if (!p) return null;
+  const unverified = session.data?.account?.mode === "password" && !session.data.account.emailVerified;
   const isAdmin = !!session.data?.platformAdmin;
   const slug = pathname.split("/")[1] ?? "";
   const moduleOff = p.disabledModules.includes(slug);
-  if (!p.maintenance.enabled && !moduleOff) return null;
+  if (!p.maintenance.enabled && !moduleOff && !unverified) return null;
+  if (!p.maintenance.enabled && !moduleOff)
+    return (
+      <div role="status" className="border-b border-line bg-ink-900 px-4 py-2 text-sm text-fg-muted" data-testid="verify-notice">
+        Confirme seu e-mail para proteger a conta e poder recuperar a senha. <a className="text-brand hover:underline" href="/conta">Minha conta</a>
+      </div>
+    );
   return (
     <div role="status" className="border-b border-warning/40 bg-warning-soft px-4 py-2 text-sm text-fg" data-testid="platform-notice">
       {p.maintenance.enabled && (

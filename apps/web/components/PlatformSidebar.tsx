@@ -16,6 +16,11 @@ export function PlatformSidebar() {
     queryKey: ["session"],
     queryFn: async (): Promise<SessionDTO> => {
       const res = await fetch("/api/session");
+      // Sem sessão (login por senha): vai para o login e volta para cá depois.
+      if (res.status === 401) {
+        window.location.assign(`/entrar?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+        throw new Error("Faça login.");
+      }
       if (!res.ok) throw new Error("Sessão indisponível");
       return res.json();
     },
@@ -23,6 +28,11 @@ export function PlatformSidebar() {
   });
   const user = session.data?.user.name ?? "Conectando…";
   const workspace = session.data?.workspace.name ?? "";
+  const devMode = session.data?.account?.mode === "dev";
+  const logout = async () => {
+    await fetch("/api/auth/logout", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => undefined);
+    window.location.assign("/entrar");
+  };
   /** Somente desenvolvimento: alterna entre dois usuários fictícios para testar o isolamento. */
   const switchUser = (key: "demo-a" | "demo-b") => {
     document.cookie = `sm_dev_user=${key}; path=/; SameSite=Lax`;
@@ -90,10 +100,15 @@ export function PlatformSidebar() {
                 </div>
               </div>
               <ActionMenu
-                label="Trocar usuário de demonstração"
+                label="Conta"
                 items={[
-                  { label: "Entrar como Usuário Demo A", onSelect: () => switchUser("demo-a") },
-                  { label: "Entrar como Usuário Demo B", onSelect: () => switchUser("demo-b") },
+                  { label: "Minha conta", onSelect: () => window.location.assign("/conta") },
+                  ...(devMode
+                    ? [
+                        { label: "Entrar como Usuário Demo A", onSelect: () => switchUser("demo-a") },
+                        { label: "Entrar como Usuário Demo B", onSelect: () => switchUser("demo-b") },
+                      ]
+                    : [{ label: "Sair", onSelect: () => void logout() }]),
                 ]}
               />
             </>

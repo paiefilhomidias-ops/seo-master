@@ -37,7 +37,7 @@ export async function integrationsFor(db: Database, w: { userId: string; workspa
     const dv = await tx.select().from(autoDevices).where(and(eq(autoDevices.workspaceId, w.workspaceId), eq(autoDevices.userId, w.userId), isNull(autoDevices.revokedAt)));
     return [
       ...yt.map((c): ConnectedIntegrationDTO => ({
-        id: c.id, kind: "youtube", name: `YouTube Analytics · ${c.title}`, connectedAt: c.createdAt.toISOString(), revokeHref: "/analytics",
+        id: c.id, kind: "youtube", name: `YouTube Analytics · ${c.title}`, connectedAt: c.createdAt.toISOString(), revokeHref: "/metricas",
         detail: `${c.status === "reauth_required" ? "Precisa autorizar de novo. " : ""}Permissões concedidas: ${c.scopes.map((s) => s.replace("https://www.googleapis.com/auth/", "")).join(", ") || "—"}`,
       })),
       ...tg.map((l): ConnectedIntegrationDTO => ({ id: l.id, kind: "telegram", name: `Telegram${l.username ? ` · @${l.username}` : ""}`, detail: "Bot oficial do SEO Master vinculado a esta conta.", connectedAt: l.createdAt.toISOString(), revokeHref: "/telegram" })),

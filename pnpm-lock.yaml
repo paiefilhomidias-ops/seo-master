@@ -218,6 +218,9 @@ importers:
       '@seo-master/module-plans':
         specifier: workspace:*
         version: link:../../modules/plans
+      '@seo-master/module-security':
+        specifier: workspace:*
+        version: link:../../modules/security
       '@seo-master/module-shorts':
         specifier: workspace:*
         version: link:../../modules/shorts

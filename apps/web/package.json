@@ -34,7 +34,8 @@
     "@seo-master/module-automation": "workspace:*",
     "@seo-master/module-marketing": "workspace:*",
     "@seo-master/module-plans": "workspace:*",
-    "@seo-master/module-admin": "workspace:*"
+    "@seo-master/module-admin": "workspace:*",
+    "@seo-master/module-security": "workspace:*"
   },
   "devDependencies": {
     "@seo-master/config": "workspace:*",
