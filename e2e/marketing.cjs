@@ -193,6 +193,9 @@ const as = (user, path, init = {}) => fetch(API + path, { ...init, headers: { ..
     if ((await as('demo-b', `/api/marketing/conversations/${conv[0].id}/messages`)).status !== 404) throw new Error('analista leu conversa de outro administrador');
     await p.getByTestId('admin-row').filter({ hasText: 'demo-b@seomaster.local' }).getByRole('button', { name: 'Remover acesso' }).click();
     await p.getByRole('dialog').getByRole('button', { name: 'Remover acesso' }).click();
+    // Bloco 28: alterar administradores é operação sensível — o servidor descreve e pede aprovação.
+    await p.getByTestId('approval-dialog').getByText(/demo-b@seomaster.local/).first().waitFor();
+    await p.getByTestId('approval-confirm').click();
     await p.getByTestId('admin-row').filter({ hasText: 'demo-b@seomaster.local' }).waitFor({ state: 'detached' });
     if ((await as('demo-b', '/api/marketing/overview')).status !== 403) throw new Error('acesso continua após revogação');
   });
