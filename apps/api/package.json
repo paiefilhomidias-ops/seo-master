@@ -8,7 +8,8 @@
     "start": "tsx src/server.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "admin:grant": "tsx src/admin-grant.ts"
+    "admin:grant": "tsx src/admin-grant.ts",
+    "account": "tsx src/account-admin.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",
@@ -21,6 +22,7 @@
     "@seo-master/db": "workspace:*",
     "@seo-master/events": "workspace:*",
     "@seo-master/module-admin": "workspace:*",
+    "@seo-master/module-security": "workspace:*",
     "@seo-master/module-agents": "workspace:*",
     "@seo-master/module-analytics": "workspace:*",
     "@seo-master/module-automation": "workspace:*",

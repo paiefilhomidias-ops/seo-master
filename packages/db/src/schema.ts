@@ -42,6 +42,11 @@ export const users = pgTable("users", {
   suspendedAt: timestamp("suspended_at", { withTimezone: true }),
   suspendedReason: text("suspended_reason"),
   suspendedBy: uuid("suspended_by"),
+  /* Segurança (Bloco 28). */
+  /** E-mail confirmado pelo link enviado (nulo = não verificado). */
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+  /** Conta excluída a pedido do titular: dados pessoais removidos/anonimizados; a linha fica como referência. */
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
 });
 
 export const workspaces = pgTable("workspaces", {
@@ -107,6 +112,8 @@ export const files = pgTable(
     version: integer("version").notNull().default(1),
     createdAt: createdAt(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /** Conteúdo apagado do armazenamento (exclusão definitiva, 30 dias após ir para a lixeira). */
+    purgedAt: timestamp("purged_at", { withTimezone: true }),
   },
   (t) => [index("files_ws_idx").on(t.workspaceId)],
 );
@@ -564,6 +571,8 @@ export const agentConversations = pgTable(
     agentSlug: text("agent_slug"),
     /** Modelo escolhido na conversa (nulo = padrão do agente/plataforma). */
     model: text("model"),
+    /** Privacidade (Bloco 28): "private" = só quem criou; "workspace" = compartilhada com os membros. Conversas de projeto são do projeto. */
+    visibility: text("visibility", { enum: ["private", "workspace"] }).notNull().default("private"),
     /** Agentes colaboradores adicionados à conversa: [{ slug }]. */
     participants: jsonb("participants").notNull().default(sql`'[]'::jsonb`),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
@@ -3267,4 +3276,146 @@ export const platformBackups = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => [index("platform_backups_created_idx").on(t.createdAt)],
+);
+
+/* ---------------- Segurança, privacidade e permissões (Bloco 28) ---------------- */
+
+/** Senha do usuário (hash scrypt com sal e parâmetros; nunca o texto). Sem acesso para app_user. */
+export const authCredentials = pgTable("auth_credentials", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  passwordHash: text("password_hash").notNull(),
+  passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: createdAt(),
+});
+
+/** Sessões no servidor: o cookie guarda só um segredo aleatório; aqui fica o hash. */
+export const authSessions = pgTable(
+  "auth_sessions",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    /** Token anti-CSRF ligado à sessão (enviado em cabeçalho nas requisições que alteram dados). */
+    csrfToken: text("csrf_token").notNull(),
+    userAgent: text("user_agent").notNull().default(""),
+    ipHash: text("ip_hash"),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Expiração absoluta (30 dias) e por inatividade (calculada a partir de lastUsedAt). */
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** Última confirmação de senha (operações sensíveis pedem uma recente). */
+    reauthAt: timestamp("reauth_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedReason: text("revoked_reason"),
+  },
+  (t) => [index("auth_sessions_user_idx").on(t.userId, t.revokedAt)],
+);
+
+/** Tokens de uso único (verificação de e-mail, redefinição de senha): só o hash. */
+export const authTokens = pgTable(
+  "auth_tokens",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    purpose: text("purpose", { enum: ["verify_email", "reset_password"] }).notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("auth_tokens_user_idx").on(t.userId, t.purpose)],
+);
+
+/** Janelas de limite de tentativas (login, recuperação, cadastro): chave = hash de e-mail/IP. */
+export const authRateLimits = pgTable("auth_rate_limits", {
+  key: text("key").primaryKey(),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull().defaultNow(),
+  count: integer("count").notNull().default(0),
+  /** Bloqueio TEMPORÁRIO (nunca permanente automaticamente). */
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  updatedAt: updatedAt(),
+});
+
+/** Atividade de segurança visível ao próprio titular (logins, senha, sessões, integrações, exclusões). Só inclusão. */
+export const accountActivity = pgTable(
+  "account_activity",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    userId: uuid("user_id").notNull(),
+    kind: text("kind").notNull(),
+    detail: text("detail").notNull().default(""),
+    ipHash: text("ip_hash"),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("account_activity_user_idx").on(t.userId, t.createdAt)],
+);
+
+/** Aprovação de operação sensível: o servidor descreve a ação, o titular confirma, o resultado fica registrado. */
+export const securityApprovals = pgTable(
+  "security_approvals",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull(),
+    workspaceId: uuid("workspace_id"),
+    action: text("action").notNull(),
+    targetType: text("target_type").notNull(),
+    targetId: text("target_id").notNull(),
+    /** Texto mostrado antes da confirmação (o que vai acontecer). */
+    summary: text("summary").notNull(),
+    details: jsonb("details").notNull().default(sql`'[]'::jsonb`),
+    status: text("status", { enum: ["pending", "approved", "executed", "failed", "rejected", "expired"] }).notNull().default("pending"),
+    requiresPassword: boolean("requires_password").notNull().default(false),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    executedAt: timestamp("executed_at", { withTimezone: true }),
+    result: text("result"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("security_approvals_user_idx").on(t.userId, t.createdAt)],
+);
+
+/** Exportação dos dados do titular (arquivo temporário com link de prazo curto). */
+export const dataExports = pgTable(
+  "data_exports",
+  {
+    id: id(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["pending", "ready", "failed", "expired"] }).notNull().default("pending"),
+    storageKey: text("storage_key"),
+    sizeBytes: bigint("size_bytes", { mode: "number" }),
+    error: text("error"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("data_exports_user_idx").on(t.userId, t.createdAt)],
+);
+
+/** Registros mantidos após a exclusão da conta por obrigação legal (fiscal), sem conteúdo do usuário. */
+export const retainedRecords = pgTable(
+  "retained_records",
+  {
+    id: id(),
+    formerUserId: uuid("former_user_id").notNull(),
+    kind: text("kind").notNull(),
+    data: jsonb("data").notNull(),
+    reason: text("reason").notNull(),
+    retainUntil: timestamp("retain_until", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("retained_records_until_idx").on(t.retainUntil)],
+);
+
+/** Acessos a conversas compartilhadas por quem não as criou (histórico de acesso). */
+export const conversationAccessLog = pgTable(
+  "conversation_access_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    conversationId: uuid("conversation_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("conversation_access_conv_idx").on(t.conversationId, t.createdAt)],
 );

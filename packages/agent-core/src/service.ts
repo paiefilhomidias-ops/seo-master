@@ -27,6 +27,7 @@ export type CoreServiceDeps = {
   onTaskEvent?: (e: CoreTaskEvent) => void;
   /** Política da plataforma (Admin Panel): agentes desativados pela administração. */
   policy?: AgentCoreDeps["policy"];
+  onDenied?: AgentCoreDeps["onDenied"];
 };
 
 /**
@@ -47,7 +48,7 @@ export class AgentCoreService {
 
   constructor(private readonly deps: CoreServiceDeps) {
     for (const a of [...deps.resolver.catalog(), ...SYSTEM_AGENTS]) this.nameCache.set(a.slug, a.name);
-    this.core = new AgentCore({ db: deps.db, ai: deps.ai, credits: deps.credits, health: deps.health, retry: deps.retry, log: deps.log, policy: deps.policy });
+    this.core = new AgentCore({ db: deps.db, ai: deps.ai, credits: deps.credits, health: deps.health, retry: deps.retry, log: deps.log, policy: deps.policy, onDenied: deps.onDenied });
     this.memory = new MemoryService(deps.db, this.name);
     this.comms = new CommsBus(this.name);
     this.tasks = new CoreTaskService({ db: deps.db, core: this.core, resolver: deps.resolver, memory: this.memory, names: this.name, log: deps.log, concurrency: deps.taskConcurrency, onEvent: (e) => this.taskListeners.forEach((l) => l(e)) });

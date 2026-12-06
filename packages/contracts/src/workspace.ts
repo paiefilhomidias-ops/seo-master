@@ -133,6 +133,10 @@ export const ConversationSummaryDTO = z.object({
   generating: z.boolean(),
   preview: z.string(),
   updatedAt: z.string(),
+  /** Privada (só quem criou) ou compartilhada com o workspace (Bloco 28). Conversas de projeto seguem o acesso ao projeto. */
+  visibility: z.enum(["private", "workspace"]),
+  /** A sessão atual criou a conversa (pode compartilhar, ver acessos e excluir). */
+  mine: z.boolean(),
 });
 export type ConversationSummaryDTO = z.infer<typeof ConversationSummaryDTO>;
 
@@ -178,7 +182,9 @@ export const UpdateConversationInput = z.object({
   archived: z.boolean().optional(),
   model: z.string().max(80).nullable().optional(),
   agentSlug: z.string().max(80).optional(),
+  visibility: z.enum(["private", "workspace"]).optional(),
 });
+export type ConversationAccessDTO = { userId: string; name: string; at: string };
 export const AddParticipantInput = z.object({ agentSlug: z.string().max(80).optional(), teamId: z.uuid().optional() }).refine((v) => Boolean(v.agentSlug) !== Boolean(v.teamId), "Informe um agente ou uma equipe.");
 export const MessagesPageQuery = z.object({ before: z.coerce.number().int().positive().optional(), limit: z.coerce.number().int().min(1).max(200).default(60) });
 

@@ -1,10 +1,11 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import { asSystem, users, workspaceMembers, workspaces, type Database } from "@seo-master/db";
 import type { Actor } from "@seo-master/module-ideas";
+import { SESSION_COOKIE, type ActiveSession, type SessionStore } from "@seo-master/module-security";
 
 /**
- * Autenticação de DESENVOLVIMENTO: dois usuários fictícios, cada um com seu
+ * Autenticação de DESENVOLVIMENTO (AUTH_MODE=dev): dois usuários fictícios, cada um com seu
  * workspace, selecionados por cookie — permite testar o isolamento de dados.
  * Em produção, AUTH_MODE=supabase validará o JWT do Supabase Auth (bloco de
  * autenticação); a aplicação recusa iniciar em produção com o modo dev.
@@ -30,7 +31,7 @@ export async function seedDevUsers(db: Database) {
   });
 }
 
-export type Session = Actor & { name: string; email: string; workspaceName: string };
+export type Session = Actor & { name: string; email: string; workspaceName: string; emailVerified: boolean; /** Sessão no servidor (login por senha); null no modo dev. */ auth: ActiveSession | null };
 
 export function createDevAuth(db: Database) {
   const cache = new Map<string, Session>();
@@ -50,8 +51,38 @@ export function createDevAuth(db: Database) {
         .limit(1),
     );
     if (!row) throw new UnauthorizedError();
-    const session = { userId: user.id, workspaceId: row.workspaceId, workspaceName: row.workspaceName, name: user.name, email: user.email };
+    const session = { userId: user.id, workspaceId: row.workspaceId, workspaceName: row.workspaceName, name: user.name, email: user.email, emailVerified: true, auth: null };
     cache.set(user.id, session);
     return session;
   };
+}
+
+/**
+ * Login por senha (AUTH_MODE=password): o cookie HttpOnly `sm_session` leva um segredo aleatório;
+ * o servidor confere o hash, a validade, a revogação e a inatividade, e carrega o usuário e o seu
+ * workspace de cliente. A identidade NUNCA vem de parâmetros enviados pelo navegador.
+ */
+export function createPasswordAuth(db: Database, store: SessionStore) {
+  const cache = new Map<string, { s: Omit<Session, "auth">; at: number }>();
+  const resolve = async function resolveSession(req: FastifyRequest): Promise<Session> {
+    const active = await store.resolve(req.cookies?.[SESSION_COOKIE]);
+    if (!active) throw new UnauthorizedError();
+    const hit = cache.get(active.userId);
+    if (hit && Date.now() - hit.at < 30_000) return { ...hit.s, auth: active };
+    const [row] = await asSystem(db, (tx) =>
+      tx
+        .select({ workspaceId: workspaceMembers.workspaceId, workspaceName: workspaces.name, name: users.name, email: users.email, verified: users.emailVerifiedAt })
+        .from(users)
+        .innerJoin(workspaceMembers, eq(workspaceMembers.userId, users.id))
+        .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+        .where(and(eq(users.id, active.userId), isNull(users.deletedAt), eq(workspaces.kind, "customer")))
+        .orderBy(workspaces.createdAt)
+        .limit(1),
+    );
+    if (!row) throw new UnauthorizedError();
+    const s = { userId: active.userId, workspaceId: row.workspaceId, workspaceName: row.workspaceName, name: row.name, email: row.email, emailVerified: Boolean(row.verified) };
+    cache.set(active.userId, { s, at: Date.now() });
+    return { ...s, auth: active };
+  };
+  return Object.assign(resolve, { forget: (userId?: string) => (userId ? cache.delete(userId) : cache.clear()) });
 }

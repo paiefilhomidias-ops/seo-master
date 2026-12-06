@@ -12,7 +12,7 @@ const noUpdates = {
 
 async function setup(ai = new FakeProvider()) {
   const dir = mkdtempSync(join(tmpdir(), "sm-api-"));
-  return buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai, db: { kind: "pglite" } });
+  return buildApp(loadConfig({ NODE_ENV: "test", AUTH_MODE: "dev", DATA_DIR: dir }), { ai, db: { kind: "pglite" } });
 }
 
 function multipart(name: string, type: string, content: Buffer) {
@@ -69,7 +69,7 @@ describe("API", () => {
 
   it("retorna 503 claro quando a IA não está configurada, mantendo a mensagem salva", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sm-api-"));
-    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { db: { kind: "pglite" } });
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", AUTH_MODE: "dev", DATA_DIR: dir }), { db: { kind: "pglite" } });
     const s = await app.inject({ method: "GET", url: "/api/session" });
     expect(s.json().aiConfigured).toBe(false);
     const res = await app.inject({ method: "POST", url: "/api/ideas", payload: { text: "Ideia" } });
@@ -92,7 +92,7 @@ describe("API do Sigma", () => {
   it("lista agentes, cria projeto e isola por usuário", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sm-api-"));
     const ai = new FakeProvider().on("sigma.chat", () => ({ reply: "Qual é o objetivo?", actions: [], memory: [], projectName: "Canal de culinária" }));
-    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai, db: { kind: "pglite" }, background: false });
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", AUTH_MODE: "dev", DATA_DIR: dir }), { ai, db: { kind: "pglite" }, background: false });
     const agents = await app.inject({ method: "GET", url: "/api/sigma/agents" });
     expect(agents.json().length).toBe(5);
     const created = await app.inject({ method: "POST", url: "/api/sigma/projects", headers: { cookie: "sm_dev_user=demo-a" }, payload: { text: "Quero um canal de culinária" } });
@@ -110,7 +110,7 @@ describe("API do Sigma", () => {
 describe("API do Marketplace", () => {
   it("créditos na sessão, contratação gratuita e isolamento", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sm-api-"));
-    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai: new FakeProvider(), db: { kind: "pglite" }, background: false });
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", AUTH_MODE: "dev", DATA_DIR: dir }), { ai: new FakeProvider(), db: { kind: "pglite" }, background: false });
     const A = { cookie: "sm_dev_user=demo-a" };
     const s = await app.inject({ method: "GET", url: "/api/session", headers: A });
     expect(s.json().credits).toEqual({ balance: 1000, plan: "Gratuito" });
@@ -131,7 +131,7 @@ describe("API do Marketplace", () => {
 describe("API do AI Agent Studio", () => {
   it("modelos com disponibilidade real, criação, ativação e uso no Marketplace", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sm-api-"));
-    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai: new FakeProvider(), db: { kind: "pglite" }, background: false });
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", AUTH_MODE: "dev", DATA_DIR: dir }), { ai: new FakeProvider(), db: { kind: "pglite" }, background: false });
     const A = { cookie: "sm_dev_user=demo-a" };
     const models = (await app.inject({ method: "GET", url: "/api/studio/models", headers: A })).json();
     expect(models.find((m: { id: string }) => m.id === "gemini").available).toBe(false);
@@ -153,7 +153,7 @@ describe("API do Agent Canvas", () => {
   it("estado, layout, isolamento e tempo real (SSE)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sm-api-"));
     const ai = new FakeProvider().on("sigma.chat", () => ({ reply: "Certo.", actions: [], memory: [], projectName: "Canal" }));
-    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai, db: { kind: "pglite" }, background: false });
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", AUTH_MODE: "dev", DATA_DIR: dir }), { ai, db: { kind: "pglite" }, background: false });
     const A = { cookie: "sm_dev_user=demo-a" };
     const B = { cookie: "sm_dev_user=demo-b" };
     const id = (await app.inject({ method: "POST", url: "/api/sigma/projects", headers: A, payload: { text: "Quero um canal" } })).json().id;
@@ -194,7 +194,7 @@ describe("API de Equipes", () => {
     const ai = new FakeProvider()
       .on("sigma.chat", () => ({ reply: "Certo.", actions: [], memory: [], projectName: "Canal" }))
       .on("teams.suggest", () => ({ members: [{ agentSlug: "script-agent", responsibility: "Roteiros" }, { agentSlug: "seo-agent", responsibility: "SEO" }], leaderSlug: null, recommendedHires: [], rationale: "ok" }));
-    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai, db: { kind: "pglite" }, background: false });
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", AUTH_MODE: "dev", DATA_DIR: dir }), { ai, db: { kind: "pglite" }, background: false });
     const A = { cookie: "sm_dev_user=demo-a" };
     const B = { cookie: "sm_dev_user=demo-b" };
     await app.inject({ method: "POST", url: "/api/agents/catalog/script-agent/hire", headers: A });
@@ -222,7 +222,7 @@ describe("API do Shorts Architect", () => {
   it("upload com direitos, mídia com Range, exportação e isolamento", async () => {
     const { readFileSync } = await import("node:fs");
     const dir = mkdtempSync(join(tmpdir(), "sm-api-"));
-    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai: new FakeProvider(), db: { kind: "pglite" }, background: false });
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", AUTH_MODE: "dev", DATA_DIR: dir }), { ai: new FakeProvider(), db: { kind: "pglite" }, background: false });
     const A = { cookie: "sm_dev_user=demo-a" };
     const B = { cookie: "sm_dev_user=demo-b" };
     const s = (await app.inject({ method: "POST", url: "/api/shorts", headers: A, payload: { name: "Teste" } })).json();
@@ -371,8 +371,24 @@ describe("API do Projects & AI Workspace", () => {
     const s = (await app.inject({ method: "GET", url: "/api/workspace/search?q=hortel%C3%A3", headers: A })).json();
     expect(s.files[0]).toMatchObject({ name: "notas.md" });
     expect((await app.inject({ method: "GET", url: "/api/workspace/search?q=hortel%C3%A3", headers: B })).json().files).toEqual([]);
-    expect((await app.inject({ method: "POST", url: `/api/workspace/projects/${pid}/delete`, headers: A, payload: { confirmName: "errado" } })).statusCode).toBe(400);
-    expect((await app.inject({ method: "POST", url: `/api/workspace/projects/${pid}/delete`, headers: A, payload: { confirmName: "Receitas rápidas" } })).statusCode).toBe(204);
+    // Exclusão é operação sensível: sem aprovação, nada acontece (428 com a descrição do servidor).
+    const del = (confirmName: string) => ({ method: "POST" as const, url: `/api/workspace/projects/${pid}/delete`, payload: { confirmName } });
+    const pending = await app.inject({ ...del("errado"), headers: A });
+    expect(pending.statusCode).toBe(428);
+    const ap = pending.json().error.details.approval;
+    expect(ap.summary).toContain("Receitas rápidas");
+    expect((await app.inject({ ...del("errado"), headers: B })).statusCode).toBe(404);
+    expect((await app.inject({ method: "POST", url: `/api/security/approvals/${ap.id}/confirm`, headers: B, payload: {} })).statusCode).toBe(404);
+    expect((await app.inject({ method: "POST", url: `/api/security/approvals/${ap.id}/confirm`, headers: A, payload: {} })).statusCode).toBe(200);
+    expect((await app.inject({ ...del("errado"), headers: { ...A, "x-approval-id": ap.id } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "GET", url: `/api/security/approvals/${ap.id}`, headers: A })).json().status).toBe("failed");
+    // A aprovação é de uso único.
+    const again = await app.inject({ ...del("Receitas rápidas"), headers: { ...A, "x-approval-id": ap.id } });
+    expect(again.statusCode).toBe(428);
+    const ap2 = again.json().error.details.approval;
+    await app.inject({ method: "POST", url: `/api/security/approvals/${ap2.id}/confirm`, headers: A, payload: {} });
+    expect((await app.inject({ ...del("Receitas rápidas"), headers: { ...A, "x-approval-id": ap2.id } })).statusCode).toBe(204);
+    expect((await app.inject({ method: "GET", url: `/api/security/approvals/${ap2.id}`, headers: A })).json().status).toBe("executed");
     await app.close();
   });
 });
@@ -410,7 +426,7 @@ describe("API do Channel Architect", () => {
 describe("API do ElevenLabs Sentence Sync", () => {
   it("sem chave: status honesto, roteiro dividido e geração recusada com 503", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sm-api-voice-"));
-    const app = await buildApp(loadConfig({ NODE_ENV: "test", DATA_DIR: dir }), { ai: new FakeProvider(), db: { kind: "pglite" }, background: false });
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", AUTH_MODE: "dev", DATA_DIR: dir }), { ai: new FakeProvider(), db: { kind: "pglite" }, background: false });
     const A = { cookie: "sm_dev_user=demo-a" };
     const B = { cookie: "sm_dev_user=demo-b" };
     expect((await app.inject({ method: "GET", url: "/api/voice/status", headers: A })).json()).toMatchObject({ available: false, quota: null });

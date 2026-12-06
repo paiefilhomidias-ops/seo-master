@@ -1,5 +1,5 @@
 import { createWriteStream } from "node:fs";
-import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import type { Readable } from "node:stream";
 import { dirname, join, resolve, sep } from "node:path";
@@ -8,6 +8,10 @@ import type { FileReader } from "@seo-master/module-ideas";
 /** Armazenamento de arquivos. Local em desenvolvimento; Supabase Storage/S3 depois (mesma interface). */
 export interface FileStorage extends FileReader {
   put(key: string, data: Buffer): Promise<void>;
+  /** Exclusão definitiva (sem erro se já não existir). */
+  remove(key: string): Promise<void>;
+  /** Apaga uma "pasta" inteira (ex.: todos os arquivos de um workspace excluído). */
+  removePrefix(prefix: string): Promise<void>;
 }
 
 /**
@@ -56,6 +60,15 @@ export class LocalDiskStorage implements MediaStorage {
     const p = this.path(key);
     await mkdir(dirname(p), { recursive: true });
     await rename(path, p).catch(async () => writeFile(p, await readFile(path)));
+  }
+  async remove(key: string) {
+    await unlink(this.path(key)).catch((e: NodeJS.ErrnoException) => {
+      if (e.code !== "ENOENT") throw e;
+    });
+  }
+  async removePrefix(prefix: string) {
+    if (!/^[A-Za-z0-9_-][A-Za-z0-9_/-]*$/.test(prefix)) throw new Error("Prefixo inválido.");
+    await rm(this.path(prefix), { recursive: true, force: true });
   }
   localPath(key: string) {
     return this.path(key);

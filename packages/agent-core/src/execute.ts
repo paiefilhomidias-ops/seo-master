@@ -61,6 +61,8 @@ export type AgentCoreDeps = {
   log?: { warn?: (obj: unknown, msg?: string) => void };
   /** Política da plataforma (Admin Panel): retorna o motivo se o agente estiver desativado para este usuário. */
   policy?: (actor: CoreActor, agentSlug: string, kind: "marketplace" | "custom" | "system") => string | null;
+  /** Execução de agente recusada (ferramenta não autorizada ou agente bloqueado): vira evento de segurança. */
+  onDenied?: (e: { actor: CoreActor; agentSlug: string; reason: string }) => void;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -124,10 +126,18 @@ export class AgentCore {
 
     // 1. Disponibilidade e permissões do agente.
     if (def && def.available === false) throw new CoreError("agent_unavailable", def.unavailableReason ?? `O agente ${def.name} está indisponível.`);
+    const deny = (code: "agent_unavailable" | "permission_denied", reason: string): never => {
+      try {
+        this.deps.onDenied?.({ actor, agentSlug: slug, reason });
+      } catch {
+        /* o aviso nunca impede a recusa */
+      }
+      throw new CoreError(code, reason);
+    };
     const blocked = this.deps.policy?.(actor, slug, agentKind(req.agent));
-    if (blocked) throw new CoreError("agent_unavailable", blocked);
-    if (def) for (const t of req.tools ?? []) if (!hasTool(def, t)) throw new CoreError("permission_denied", `O agente ${def.name} não tem permissão para usar "${t === "web_research" ? "pesquisa na internet" : t === "file_reading" ? "leitura de arquivos" : t}". Habilite a ferramenta na configuração do agente.`);
-    if (req.webResearch && def && !hasTool(def, "web_research")) throw new CoreError("permission_denied", `O agente ${def.name} não tem permissão para pesquisar na internet.`);
+    if (blocked) deny("agent_unavailable", blocked);
+    if (def) for (const t of req.tools ?? []) if (!hasTool(def, t)) deny("permission_denied", `O agente ${def.name} não tem permissão para usar "${t === "web_research" ? "pesquisa na internet" : t === "file_reading" ? "leitura de arquivos" : t}". Habilite a ferramenta na configuração do agente.`);
+    if (req.webResearch && def && !hasTool(def, "web_research")) deny("permission_denied", `O agente ${def.name} não tem permissão para pesquisar na internet.`);
     if (!this.deps.ai.available) throw new CoreError("ai_unavailable", "A IA ainda não está configurada neste ambiente (chave da API ausente).");
 
     // 2. Execução idempotente já concluída: reaproveita sem nova chamada nem cobrança.

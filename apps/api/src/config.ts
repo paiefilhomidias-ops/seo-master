@@ -9,7 +9,24 @@ const Env = z.object({
   /** Postgres (Supabase). Sem ele, usa Postgres embarcado em DATA_DIR. */
   DATABASE_URL: z.string().optional(),
   DATA_DIR: z.string().default(resolve(process.cwd(), ".data")),
-  AUTH_MODE: z.enum(["dev", "supabase"]).default("dev"),
+  /**
+   * password = contas próprias da API (senha scrypt, sessão no servidor por cookie HttpOnly);
+   * dev = dois usuários de demonstração por cookie, SÓ para desenvolvimento/testes (proibido em produção).
+   */
+  AUTH_MODE: z.enum(["password", "dev"]).default("password"),
+  /** E-mail transacional (verificação, recuperação de senha, alertas) por SMTP. Sem host/remetente, fica indisponível. */
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().default(587),
+  /** true = TLS direto (porta 465); false = STARTTLS obrigatório. */
+  SMTP_SECURE: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  /** Ex.: "SEO Master <nao-responda@seudominio.com>". */
+  SMTP_FROM: z.string().optional(),
+  /** Origens aceitas em requisições que mudam estado (CSRF), separadas por vírgula. APP_PUBLIC_URL entra sempre. */
+  WEB_ORIGINS: z.string().default("http://localhost:3000,http://127.0.0.1:3000,http://localhost:3100,http://127.0.0.1:3100"),
+  /** Proxies confiáveis para o IP do cliente (X-Forwarded-For): "loopback" (Next na mesma máquina), lista de IPs ou "false". */
+  TRUST_PROXY: z.string().default("loopback"),
   ANTHROPIC_API_KEY: z.string().optional(),
   /** YouTube Data API v3 (dados públicos de canais). Opcional: sem ela, o usuário informa os dados manualmente. */
   YOUTUBE_API_KEY: z.string().optional(),
@@ -56,6 +73,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const config = Env.parse(env);
   if (config.NODE_ENV === "production" && config.AUTH_MODE === "dev") {
     throw new Error("AUTH_MODE=dev não é permitido em produção.");
+  }
+  if (config.NODE_ENV === "production" && config.APP_PUBLIC_URL && !config.APP_PUBLIC_URL.startsWith("https://")) {
+    throw new Error("APP_PUBLIC_URL precisa usar HTTPS em produção (cookies de sessão seguros).");
   }
   if (config.NODE_ENV === "production" && config.TELEGRAM_BOT_TOKEN && !config.TELEGRAM_WEBHOOK_SECRET) {
     throw new Error("TELEGRAM_WEBHOOK_SECRET é obrigatório em produção quando o Telegram AI está ativo.");

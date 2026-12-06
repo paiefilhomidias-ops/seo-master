@@ -119,6 +119,8 @@ export function registerWorkspaceRoutes(app: FastifyInstance, deps: { service: W
   app.get(`${W}/conversations`, handle((r, a) => s.conversations.list(a, ConversationListQuery.parse(r.query ?? {}))));
   app.post(`${W}/conversations`, handle((r, a) => s.conversations.create(a, NewConversationInput.parse(body(r)))));
   app.get(`${W}/conversations/:id`, handle((r, a) => s.conversations.get(a, id(r), MessagesPageQuery.parse(r.query ?? {}))));
+  app.delete(`${W}/conversations/:id`, handle(async (r, a) => void (await s.conversations.remove(a, id(r)))));
+  app.get(`${W}/conversations/:id/access`, handle((r, a) => s.conversations.accessLog(a, id(r))));
   app.patch(`${W}/conversations/:id`, handle((r, a) => s.conversations.update(a, id(r), UpdateConversationInput.parse(body(r)))));
   app.post(`${W}/conversations/:id/messages`, handle((r, a) => s.conversations.send(a, id(r), ConversationMessageInput.parse(body(r)))));
   app.post(`${W}/conversations/:id/stop`, handle((r, a) => s.conversations.stop(a, id(r))));

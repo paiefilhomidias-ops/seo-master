@@ -4,7 +4,7 @@ import multipart from "@fastify/multipart";
 import { join } from "node:path";
 import { AnthropicProvider, type AIProvider } from "@seo-master/ai";
 import { asSystem, createDb, users, withUser, workspaces, type DbConfig, type DbHandle } from "@seo-master/db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt } from "drizzle-orm";
 import { IdeaService, registerIdeaRoutes } from "@seo-master/module-ideas";
 import { SigmaService, registerSigmaRoutes, registerSigmaSubscribers } from "@seo-master/module-sigma";
 import { CreditService } from "@seo-master/billing";
@@ -30,7 +30,14 @@ import { AdminAuditLog, AdminService, Incidents, IntegrationMonitor, PlatformPol
 import { mkdirSync } from "node:fs";
 import { ElevenLabsProvider, GeminiImageProvider, type ImageProvider, type TTSProvider } from "@seo-master/ai";
 import type { SessionDTO } from "@seo-master/contracts";
-import { createDevAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
+import {
+  AbuseMonitor, ActivityLog, ApprovalService, AttemptLimiter, AuthService, PrivacyService, RequestLimiter, SessionStore, SmtpMailer, normalizeOrigins, originAllowed,
+  registerAccountRoutes, registerApprovalGuard, registerAuthRoutes, registerSecurityHeaders, sendRetry, type Mailer, type SecurityRouteDeps,
+} from "@seo-master/module-security";
+import { files as filesTable } from "@seo-master/db";
+import { createDevAuth, createPasswordAuth, seedDevUsers, UnauthorizedError, type Session } from "./auth";
+import { accountInfo, integrationsFor } from "./account";
+import { sensitiveRoutes } from "./sensitive";
 import type { Config } from "./config";
 import { registerFileRoutes } from "./files";
 import { LocalDiskStorage, type FileStorage, type MediaStorage } from "./storage";
@@ -51,13 +58,15 @@ declare module "fastify" {
   }
 }
 
-export type AppOverrides = { ai?: AIProvider; image?: ImageProvider; tts?: TTSProvider; web?: SafeFetchDeps; /** fetch da YouTube Data API e das miniaturas públicas (testes). */ youtube?: { fetch: typeof fetch; imageFetch?: typeof fetch; apiKey?: string }; /** Google OAuth + APIs do YouTube Analytics (testes). */ google?: GoogleConfig & { encryptionKey?: string }; storage?: FileStorage; db?: DbConfig; /** Bot API do Telegram (testes: fetch simulado e sem espera entre mensagens). */ telegram?: { token?: string; fetch?: typeof fetch; mode?: "webhook" | "polling" | "off"; webhookSecret?: string; appUrl?: string; paceMs?: number }; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean; /** Automação: prazo de posse das etapas e intervalo do agendador (testes). */ automation?: { leaseSeconds?: number; schedulerMs?: number }; /** Stripe (testes: HTTP simulado e segredos de teste). */ stripe?: { secretKey?: string; webhookSecret?: string; fetch?: typeof fetch } };
+export type AppOverrides = { /** E-mail transacional (testes: caixa de saída em memória). */ mailer?: Mailer; ai?: AIProvider; image?: ImageProvider; tts?: TTSProvider; web?: SafeFetchDeps; /** fetch da YouTube Data API e das miniaturas públicas (testes). */ youtube?: { fetch: typeof fetch; imageFetch?: typeof fetch; apiKey?: string }; /** Google OAuth + APIs do YouTube Analytics (testes). */ google?: GoogleConfig & { encryptionKey?: string }; storage?: FileStorage; db?: DbConfig; /** Bot API do Telegram (testes: fetch simulado e sem espera entre mensagens). */ telegram?: { token?: string; fetch?: typeof fetch; mode?: "webhook" | "polling" | "off"; webhookSecret?: string; appUrl?: string; paceMs?: number }; /** Desliga o processamento automático em segundo plano (testes). */ background?: boolean; /** Automação: prazo de posse das etapas e intervalo do agendador (testes). */ automation?: { leaseSeconds?: number; schedulerMs?: number }; /** Stripe (testes: HTTP simulado e segredos de teste). */ stripe?: { secretKey?: string; webhookSecret?: string; fetch?: typeof fetch } };
 
 export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const bootAt = new Date();
   const app = Fastify({
     logger: config.NODE_ENV === "test" ? false : { level: "info", redact: ["req.headers.cookie", "req.headers.authorization", 'req.headers["x-telegram-bot-api-secret-token"]'] },
     bodyLimit: 1_000_000,
+    // IP real do cliente atrás do Next (rewrite) ou de um proxy reverso confiável.
+    trustProxy: config.TRUST_PROXY === "false" ? false : config.TRUST_PROXY === "loopback" ? ["127.0.0.1", "::1"] : config.TRUST_PROXY.split(",").map((v) => v.trim()),
   });
 
   const dbConfig: DbConfig =
@@ -82,9 +91,28 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const tts: TTSProvider = overrides.tts ?? new ElevenLabsProvider({ apiKey: config.ELEVENLABS_API_KEY });
   const storage = overrides.storage ?? new LocalDiskStorage(join(config.DATA_DIR, "uploads"));
 
-  if (config.AUTH_MODE !== "dev") throw new Error("AUTH_MODE=supabase será implementado no bloco de autenticação.");
-  await seedDevUsers(handle.db);
-  const resolveSession = createDevAuth(handle.db);
+  // Segurança (Bloco 28): contas com senha, sessões no servidor, e-mail, aprovações e privacidade.
+  const production = config.NODE_ENV === "production";
+  const mailer: Mailer = overrides.mailer ?? new SmtpMailer({ host: config.SMTP_HOST, port: config.SMTP_PORT, secure: config.SMTP_SECURE, user: config.SMTP_USER, pass: config.SMTP_PASS, from: config.SMTP_FROM });
+  const sessionStore = new SessionStore(handle.db);
+  const accountActivity = new ActivityLog(handle.db);
+  const attempts = new AttemptLimiter(handle.db);
+  const approvals = new ApprovalService(handle.db);
+  // Avisos de segurança ao titular: central de notificações do workspace de cliente dele.
+  const notifyUser = async (userId: string, title: string, body: string) => {
+    const ws = await asSystem(handle.db, (tx) => tx.select({ id: workspaces.id }).from(workspaces).where(and(eq(workspaces.createdBy, userId), eq(workspaces.kind, "customer"))).limit(1));
+    if (ws[0]) await workspace.notifications.push({ workspaceId: ws[0].id, userId, kind: "system", title, body, href: "/conta", dedupeKey: `security:${userId}:${title}:${Math.floor(Date.now() / 600_000)}` });
+  };
+  const authService = new AuthService({
+    db: handle.db, sessions: sessionStore, limiter: attempts, activity: accountActivity, mailer,
+    appUrl: (config.APP_PUBLIC_URL ?? "http://localhost:3000").replace(/\/$/, ""), appName: () => "SEO Master", salt: ipSalt,
+    onSecurityEvent: (e) => securityLog.record({ kind: e.kind, severity: e.severity, userId: e.userId, ipHash: e.ipHash ?? null, detail: e.detail }),
+    notify: notifyUser,
+  });
+  const mode = config.AUTH_MODE;
+  if (mode === "dev") await seedDevUsers(handle.db);
+  const passwordAuth = mode === "password" ? createPasswordAuth(handle.db, sessionStore) : null;
+  const resolveSession = passwordAuth ?? createDevAuth(handle.db);
   // Concessão mensal de créditos do plano (idempotente; verificada no máximo uma vez por hora por workspace).
   const granted = new Map<string, number>();
   const ensureGrant = async (workspaceId: string) => {
@@ -102,7 +130,11 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const directory = new AgentDirectory({ isModelAvailable: (id) => models.some((m) => m.id === id && m.available) || !ai.available });
   // Agent Core: núcleo único de execução de todos os agentes (identidade, modelo,
   // limites, custos, falhas, memória, comunicação e tarefas). Credenciais ficam no servidor.
-  const agentCoreService = new AgentCoreService({ db: handle.db, ai, credits, resolver: directory, configured: { anthropic: ai.available, google: image.available, elevenlabs: tts.available }, log: app.log, policy: (actor, slug, kind) => policy.agentBlocked(actor.userId, slug, kind) });
+  const agentCoreService = new AgentCoreService({
+    db: handle.db, ai, credits, resolver: directory, configured: { anthropic: ai.available, google: image.available, elevenlabs: tts.available }, log: app.log, policy: (actor, slug, kind) => policy.agentBlocked(actor.userId, slug, kind),
+    // Execução de agente recusada (ferramenta/dado não autorizado ou agente bloqueado) vira evento de segurança.
+    onDenied: (e) => void securityLog.record({ kind: "agent_denied", severity: "warning", userId: e.actor.userId, detail: `${e.agentSlug}: ${e.reason}` }).catch(() => undefined),
+  });
   const agentCore = agentCoreService.core;
   const marketplace = new MarketplaceService({ db: handle.db, ai, credits, directory, agentCore });
   const studio = new StudioService({ db: handle.db, ai, credits, directory, storage, anthropicConfigured: ai.available, agentCore });
@@ -214,6 +246,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   app.decorate("telegram", telegram);
   // Marketing AI (Bloco 23): exclusivo dos administradores da plataforma; execuções num workspace interno.
   const platformAdmins = new PlatformAdmins(handle.db, config.PLATFORM_ADMIN_EMAILS.split(","), ownerUserId);
+  // Com cadastro aberto, o e-mail do dono só vale depois de confirmado (ninguém "vira dono" cadastrando o e-mail).
+  platformAdmins.setRequireVerified(mode === "password");
   platformAdmins.setAuditHook((e) => adminAudit.append({ ...e, actorLabel: e.actorUserId && e.actorLabel === e.actorUserId ? undefined : e.actorLabel }));
   const marketing = new MarketingService({ db: handle.db, ai, admins: platformAdmins, health: agentCoreService.core.health, web: overrides.web, log: app.log });
   app.decorate("marketing", marketing);
@@ -246,6 +280,33 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   });
   const adminService = new AdminService({ db: handle.db, admins: platformAdmins, audit: adminAudit, incidents, security: securityLog, settings: platformSettings, suspensions, integrations, recovery, plans, ownerUserId, startedAt: bootAt });
   app.decorate("admin", adminService);
+  const privacy = new PrivacyService({
+    db: handle.db, storage: media, activity: accountActivity, sessions: sessionStore, log: app.log,
+    onEvent: async (e) => {
+      passwordAuth?.forget(e.userId);
+      await securityLog.record({ kind: e.kind, severity: "info", userId: e.userId, detail: e.detail });
+    },
+  });
+  // Retenção e exclusão definitiva (LGPD): sessões, tokens, limites, atividade, exportações, registros fiscais
+  // vencidos e conteúdo de arquivos que estão na lixeira há mais de 30 dias.
+  const retention = async () => {
+    await sessionStore.purge();
+    await authService.purge();
+    await attempts.purge();
+    await accountActivity.purge();
+    await approvals.expire();
+    await approvals.purge();
+    await privacy.purge();
+    const trash = await asSystem(handle.db, (tx) =>
+      tx.select({ id: filesTable.id, key: filesTable.storageKey }).from(filesTable).where(and(isNotNull(filesTable.deletedAt), isNull(filesTable.purgedAt), lt(filesTable.deletedAt, new Date(Date.now() - 30 * 86_400_000)))).limit(500),
+    );
+    for (const f of trash) {
+      await media.remove(f.key).catch(() => undefined);
+      await asSystem(handle.db, (tx) => tx.update(filesTable).set({ purgedAt: new Date() }).where(eq(filesTable.id, f.id)));
+    }
+  };
+  const retentionTimer = overrides.background === false ? null : setInterval(() => void retention().catch((err) => app.log.error({ err }, "segurança: retenção")), 6 * 3_600_000);
+  retentionTimer?.unref();
   // Falhas críticas avisam os administradores (central de notificações do workspace de cliente de cada um).
   incidents.setNotifier(async (nt) => {
     for (const a of await platformAdmins.list()) {
@@ -329,6 +390,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   // Encerramento ordenado: para eventos, espera o motor e só então fecha o banco.
   app.addHook("onClose", async () => {
     if (billingTimer) clearInterval(billingTimer);
+    if (retentionTimer) clearInterval(retentionTimer);
+    await privacy.idle();
     if (integrationTimer) clearInterval(integrationTimer);
     await events.stop();
     await sigma.runner.idle();
@@ -364,6 +427,43 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   };
 
   await app.register(cookie);
+  registerSecurityHeaders(app, { production });
+
+  // CSRF: métodos que mudam estado só com Origin/Sec-Fetch-Site da própria aplicação. Clientes com
+  // token Bearer (dispositivos) e webhooks assinados não usam o cookie de sessão.
+  const allowedOrigins = normalizeOrigins([config.APP_PUBLIC_URL, config.WEB_ORIGINS]);
+  const authIpLimiter = new RequestLimiter(60, 60_000);
+  app.addHook("onRequest", async (req, reply) => {
+    if (!req.url.startsWith("/api/")) return;
+    if (!req.headers.authorization && !originAllowed(req, allowedOrigins)) {
+      void securityLog.record({ kind: "csrf_rejected", severity: "warning", method: req.method, path: req.url.split("?")[0], status: 403, ipHash: reqIp(req), detail: `Origem recusada: ${String(req.headers.origin ?? req.headers["sec-fetch-site"] ?? "?").slice(0, 120)}` }).catch(() => undefined);
+      return reply.code(403).send({ error: { code: "csrf_rejected", message: "Origem da requisição não permitida." } });
+    }
+    if (req.url.startsWith("/api/auth/")) {
+      const r = authIpLimiter.take(reqIp(req) ?? req.ip);
+      if (!r.allowed) return sendRetry(reply, r.retryAfterSec);
+    }
+  });
+
+  // Monitor de abuso: limite por sessão e pausa temporária para varredura de IDs (403/404 em série).
+  const abuse = new AbuseMonitor({
+    perMinute: 600, writesPerMinute: 150, denialThreshold: 40, denialWindowMs: 5 * 60_000, coolDownMs: 5 * 60_000,
+    onEvent: (e) => {
+      void securityLog.record({ kind: e.kind, severity: "warning", userId: e.userId, method: e.method, path: e.path, status: e.status, ipHash: e.ipHash, detail: e.detail }).catch(() => undefined);
+      if (e.userId) void accountActivity.record(e.userId, "suspicious_activity", e.detail, { ipHash: e.ipHash }).catch(() => undefined);
+    },
+  });
+
+  const meta = (req: FastifyRequest) => ({ ipHash: reqIp(req), userAgent: String(req.headers["user-agent"] ?? "").slice(0, 300) });
+  const securityDeps: SecurityRouteDeps = {
+    auth: authService, sessions: sessionStore, activity: accountActivity, approvals, privacy, mode, secureCookie: production, meta,
+    who: (req) => ({ userId: req.session!.userId, workspaceId: req.session!.workspaceId, session: req.session!.auth }),
+    isOwner: async (userId) => Boolean(ownerUserId && ownerUserId === userId) || Boolean((await platformAdmins.of(userId))?.principal),
+    account: (userId) => accountInfo(handle.db, userId),
+    integrations: (w) => integrationsFor(handle.db, w),
+  };
+  // Autenticação pública (cadastro, login, recuperação, verificação): fora da sessão.
+  registerAuthRoutes(app, securityDeps);
   await app.register(multipart, { limits: { fileSize: config.MAX_UPLOAD_MB * 1024 * 1024, files: 1 } });
 
   // Webhook do Telegram: fora da autenticação da plataforma, protegido pelo segredo do setWebhook.
@@ -378,6 +478,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       api.addHook("preHandler", async (req, reply) => {
         try {
           req.session = await resolveSession(req);
+          const wait = abuse.before(req.session.userId, req.method);
+          if (wait) return sendRetry(reply, wait);
           // Política da plataforma no servidor: suspensão, manutenção, módulos/agentes desativados, envio.
           const path = req.url.replace(/^\/api/, "").split("?")[0]!;
           const denied = policy.check({ userId: req.session.userId, method: req.method, path, contentType: req.headers["content-type"], contentLength: Number(req.headers["content-length"] ?? 0), ipHash: reqIp(req) });
@@ -387,11 +489,23 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
           touchLastSeen(req.session.userId);
           await ensureGrant(req.session.workspaceId);
         } catch (e) {
-          if (e instanceof UnauthorizedError) return reply.code(401).send({ error: { code: "unauthorized", message: "Faça login." } });
+          if (e instanceof UnauthorizedError) return reply.code(401).send({ error: { code: "unauthorized", message: "Sua sessão terminou. Entre de novo." } });
           throw e;
         }
       });
       const getSession = (req: FastifyRequest) => req.session!;
+      // Operações sensíveis: o servidor descreve, o titular aprova (senha quando exigido) e só então executa.
+      registerApprovalGuard(api, {
+        service: approvals, routes: sensitiveRoutes(handle.db, platformAdmins),
+        who: (req) => (req.session ? { userId: req.session.userId, workspaceId: req.session.workspaceId } : null),
+        hasPassword: (userId) => (mode === "password" ? authService.hasPassword(userId) : Promise.resolve(false)),
+        record: (userId, kind, detail, req) => {
+          if (kind !== "approval_requested") void accountActivity.record(userId, kind, detail, meta(req)).catch(() => undefined);
+        },
+      });
+      api.addHook("onResponse", async (req, reply) => {
+        if (req.session) abuse.after(req.session.userId, { userId: req.session.userId, ipHash: reqIp(req), path: req.url.split("?")[0]!, method: req.method, status: reply.statusCode });
+      });
       // Tentativas de acesso administrativo sem permissão viram eventos de segurança.
       api.addHook("onResponse", async (req, reply) => {
         if (reply.statusCode === 403 && req.session && /^\/api\/(admin|marketing\/admin)(\/|$)/.test(req.url))
@@ -401,8 +515,13 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       api.get("/session", async (req): Promise<SessionDTO> => {
         const s = getSession(req);
         const c = await withUser(handle.db, s.userId, (tx) => marketplace.credits(tx, s));
-        return { user: { id: s.userId, name: s.name, email: s.email }, workspace: { id: s.workspaceId, name: s.workspaceName }, aiConfigured: ai.available, credits: { balance: c.balance, plan: c.plan.name }, platformAdmin: await platformAdmins.dto(s.userId), platform: platformSettings.publicDTO() };
+        return {
+          user: { id: s.userId, name: s.name, email: s.email }, workspace: { id: s.workspaceId, name: s.workspaceName }, aiConfigured: ai.available, credits: { balance: c.balance, plan: c.plan.name },
+          platformAdmin: await platformAdmins.dto(s.userId), platform: platformSettings.publicDTO(),
+          account: { mode, emailVerified: s.emailVerified, emailAvailable: authService.emailAvailable, owner: await securityDeps.isOwner(s.userId) },
+        };
       });
+      registerAccountRoutes(api, securityDeps);
       registerFileRoutes(api, { db: handle.db, storage, getSession });
       registerIdeaRoutes(api, { service: new IdeaService({ db: handle.db, ai, files: storage, credits, agentCore }), getActor: getSession });
       registerMarketplaceRoutes(api, { service: marketplace, getActor: getSession });

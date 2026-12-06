@@ -337,6 +337,20 @@
       "when": 1796509909260,
       "tag": "0047_admin_panel_security",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796519286251,
+      "tag": "0048_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796519287251,
+      "tag": "0049_security_rls",
+      "breakpoints": true
     }
   ]
 }

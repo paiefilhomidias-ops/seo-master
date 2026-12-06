@@ -11,10 +11,11 @@ import {
   type ConversationAgentDTO,
   type ConversationDTO,
   type ConversationSummaryDTO,
+  type ConversationAccessDTO,
   type MessageDTO,
   type ProjectInput,
 } from "@seo-master/contracts";
-import { agentConversations, agentMessages, agentTeamMembers, agentTeams, asSystem, files, projectAgents, projectFiles, projects, type Tx } from "@seo-master/db";
+import { agentConversations, agentMessages, agentTeamMembers, agentTeams, asSystem, conversationAccessLog, files, users, projectAgents, projectFiles, projects, type Tx } from "@seo-master/db";
 import { canReadProject, projectSections, type ContextReader } from "./context";
 import { WorkspaceBase, iso, type Actor, type ProjectRow, type WorkspaceDeps } from "./deps";
 import { WorkspaceError, toWorkspaceError } from "./errors";
@@ -200,6 +201,8 @@ export class ConversationService extends WorkspaceBase {
         generating: l?.status === "generating",
         preview: (l?.content ?? "").replace(/\s+/g, " ").slice(0, 140),
         updatedAt: iso(r.updatedAt)!,
+        visibility: r.visibility,
+        mine: r.createdBy === actor.userId,
       };
     });
   }
@@ -228,8 +231,11 @@ export class ConversationService extends WorkspaceBase {
 
   async get(actor: Actor, id: string, page: { before?: number; limit?: number } = {}): Promise<ConversationDTO> {
     await this.d.core.warm(actor);
-    return this.tx(actor, async (tx) => {
+    let accessed = false;
+    const out = await this.tx(actor, async (tx) => {
       const c = await this.load(tx, actor, id);
+      // Histórico de acesso: quem abriu uma conversa compartilhada que não criou (gravado após a leitura).
+      if (c.createdBy !== actor.userId && !page.before) accessed = true;
       const limit = Math.min(page.limit ?? PAGE, 200);
       const conds = [eq(agentMessages.conversationId, id)];
       if (page.before) conds.push(lt(agentMessages.seq, page.before));
@@ -252,6 +258,8 @@ export class ConversationService extends WorkspaceBase {
         files: fileRows.filter((f) => !f.deletedAt).map((f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, size: f.size })),
       };
     });
+    if (accessed) await asSystem(this.d.db, (tx) => tx.insert(conversationAccessLog).values({ workspaceId: actor.workspaceId, conversationId: id, userId: actor.userId }));
+    return out;
   }
 
   /* ---------------- Escrita ---------------- */
@@ -379,6 +387,33 @@ export class ConversationService extends WorkspaceBase {
   }
 
   /** Interrompe a geração em andamento. */
+  /** Exclui a conversa e as mensagens (só quem a criou; a RLS também exige isso). Os arquivos anexados continuam em Arquivos. */
+  async remove(actor: Actor, id: string) {
+    await this.tx(actor, async (tx) => {
+      const c = await this.load(tx, actor, id);
+      if (c.createdBy !== actor.userId) throw new WorkspaceError("forbidden", "Só quem criou a conversa pode excluí-la.");
+      const gen = await tx.select({ id: agentMessages.id }).from(agentMessages).where(and(eq(agentMessages.conversationId, id), eq(agentMessages.status, "generating")));
+      for (const m of gen) this.running.get(m.id)?.abort();
+      await tx.delete(agentConversations).where(eq(agentConversations.id, id));
+    });
+    await asSystem(this.d.db, (tx) => tx.delete(conversationAccessLog).where(eq(conversationAccessLog.conversationId, id)));
+  }
+
+  /** Quem abriu a conversa compartilhada (visível só para quem a criou). */
+  async accessLog(actor: Actor, id: string): Promise<ConversationAccessDTO[]> {
+    await this.tx(actor, async (tx) => {
+      const c = await this.load(tx, actor, id);
+      if (c.createdBy !== actor.userId) throw new WorkspaceError("forbidden", "Só quem criou a conversa vê os acessos.");
+    });
+    {
+      const rows = await asSystem(this.d.db, (s) =>
+        s.select({ userId: conversationAccessLog.userId, name: users.name, at: conversationAccessLog.createdAt }).from(conversationAccessLog).innerJoin(users, eq(users.id, conversationAccessLog.userId))
+          .where(and(eq(conversationAccessLog.conversationId, id), eq(conversationAccessLog.workspaceId, actor.workspaceId))).orderBy(desc(conversationAccessLog.createdAt)).limit(100),
+      );
+      return rows.map((r) => ({ userId: r.userId, name: r.name, at: iso(r.at)! }));
+    }
+  }
+
   async stop(actor: Actor, id: string) {
     await this.tx(actor, async (tx) => {
       await this.load(tx, actor, id);
@@ -392,11 +427,15 @@ export class ConversationService extends WorkspaceBase {
     return this.get(actor, id);
   }
 
-  async update(actor: Actor, id: string, input: { title?: string; archived?: boolean; model?: string | null; agentSlug?: string }) {
+  async update(actor: Actor, id: string, input: { title?: string; archived?: boolean; model?: string | null; agentSlug?: string; visibility?: "private" | "workspace" }) {
     this.checkModel(input.model);
     await this.tx(actor, async (tx) => {
       const c = await this.load(tx, actor, id);
       const set: Partial<typeof agentConversations.$inferInsert> = {};
+      if (input.visibility !== undefined) {
+        if (c.createdBy !== actor.userId) throw new WorkspaceError("forbidden", "Só quem criou a conversa pode alterar o compartilhamento.");
+        set.visibility = input.visibility;
+      }
       if (input.title !== undefined) set.title = input.title;
       if (input.archived !== undefined) set.archivedAt = input.archived ? new Date() : null;
       if (input.model !== undefined) set.model = input.model;

@@ -40,6 +40,19 @@ export class PlatformAdmins {
   constructor(private readonly db: Database, ownerEmails: string[], private readonly principalUserId: string | null = null) {
     this.ownerEmails = new Set(ownerEmails.map((e) => e.trim().toLowerCase()).filter(Boolean));
   }
+  private requireVerified = false;
+  /**
+   * Com login por senha (Bloco 28), o e-mail de PLATFORM_ADMIN_EMAILS só identifica o dono depois
+   * de CONFIRMADO (link enviado ao e-mail) — senão qualquer um cadastraria o e-mail do dono.
+   * O id em PLATFORM_OWNER_USER_ID continua reconhecido diretamente.
+   */
+  setRequireVerified(v: boolean) {
+    this.requireVerified = v;
+  }
+  private ownerMatch(u: { id: string; email: string; emailVerifiedAt: Date | null; deletedAt: Date | null }) {
+    if (u.deletedAt || !this.ownerEmails.has(u.email.toLowerCase())) return false;
+    return !this.requireVerified || Boolean(u.emailVerifiedAt) || u.id === this.principalUserId;
+  }
   /** Liga a auditoria imutável do Admin Panel (alterações de acesso administrativo). */
   setAuditHook(h: AdminAuditHook) {
     this.auditHook = h;
@@ -56,7 +69,8 @@ export class PlatformAdmins {
   /** Sincroniza donos da configuração (inclusive remoções) e a participação no workspace interno. */
   async sync() {
     await asSystem(this.db, async (tx) => {
-      const owners = this.ownerEmails.size ? await tx.select({ id: users.id }).from(users).where(inArray(sql`lower(${users.email})`, [...this.ownerEmails])) : [];
+      const found = this.ownerEmails.size ? await tx.select({ id: users.id, email: users.email, emailVerifiedAt: users.emailVerifiedAt, deletedAt: users.deletedAt }).from(users).where(inArray(sql`lower(${users.email})`, [...this.ownerEmails])) : [];
+      const owners = found.filter((u) => this.ownerMatch(u));
       for (const o of owners) await this.upsertOwner(tx, o.id);
       // Dono removido da configuração perde o acesso.
       const envRows = await tx.select().from(mktAdmins).where(and(eq(mktAdmins.source, "env"), isNull(mktAdmins.revokedAt)));
@@ -100,8 +114,8 @@ export class PlatformAdmins {
     return asSystem(this.db, async (tx) => {
       let [row] = await tx.select().from(mktAdmins).where(eq(mktAdmins.userId, userId));
       if (!row || row.revokedAt) {
-        const [u] = await tx.select({ email: users.email }).from(users).where(eq(users.id, userId));
-        if (!u || !this.ownerEmails.has(u.email.toLowerCase())) return null;
+        const [u] = await tx.select({ id: users.id, email: users.email, emailVerifiedAt: users.emailVerifiedAt, deletedAt: users.deletedAt }).from(users).where(eq(users.id, userId));
+        if (!u || !this.ownerMatch(u)) return null;
         await this.upsertOwner(tx, userId);
         [row] = await tx.select().from(mktAdmins).where(eq(mktAdmins.userId, userId));
       }

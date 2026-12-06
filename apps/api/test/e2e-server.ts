@@ -12,6 +12,7 @@ import { FakeTTSProvider } from "@seo-master/module-voice";
 import { FakeYouTube, sampleChannels } from "@seo-master/module-spyseo";
 import { FakeGoogle, sampleAnalyticsChannels } from "@seo-master/module-analytics";
 import { FakeStripe } from "@seo-master/module-plans/testing";
+import { CapturingMailer } from "@seo-master/module-security/testing";
 import { buildApp } from "../src/app";
 import { loadConfig } from "../src/config";
 
@@ -439,7 +440,11 @@ ai.on("automation.summarize", async () => (await wait(200), { text: "[teste] Res
 
 // Stripe SIMULADO (só no servidor de teste): Checkout, assinaturas e eventos assinados com o segredo do webhook.
 const stripe = new FakeStripe();
-const app = await buildApp(loadConfig({ ...process.env, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")), TELEGRAM_WEBHOOK_URL: "https://seo-master.e2e/api/telegram/webhook", PLATFORM_ADMIN_EMAILS: "demo-a@seomaster.local", APP_PUBLIC_URL: "http://localhost:3100" }), { stripe: { secretKey: "sk_test_e2e", webhookSecret: stripe.webhookSecret, fetch: stripe.fetch }, ai, tts, web, telegram: { token: "999:e2e-token", fetch: tgFetch, mode: "webhook", webhookSecret: "e2e_webhook_secret", appUrl: "http://localhost:3100", paceMs: 0 }, youtube: { fetch: yt.fetch, imageFetch: yt.imageFetch, apiKey: "e2e-teste" }, google: { clientId: "e2e-client", clientSecret: "e2e-secret", redirectUri: "http://localhost:3100/api/analytics/oauth/callback", authUrl: "http://localhost:4000/test-google/authorize", fetch: google.fetch, encryptionKey: Buffer.alloc(32, 3).toString("base64") } });
+// AUTH_MODE=password liga o login por senha real (suíte e2e/security.cjs); as demais suítes usam os usuários de demonstração.
+const authMode = process.env.AUTH_MODE === "password" ? "password" : "dev";
+// Caixa de saída SOMENTE de teste: o e-mail não sai do servidor; a suíte lê os links por /test-mail/last.
+const mailbox = new CapturingMailer();
+const app = await buildApp(loadConfig({ ...process.env, AUTH_MODE: authMode, NODE_ENV: "development", DATA_DIR: mkdtempSync(join(tmpdir(), "sm-e2e-")), TELEGRAM_WEBHOOK_URL: "https://seo-master.e2e/api/telegram/webhook", PLATFORM_ADMIN_EMAILS: "demo-a@seomaster.local", APP_PUBLIC_URL: "http://localhost:3100" }), { mailer: authMode === "password" ? mailbox : undefined, stripe: { secretKey: "sk_test_e2e", webhookSecret: stripe.webhookSecret, fetch: stripe.fetch }, ai, tts, web, telegram: { token: "999:e2e-token", fetch: tgFetch, mode: "webhook", webhookSecret: "e2e_webhook_secret", appUrl: "http://localhost:3100", paceMs: 0 }, youtube: { fetch: yt.fetch, imageFetch: yt.imageFetch, apiKey: "e2e-teste" }, google: { clientId: "e2e-client", clientSecret: "e2e-secret", redirectUri: "http://localhost:3100/api/analytics/oauth/callback", authUrl: "http://localhost:4000/test-google/authorize", fetch: google.fetch, encryptionKey: Buffer.alloc(32, 3).toString("base64") } });
 // Tela de consentimento SIMULADA (só no servidor de teste): escolha de conta e retorno com código.
 app.get("/test-google/authorize", async (req, reply) => {
   const params = new URLSearchParams(req.query as Record<string, string>);
@@ -487,5 +492,10 @@ app.post("/test-stripe/forged", async () => {
 app.post("/test-admin/grant", async (req) => {
   const b = req.body as { email: string; role: "admin" | "operator" | "analyst"; permissions?: Record<string, boolean> };
   return app.admin.d.admins.grantFromServer(b.email, b.role, b.permissions as never);
+});
+app.get("/test-mail/last", async (req, reply) => {
+  const q = req.query as { to?: string; path?: string };
+  const link = mailbox.lastLink(String(q.to ?? ""), String(q.path ?? ""));
+  return link ?? reply.code(404).send({ error: "sem e-mail" });
 });
 await app.listen({ port: Number(process.env.PORT ?? 4000), host: "127.0.0.1" });

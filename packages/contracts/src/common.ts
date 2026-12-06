@@ -28,5 +28,9 @@ export const SessionDTO = z.object({
   platform: z
     .object({ name: z.string(), tagline: z.string(), disabledModules: z.array(z.string()), maintenance: z.object({ enabled: z.boolean(), message: z.string() }) })
     .optional(),
+  /** Segurança (Bloco 28): modo de autenticação e estado da conta. Sem segredos. */
+  account: z
+    .object({ mode: z.enum(["password", "dev"]), emailVerified: z.boolean(), emailAvailable: z.boolean(), owner: z.boolean() })
+    .optional(),
 });
 export type SessionDTO = z.infer<typeof SessionDTO>;
