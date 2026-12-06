@@ -108,10 +108,11 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     appUrl: (config.APP_PUBLIC_URL ?? "http://localhost:3000").replace(/\/$/, ""), appName: () => "SEO Master", salt: ipSalt,
     onSecurityEvent: (e) => securityLog.record({ kind: e.kind, severity: e.severity, userId: e.userId, ipHash: e.ipHash ?? null, detail: e.detail }),
     notify: notifyUser,
+    onAccountChanged: (userId) => passwordAuth?.forget(userId),
   });
   const mode = config.AUTH_MODE;
   if (mode === "dev") await seedDevUsers(handle.db);
-  const passwordAuth = mode === "password" ? createPasswordAuth(handle.db, sessionStore) : null;
+  const passwordAuth: ReturnType<typeof createPasswordAuth> | null = mode === "password" ? createPasswordAuth(handle.db, sessionStore) : null;
   const resolveSession = passwordAuth ?? createDevAuth(handle.db);
   // Concessão mensal de créditos do plano (idempotente; verificada no máximo uma vez por hora por workspace).
   const granted = new Map<string, number>();

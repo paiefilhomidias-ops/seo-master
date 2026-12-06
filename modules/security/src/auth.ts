@@ -27,6 +27,8 @@ export type AuthDeps = {
   salt: string;
   onSecurityEvent?: SecurityEventPort;
   notify?: NotifyPort;
+  /** Nome, e-mail confirmado etc. mudaram: quem guarda a sessão em cache deve recarregar. */
+  onAccountChanged?: (userId: string) => void;
 };
 
 /** Regras de tentativa: bloqueios temporários e proporcionais (nunca permanentes). */
@@ -180,6 +182,7 @@ export class AuthService {
   async verifyEmail(token: string, meta: RequestMeta) {
     const userId = await this.consume(token, "verify_email");
     await asSystem(this.d.db, (tx) => tx.update(users).set({ emailVerifiedAt: new Date() }).where(and(eq(users.id, userId), isNull(users.emailVerifiedAt))));
+    this.d.onAccountChanged?.(userId);
     await this.d.activity.record(userId, "email_verified", "", meta);
     return { userId };
   }
@@ -210,6 +213,7 @@ export class AuthService {
     await this.setPassword(userId, i.password);
     // Quem abriu o link provou ter acesso ao e-mail.
     await asSystem(this.d.db, (tx) => tx.update(users).set({ emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, now())` }).where(eq(users.id, userId)));
+    this.d.onAccountChanged?.(userId);
     const n = await this.d.sessions.revokeAll(userId, "senha redefinida");
     await this.d.limiter.reset(this.k("login", u!.email));
     await this.d.activity.record(userId, "password_reset", n ? `${n} sessão(ões) encerrada(s)` : "", meta);
@@ -282,6 +286,7 @@ export class AuthService {
 
   async updateProfile(userId: string, input: z.infer<typeof ProfileInput>, meta: RequestMeta) {
     await asSystem(this.d.db, (tx) => tx.update(users).set({ name: input.name }).where(eq(users.id, userId)));
+    this.d.onAccountChanged?.(userId);
     await this.d.activity.record(userId, "profile_updated", "Nome alterado", meta);
   }
 
