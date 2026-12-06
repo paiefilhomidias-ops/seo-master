@@ -35,7 +35,7 @@
 
 **Testes:** 193 testes automatizados + 23 suítes E2E (Admin Panel, Plans & Credits com Stripe simulado, Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI, Marketing AI, Desktop Automation com app desktop pela linha de comando e extensão no Chromium, app Electron), todos passando após o Bloco 25. No Bloco 26: 193 testes, typecheck de 30 pacotes e as suítes Admin Panel, Marketing AI, Plans & Credits, Telegram, Projects & AI Workspace, Agent Core, SpySEO e Idea Studio passando.
 
-No Bloco 28: 221 testes automatizados (módulo de segurança 18, API 24 incluindo 10 de segurança com contas reais), typecheck de 31 pacotes e a nova suíte E2E de segurança (login por senha real) passando, além da regressão E2E das demais suítes.
+No Bloco 28: 221 testes automatizados (módulo de segurança 18, API 24 incluindo 10 de segurança com contas reais), typecheck de 31 pacotes, a nova suíte E2E de segurança (login por senha real) e a regressão de 23 suítes E2E passando (Analytics, Automação, Marketing AI, Telegram e Workspace ajustadas para confirmar o novo diálogo de aprovação; a do app Electron não foi executada neste bloco).
 
 **Atenção:**
 - **Login por senha é o padrão** (`AUTH_MODE=password`): cadastro em `/cadastro`, login em `/entrar`. `AUTH_MODE=dev` (usuários de demonstração) só em desenvolvimento — a API recusa em produção.

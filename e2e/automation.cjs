@@ -254,6 +254,9 @@ const site = http.createServer((req, res) => {
     await p.getByTestId('device').filter({ hasText: 'Notebook E2E' }).getByRole('button', { name: 'Desconectar' }).click();
     const dlg = p.getByRole('dialog');
     if (await dlg.count()) await dlg.getByRole('button', { name: 'Desconectar' }).click();
+    // Bloco 28: remover dispositivo é operação sensível — o servidor descreve e pede aprovação.
+    await p.getByTestId('approval-dialog').getByText(/Notebook E2E/).first().waitFor();
+    await p.getByTestId('approval-confirm').click();
     await waitFor(async () => (await json('demo-a', '/automation/devices')).find((d) => d.name === 'Notebook E2E')?.revokedAt, 'revogação');
     let err = '';
     try { cli('executions'); } catch (e) { err = String(e.stderr || e.message); }
