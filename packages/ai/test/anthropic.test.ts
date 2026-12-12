@@ -72,6 +72,6 @@ describe("AnthropicProvider — modelos", () => {
     const r = await ai.generateStructured({ purpose: "t", system: "s", messages: [{ role: "user", content: "x" }], schema: z.object({ a: z.number() }), model: "claude-opus-5-5", fallbackModel: "claude-sonnet-5-5" });
     expect(r.data.a).toBe(1);
     expect(bodies.map((b) => b.model)).toEqual(["claude-opus-5-5", "claude-sonnet-5-5"]);
-    await expect(ai.generateStructured({ purpose: "t", system: "s", messages: [{ role: "user", content: "x" }], schema: z.object({}), model: "gemini" })).rejects.toMatchObject({ code: "unavailable" });
+    await expect(ai.generateStructured({ purpose: "t", system: "s", messages: [{ role: "user", content: "x" }], schema: z.object({}), model: "gemini-3.8-flash" })).rejects.toMatchObject({ code: "unavailable" });
   });
 });

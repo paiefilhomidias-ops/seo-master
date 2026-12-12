@@ -32,11 +32,25 @@ export type StructuredRequest<T> = {
   signal?: AbortSignal;
 };
 
-export type AIUsage = { provider: string; model: string; inputTokens: number; outputTokens: number };
+export type AIUsage = {
+  provider: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  /** Consumo medido em unidades próprias do provedor (ex.: créditos Manus), quando não é por token. */
+  providerUnits?: { unit: string; amount: number };
+};
 
 export type WebSource = { url: string; title: string };
 
-export type StructuredResult<T> = { data: T; usage: AIUsage; /** Fontes consultadas (somente com webResearch). */ sources?: WebSource[] };
+export type StructuredResult<T> = {
+  data: T;
+  usage: AIUsage;
+  /** Fontes consultadas (somente com webResearch). */
+  sources?: WebSource[];
+  /** Referência externa da execução no provedor (ex.: tarefa Manus), para auditoria. */
+  externalRef?: { id: string; url: string | null };
+};
 
 /**
  * Contrato de todo provedor de IA. Módulos dependem só desta interface;
@@ -47,6 +61,14 @@ export interface AIProvider {
   /** Indica se o provedor tem credenciais e pode atender requisições. */
   readonly available: boolean;
   generateStructured<T>(req: StructuredRequest<T>): Promise<StructuredResult<T>>;
+  /**
+   * Este provedor (ou roteador) consegue atender este modelo agora?
+   * (adaptador implementado, credencial configurada e integração ativa).
+   * Sem o método, vale `available`.
+   */
+  isModelAvailable?(model: string): boolean;
+  /** Motivo legível quando o modelo não está disponível. */
+  unavailableReason?(model: string): string | null;
 }
 
 export class AIError extends Error {

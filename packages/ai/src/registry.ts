@@ -13,12 +13,25 @@ export type ProviderCapability = "text" | "reasoning" | "vision" | "web_research
 export type ProviderDescriptor = {
   id: string;
   name: string;
+  /** Categoria da integração. */
+  category: "llm" | "image" | "voice" | "research" | "knowledge";
   /** Nome usado no catálogo de modelos (`ModelSpec.provider`). */
   catalogName: string | null;
   capabilities: ProviderCapability[];
+  /** Adaptador implementado e testado contra a API oficial. */
   integrated: boolean;
   /** Variável de ambiente da credencial (somente no servidor). */
   envKey: string | null;
+  /** Método de autenticação da API oficial. */
+  auth: string;
+  /** API oficial utilizada. */
+  api: string;
+  /** Serviços/recursos usados pela plataforma (além dos modelos do catálogo). */
+  services: string[];
+  /** Limites conhecidos (documentação do fornecedor). */
+  limits: string;
+  /** Custos conhecidos (tabela de referência; conferir na fatura). */
+  costs: string;
   note: string;
 };
 
@@ -26,47 +39,77 @@ export const PROVIDERS: ProviderDescriptor[] = [
   {
     id: "anthropic",
     name: "Anthropic (Claude)",
+    category: "llm",
     catalogName: "Anthropic",
     capabilities: ["text", "reasoning", "vision", "web_research"],
     integrated: true,
     envKey: "ANTHROPIC_API_KEY",
-    note: "Raciocínio, planejamento, escrita, coordenação, leitura de imagens e pesquisa na web (busca do provedor).",
+    auth: "Chave de API no cabeçalho x-api-key (servidor).",
+    api: "Claude Messages API (api.anthropic.com/v1/messages) com saídas estruturadas e ferramentas de busca/leitura da web do servidor.",
+    services: ["Mensagens", "Saída estruturada", "Leitura de imagens e PDF", "Pesquisa na web (web_search/web_fetch)"],
+    limits: "Limites de taxa por organização (RPM/TPM) definidos no Console Anthropic; 429 aplica nova tentativa com espera.",
+    costs: "Por milhão de tokens: Opus 5.5 US$ 4/20 · Sonnet 5.5 US$ 2/10 · Haiku 5.5 US$ 0,10/0,50; pesquisa na web cobrada por busca.",
+    note: "Raciocínio, planejamento, escrita, coordenação, leitura de imagens e pesquisa na web (busca do provedor). Provedor principal do Sigma e dos agentes textuais.",
   },
   {
     id: "google",
     name: "Google Gemini",
+    category: "llm",
     catalogName: "Google",
-    capabilities: ["image_generation", "vision", "text"],
+    capabilities: ["text", "reasoning", "vision", "image_generation"],
     integrated: true,
     envKey: "GEMINI_API_KEY",
-    note: "Geração e edição de imagens (Gemini 2.5 Flash Image) no Visual Production Studio pela API oficial, quando GEMINI_API_KEY estiver configurada. Não gera fundo transparente. Texto/chat com Gemini não é usado.",
+    auth: "Chave de API no cabeçalho x-goog-api-key (servidor).",
+    api: "Gemini API generateContent (generativelanguage.googleapis.com/v1beta).",
+    services: ["Texto e análise multimodal (Gemini 3.8 Flash, 3.1 Flash-Lite)", "Geração e edição de imagens (Gemini 2.5 Flash Image — Visual Studio, thumbnails, logos, banners)"],
+    limits: "Cotas por projeto (RPM/RPD) conforme o nível da conta no Google AI Studio. Só o modelo de imagem gera imagens; nenhum gera fundo transparente.",
+    costs: "Por milhão de tokens: 3.8 Flash US$ 0,75/3,75 (introdutório) · 3.1 Flash-Lite US$ 0,25/1,50 · 2.5 Flash Image US$ 0,30 entrada / US$ 30 saída (~US$ 0,039 por imagem).",
+    note: "Leitura de imagens/PDF e texto pelos modelos Flash; geração de imagens apenas pelo modelo de imagem (Visual Production Studio).",
   },
   {
     id: "elevenlabs",
     name: "ElevenLabs",
+    category: "voice",
     catalogName: null,
     capabilities: ["voice_generation"],
     integrated: true,
     envKey: "ELEVENLABS_API_KEY",
-    note: "Narração frase a frase (ElevenLabs Sentence Sync) pela API oficial: vozes da conta, modelos, text-to-speech com tempos e speech-to-text para conferir a pronúncia. Sem clonagem de voz.",
+    auth: "Chave de API no cabeçalho xi-api-key (servidor).",
+    api: "ElevenLabs API v1 (vozes, modelos, text-to-speech com tempos, speech-to-text, assinatura).",
+    services: ["Vozes da conta (próprias/licenciadas)", "Narração com velocidade e parâmetros de voz", "Transcrição para conferência (Voiceover Review)"],
+    limits: "Cota de caracteres do plano da conta ElevenLabs e concorrência por plano. Sem clonagem de voz.",
+    costs: "Por milhão de caracteres (referência): Multilingual/v3 ≈ US$ 100 · Flash/Turbo ≈ US$ 50; transcrição por hora de áudio.",
+    note: "Narração frase a frase (Sentence Sync, VoiceScript, Voiceover Architect) pela API oficial. Sem clonagem de voz.",
   },
   {
     id: "manus",
     name: "Manus AI",
-    catalogName: null,
-    capabilities: ["seo_research"],
-    integrated: false,
-    envKey: null,
-    note: "Sem API oficial verificada para este uso. Não é utilizado; a pesquisa é feita pelo Claude com busca na web.",
+    category: "research",
+    catalogName: "Manus",
+    capabilities: ["seo_research", "web_research", "text"],
+    integrated: true,
+    envKey: "MANUS_API_KEY",
+    auth: "Chave de API no cabeçalho x-manus-api-key (servidor).",
+    api: "Manus API v2 (api.manus.ai/v2: task.create, task.detail, task.listMessages, task.stop, task.list).",
+    services: ["Tarefas de pesquisa aprofundada com resultado estruturado (perfil standard)"],
+    limits: "task.create 10/min; task.detail e task.listMessages 100/min; texto de entrada ~5 mil tokens por mensagem; execução de minutos.",
+    costs: "Cobrança em créditos Manus (credit_usage por tarefa) — custo em dólar confirmado na conta Manus.",
+    note: "Pesquisa aprofundada assíncrona (concorrentes, mercado, relatórios) pela API oficial, quando MANUS_API_KEY estiver configurada. Sem modo interativo, tarefas privadas.",
   },
   {
     id: "notebooklm",
     name: "NotebookLM",
+    category: "knowledge",
     catalogName: null,
     capabilities: ["knowledge_sources"],
     integrated: false,
     envKey: null,
-    note: "Sem API oficial adequada. O SEO Master usa a base de conhecimento nativa — SEO Knowledge Studio — com índice e recuperação próprios.",
+    auth: "—",
+    api: "Somente a API do NotebookLM Enterprise (Google Cloud, v1alpha): gestão de cadernos e fontes, sem consulta/chat.",
+    services: [],
+    limits: "Exige licença Gemini Enterprise/Google Cloud; não há endpoint de consulta às fontes.",
+    costs: "—",
+    note: "Pendente: não há API oficial adequada para consultar fontes (a API Enterprise só gerencia cadernos). O SEO Master usa a base nativa — SEO Knowledge Studio.",
   },
 ];
 
@@ -75,7 +118,7 @@ export const providerById = (id: string) => PROVIDERS.find((p) => p.id === id);
 /** Provedor de um modelo do catálogo. */
 export function providerOfModel(model: string | null | undefined): ProviderDescriptor | undefined {
   const spec = modelSpec(model ?? "") ?? MODEL_CATALOG.find((m) => model && model.startsWith(m.id));
-  return spec ? PROVIDERS.find((p) => p.catalogName === spec.provider) : undefined;
+  return spec ? PROVIDERS.find((p) => p.id === spec.providerId) : undefined;
 }
 
 /* ---------------- Saúde (disjuntor) ---------------- */

@@ -114,6 +114,10 @@ export const ModelInfoDTO = z.object({
   outputPerM: z.number(),
   strengths: z.string(),
   limitations: z.string(),
+  /** Capacidades documentadas do modelo (texto, raciocínio, imagens, PDF, pesquisa na web, saída estruturada). */
+  capabilities: z.array(z.string()).default([]),
+  /** Execução assíncrona longa (minutos). */
+  longRunning: z.boolean().default(false),
 });
 export type ModelInfoDTO = z.infer<typeof ModelInfoDTO>;
 

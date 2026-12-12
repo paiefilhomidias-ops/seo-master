@@ -60,14 +60,14 @@ export class AnthropicProvider implements AIProvider {
     if (!this.client) throw new AIError("Provedor Anthropic sem chave de API configurada.", "unavailable");
     const model = req.model ?? this.model;
     const spec = modelSpec(model);
-    if (spec && !spec.implemented) throw new AIError(`O modelo ${spec.label} não está disponível.`, "unavailable");
+    if (spec && (!spec.implemented || spec.providerId !== this.id)) throw new AIError(`O modelo ${spec.label} não pertence ao provedor Anthropic.`, "unavailable");
     const run = (m: string) => (req.webResearch ? this.researchThenStructure({ ...req, model: m }) : this.structured({ ...req, model: m }));
     try {
       return await run(model);
     } catch (e) {
       // Modelo alternativo: só para falhas técnicas (indisponibilidade, limites), nunca para recusas.
       const fallback = req.fallbackModel;
-      if (fallback && fallback !== model && e instanceof AIError && e.retryable && modelSpec(fallback)?.implemented) return run(fallback);
+      if (fallback && fallback !== model && e instanceof AIError && e.retryable && modelSpec(fallback)?.providerId === this.id) return run(fallback);
       throw e;
     }
   }

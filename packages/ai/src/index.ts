@@ -5,3 +5,6 @@ export * from "./models";
 export * from "./registry";
 export * from "./image";
 export * from "./tts";
+export * from "./gemini";
+export * from "./manus";
+export * from "./router";
