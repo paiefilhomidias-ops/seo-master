@@ -42,8 +42,10 @@ const B = 'http://localhost:3100';
   });
   await step('modelos e ferramentas: indisponíveis não funcionam', async () => {
     await p.getByRole('tab', { name: 'Modelo' }).click();
-    const gemini = p.getByRole('button', { name: /Gemini/ });
-    if (!(await gemini.isDisabled())) throw new Error('Gemini habilitado');
+    for (const name of [/Gemini 3\.8 Flash/, /Gemini 3\.1 Flash-Lite/, /Manus/]) {
+      // integrado mas sem chave: selecionável para configurar antes, porém marcado como indisponível (a execução recusa)
+      await p.getByRole('button', { name }).first().getByText('Indisponível', { exact: true }).waitFor();
+    }
     await p.getByRole('button', { name: /Claude Haiku 5.5/ }).click();
     await p.getByRole('tab', { name: 'Ferramentas' }).click();
     if (!(await p.getByRole('checkbox', { name: 'Geração de imagens' }).isDisabled())) throw new Error('ferramenta planejada habilitada');
