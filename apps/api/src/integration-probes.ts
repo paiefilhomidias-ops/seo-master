@@ -51,6 +51,17 @@ export function integrationProbes(o: {
         return { detail: `Chave aceita; ${j.models?.length ?? 0} modelo(s) disponíveis.` };
       },
     },
+    manus: {
+      configured: Boolean(c.MANUS_API_KEY),
+      secret: c.MANUS_API_KEY,
+      // API oficial v2: listar tarefas valida a chave sem criar tarefa nem gastar créditos.
+      probe: async (signal) => {
+        const r = await ok(await fetch("https://api.manus.ai/v2/task.list?limit=1", { headers: { "x-manus-api-key": c.MANUS_API_KEY! }, signal }), "Manus");
+        const j = (await r.json()) as { ok?: boolean; error?: { code?: string } };
+        if (j.ok === false) throw new Error(`Manus: ${j.error?.code ?? "erro"}`);
+        return { detail: "Chave aceita pela API Manus v2 (task.list)." };
+      },
+    },
     elevenlabs: {
       configured: Boolean(c.ELEVENLABS_API_KEY) && o.tts.available,
       secret: c.ELEVENLABS_API_KEY,

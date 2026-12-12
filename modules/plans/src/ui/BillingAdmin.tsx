@@ -289,13 +289,19 @@ function CostConfig() {
             <tr key={`${r.provider}:${r.model}`}>
               <Td>{(COST_PROVIDER_LABEL as Record<string, string>)[r.provider] ?? r.provider}</Td>
               <Td>{r.label || r.model}<div className="text-xs text-fg-subtle">{r.model}</div></Td>
-              <Td>{({ tokens: "tokens", characters: "caracteres", seconds: "segundos", images: "imagens", requests: "requisições" } as const)[r.unit]}</Td>
+              <Td>{({ tokens: "tokens", characters: "caracteres", seconds: "segundos", images: "imagens", requests: "requisições", credits: "créditos do provedor" } as const)[r.unit]}</Td>
               <Td><Input className="w-24" inputMode="decimal" defaultValue={r.inputPerM} onBlur={(e) => upd(i, "inputPerM", e.target.value)} aria-label={`Entrada ${r.model}`} /></Td>
               <Td><Input className="w-24" inputMode="decimal" defaultValue={r.outputPerM} onBlur={(e) => upd(i, "outputPerM", e.target.value)} aria-label={`Saída ${r.model}`} /></Td>
               <Td><Badge tone={r.source === "admin" ? "success" : "warning"}>{r.source === "admin" ? `Informado ${r.updatedAt ? date(r.updatedAt) : ""}` : "Referência (confirmar)"}</Badge></Td>
             </tr>
           ))}
         </Table>
+        {!rates.some((r) => r.provider === "manus" && r.unit === "credits") && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-fg-muted">
+            O Manus cobra em créditos próprios. Sem uma tarifa informada, ele só roda para a conta do proprietário e o custo aparece como “a confirmar”.
+            <Button size="sm" variant="secondary" data-testid="add-manus-rate" onClick={() => setRates([...rates, { provider: "manus", model: "*", label: "Manus — US$ por milhão de créditos (preencha; 0 mantém bloqueado)", unit: "credits", inputPerM: 0, outputPerM: 0, source: "admin" }])}>Adicionar tarifa de créditos do Manus</Button>
+          </div>
+        )}
       </Section>
       <Section title="Custos confirmados" description="Valores das faturas reais (APIs, hospedagem, armazenamento, taxas de pagamento). Aparecem separados dos custos estimados.">
         <div className="grid gap-2 rounded-lg border border-line bg-ink-850 p-3 sm:grid-cols-4">

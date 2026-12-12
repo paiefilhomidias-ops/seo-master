@@ -256,8 +256,9 @@ function ModelTab({ d, set }: { d: Draft; set: SetDraft }) {
                   <span className="font-medium">{m.label}</span>
                   <Badge tone={m.available ? "success" : "outline"}>{m.available ? "Disponível" : "Indisponível"}</Badge>
                 </span>
-                <span className="text-xs text-fg-subtle">{m.provider}{m.available || m.inputPerM ? ` · US$ ${m.inputPerM}/${m.outputPerM} por milhão de tokens (entrada/saída)` : ""}</span>
+                <span className="text-xs text-fg-subtle">{m.provider}{m.longRunning ? " · cobrado em créditos do provedor (execução de minutos)" : m.inputPerM ? ` · US$ ${m.inputPerM}/${m.outputPerM} por milhão de tokens (entrada/saída)` : ""}</span>
                 <span className="text-xs text-fg-muted">{m.strengths}</span>
+                {m.capabilities.length > 0 && <span className="text-[11px] text-fg-subtle" data-testid="model-capabilities">Recursos: {m.capabilities.map((c) => MODEL_CAP[c] ?? c).join(", ")}</span>}
                 <span className="text-xs text-fg-subtle">{m.available ? m.limitations : m.unavailableReason}</span>
                 {m.available && <span className="text-xs text-fg-subtle">{estimate(m.id)}</span>}
               </button>
@@ -624,6 +625,8 @@ function ProjectsTab({ agent, onSaved }: { agent: StudioAgentDTO; onSaved: () =>
  * ===================================================================== */
 
 const STATUS = { draft: { label: "Rascunho", tone: "outline" as const }, active: { label: "Ativo", tone: "success" as const }, inactive: { label: "Desativado", tone: "outline" as const } };
+
+const MODEL_CAP: Record<string, string> = { text: "texto", reasoning: "raciocínio", vision: "leitura de imagens", pdf: "PDF", web_research: "pesquisa na internet", structured: "saída estruturada" };
 
 export function AgentEditor({ agentId, Link, onNavigate }: { agentId: string; Link: LinkComp; onNavigate: (href: string) => void }) {
   const qc = useQueryClient();

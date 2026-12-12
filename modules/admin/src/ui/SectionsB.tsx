@@ -90,30 +90,53 @@ export function AgentsSection() {
 }
 
 /* ======================= 6. Integrações ======================= */
+const CATEGORY: Record<string, string> = { ai: "Inteligência artificial", data: "Dados do YouTube", messaging: "Mensagens", payments: "Pagamentos", infrastructure: "Infraestrutura", knowledge: "Base de conhecimento" };
+const CAP: Record<string, string> = { text: "texto", reasoning: "raciocínio", vision: "imagens", pdf: "PDF", web_research: "pesquisa web", structured: "JSON", image_generation: "gera imagens", image_edit: "edita imagens", references: "referências", voice_generation: "voz", speech_to_text: "transcrição" };
+
 export function IntegrationsSection() {
   const q = useAdmin(["integrations"], adminApi.integrations);
   const check = useAdminMutation((id: string) => adminApi.check(id));
+  const [toggle, setToggle] = useState<{ id: string; name: string; enabled: boolean } | null>(null);
+  const m = useAdminMutation(({ reason, confirm }: { reason: string; confirm: boolean }) => adminApi.integrationStatus(toggle!.id, toggle!.enabled, reason, confirm), () => setToggle(null));
   return (
     <div className="flex flex-col gap-4" data-testid="section-integrations">
-      <p className="text-xs text-fg-subtle">Cada verificação chama a API oficial do serviço com uma consulta leve (sem gerar conteúdo nem custo). Credenciais ficam no servidor; aqui aparecem só os 4 últimos caracteres.</p>
+      <p className="text-xs text-fg-subtle">Cada verificação chama a API oficial do serviço com uma consulta leve (sem gerar conteúdo nem custo). Credenciais ficam no servidor; aqui aparecem só os 4 últimos caracteres. Integrações desativadas não recebem nenhuma chamada.</p>
       <Loading q={q} />
       {check.error && <InlineAlert>{errorMessage(check.error)}</InlineAlert>}
       <div className="grid gap-3 lg:grid-cols-2">
         {(q.data ?? []).map((i) => (
           <Card key={i.id} padding="md" className="flex flex-col gap-2" data-testid="integration" data-id={i.id} data-state={i.state}>
             <div className="flex flex-wrap items-center gap-2">
-              <p className="min-w-0 flex-1 font-medium">{i.name}</p>
+              <p className="min-w-0 flex-1 font-medium">{i.name}<span className="block text-[11px] font-normal text-fg-subtle">{CATEGORY[i.category] ?? i.category}</span></p>
               <StateBadge s={i.state} />
-              {i.configured && <Button size="sm" variant="ghost" leftIcon={<RotateCw size={13} />} loading={check.isPending && check.variables === i.id} onClick={() => check.mutate(i.id)} data-testid="integration-check">Verificar agora</Button>}
+              {i.configured && i.enabled && <Button size="sm" variant="ghost" leftIcon={<RotateCw size={13} />} loading={check.isPending && check.variables === i.id} onClick={() => check.mutate(i.id)} data-testid="integration-check">Verificar agora</Button>}
+              {i.toggleable && <Button size="sm" variant="ghost" onClick={() => setToggle({ id: i.id, name: i.name, enabled: !i.enabled })} data-testid="integration-toggle">{i.enabled ? "Desativar" : "Ativar"}</Button>}
             </div>
             <p className="text-xs text-fg-muted">{i.purpose}</p>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+              <dt className="text-fg-subtle">API oficial</dt><dd>{i.api}</dd>
+              <dt className="text-fg-subtle">Autenticação</dt><dd>{i.auth}</dd>
               <dt className="text-fg-subtle">Credencial</dt><dd className="font-mono" data-testid="integration-credential">{i.credential ?? "—"}</dd>
               <dt className="text-fg-subtle">Última verificação</dt><dd>{i.lastCheck ? `${dtt(i.lastCheck.at)}${i.lastCheck.latencyMs !== null ? ` · ${i.lastCheck.latencyMs} ms` : ""}` : "nunca"}</dd>
               <dt className="text-fg-subtle">Último uso</dt><dd>{dtt(i.lastUsedAt)}</dd>
-              <dt className="text-fg-subtle">Uso em 30 dias</dt><dd>{i.usage30d ? `${nf(i.usage30d.operations, 0)} operações${i.usage30d.estimatedUsd !== null ? ` · ${usd(i.usage30d.estimatedUsd)} (estimado)` : ""}` : "—"}</dd>
+              <dt className="text-fg-subtle">Uso em 30 dias</dt><dd>{i.usage30d ? `${nf(i.usage30d.operations, 0)} operações${i.usage30d.estimatedUsd !== null ? ` · ${usd(i.usage30d.estimatedUsd)} (estimado)` : ""}` : "—"}{i.providerUnits30d && <span className="block" data-testid="integration-units">{nf(i.providerUnits30d.amount)} {i.providerUnits30d.unit === "manus_credits" ? "créditos Manus (medidos pelo provedor)" : i.providerUnits30d.unit}</span>}</dd>
               {i.circuit && <><dt className="text-fg-subtle">Disjuntor do provedor</dt><dd>{i.circuit.state} · {i.circuit.consecutiveFailures} falhas seguidas</dd></>}
+              <dt className="text-fg-subtle">Limites conhecidos</dt><dd>{i.limits}</dd>
+              <dt className="text-fg-subtle">Custos conhecidos</dt><dd>{i.costs}</dd>
             </dl>
+            {i.models.length > 0 && (
+              <ul className="flex flex-col gap-1 rounded-md border border-line p-2 text-[11px]" data-testid="integration-models" aria-label={`Modelos de ${i.name}`}>
+                {i.models.map((md) => (
+                  <li key={md.id} className="flex flex-wrap items-center gap-1" data-testid="integration-model" data-id={md.id} data-available={md.available}>
+                    <span className="font-mono">{md.id}</span>
+                    <Badge tone={md.available ? "success" : "outline"}>{md.available ? "disponível" : "indisponível"}</Badge>
+                    <span className="text-fg-subtle">{md.capabilities.map((c) => CAP[c] ?? c).join(" · ")}</span>
+                    {md.inputPerM !== null && <span className="text-fg-subtle">· {nf(md.inputPerM)}{md.outputPerM !== null ? `/${nf(md.outputPerM)}` : ""} {md.unit}</span>}
+                    {md.inputPerM === null && <span className="text-fg-subtle">· {md.unit}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
             {i.lastCheck?.detail && <p className="text-xs">{i.lastCheck.detail}</p>}
             {i.requirements.length > 0 && <p className="text-[11px] text-fg-subtle">Requisitos: {i.requirements.join(", ")}</p>}
             {i.recentErrors.length > 0 && <ul className="text-[11px] text-warning">{i.recentErrors.map((e) => <li key={e.at + e.message}>{dtt(e.at)} — {e.message}</li>)}</ul>}
@@ -121,6 +144,18 @@ export function IntegrationsSection() {
           </Card>
         ))}
       </div>
+      <ConfirmAction
+        open={!!toggle}
+        onClose={() => setToggle(null)}
+        title={toggle?.enabled ? `Ativar ${toggle?.name}?` : `Desativar ${toggle?.name ?? ""}?`}
+        changes={toggle ? [toggle.enabled ? `Reativar a integração ${toggle.name}` : `Desativar ${toggle.name}: nenhuma chamada sai para o provedor; agentes e módulos que dependem dele mostram a indisponibilidade (sem troca automática de provedor).`] : undefined}
+        confirmLabel={toggle?.enabled ? "Ativar" : "Desativar"}
+        tone={toggle?.enabled ? "primary" : "danger"}
+        reasonRequired={!toggle?.enabled}
+        loading={m.isPending}
+        error={m.error && !confirmationNeeded(m.error) ? m.error : null}
+        onConfirm={(reason) => m.mutate({ reason, confirm: true })}
+      />
     </div>
   );
 }
@@ -360,7 +395,7 @@ export function SettingsSection() {
           <Check label="Avisar administradores sobre falhas críticas" checked={draft.notifications.notifyAdminsOnCritical} onChange={(v) => set("notifications", { notifyAdminsOnCritical: v })} />
           <label className="text-sm">Alerta após N acessos administrativos negados (1 hora)<Input type="number" min={1} max={100} className="mt-1" value={draft.notifications.unauthorizedAlertThreshold} onChange={(e) => set("notifications", { unauthorizedAlertThreshold: Number(e.target.value) })} aria-label="Limite de tentativas" /></label>
           <Check label="Exigir motivo em ações sensíveis" checked={draft.security.requireReason} onChange={(v) => set("security", { requireReason: v })} />
-          <label className="text-sm">Verificar integrações a cada (minutos, 0 = desligado)<Input type="number" min={0} max={1440} className="mt-1" value={draft.integrations.autoCheckMinutes} onChange={(e) => set("integrations", { autoCheckMinutes: Number(e.target.value) })} aria-label="Intervalo de verificação" /></label>
+          <label className="text-sm">Verificar integrações a cada (minutos, 0 = desligado)<Input type="number" min={0} max={1440} className="mt-1" value={draft.integrations.autoCheckMinutes} onChange={(e) => set("integrations", { ...draft.integrations, autoCheckMinutes: Number(e.target.value) })} aria-label="Intervalo de verificação" /></label>
         </Card>
       </div>
       <div className="flex gap-2">

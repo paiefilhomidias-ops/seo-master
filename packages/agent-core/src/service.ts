@@ -18,7 +18,8 @@ export type CoreServiceDeps = {
   credits: CreditGate;
   resolver: AgentResolverPort;
   /** Credenciais presentes por provedor (somente booleanos; segredos ficam no servidor). */
-  configured: Record<string, boolean>;
+  /** Provedores configurados e ativos (função: reflete ativação/desativação no admin). */
+  configured: Record<string, boolean> | (() => Record<string, boolean>);
   health?: ProviderHealth;
   retry?: { attempts: number; baseDelayMs: number };
   log?: { error: (obj: unknown, msg?: string) => void; warn?: (obj: unknown, msg?: string) => void };
@@ -70,7 +71,7 @@ export class AgentCoreService {
   }
 
   providers() {
-    return providerStatus(this.core.health, this.deps.configured);
+    return providerStatus(this.core.health, typeof this.deps.configured === "function" ? this.deps.configured() : this.deps.configured);
   }
 
   /** Registro de identidades: agentes do catálogo, próprios e de sistema, com o que o Core usa na execução. */

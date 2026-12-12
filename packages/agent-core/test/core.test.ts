@@ -7,7 +7,8 @@ import { AgentTaskOutput } from "@seo-master/contracts";
 import { agentComms, agentRuns, asSystem, createDb, usageEvents, users, withUser, workspaceMembers, workspaces, type DbHandle, type Tx } from "@seo-master/db";
 import { MarketplaceService } from "@seo-master/module-agents";
 import { z } from "zod";
-import { AgentCoreService, CoreError, pickModels, type AgentResolverPort, type CoreActor } from "../src";
+import { AgentCoreService, CoreError, pickModels,
+  resolveModel, type AgentResolverPort, type CoreActor } from "../src";
 
 let h: DbHandle;
 
@@ -157,7 +158,18 @@ describe("Agent Core — execução", () => {
     expect(pickModels({ kind: "hired", def: def("seo-agent"), hireId: "h", settings: { model: { primary: "claude-haiku-5-5", fallback: "claude-sonnet-5-5" } } })).toEqual({ primary: "claude-haiku-5-5", fallback: "claude-sonnet-5-5", source: "hire" });
     expect(pickModels({ kind: "hired", def: def("seo-agent"), hireId: "h", settings: { model: { primary: "gemini", fallback: null } } }).source).toBe("platform");
     const providers = (setup(ai).svc).providers();
-    expect(providers.map((p) => [p.id, p.integrated, p.available])).toEqual([["anthropic", true, true], ["google", true, false], ["elevenlabs", true, false], ["manus", false, false], ["notebooklm", false, false]]);
+    expect(providers.map((p) => [p.id, p.integrated, p.available])).toEqual([["anthropic", true, true], ["google", true, false], ["elevenlabs", true, false], ["manus", true, false], ["notebooklm", false, false]]);
+    // Escolha do usuário: alternativo só do mesmo provedor; contratação pode configurar outro provedor.
+    expect(pickModels({ kind: "hired", def: def("seo-agent"), hireId: "h", settings: { model: { primary: "claude-sonnet-5-5", fallback: null } } }, undefined, "gemini-3.8-flash")).toEqual({ primary: "gemini-3.8-flash", fallback: null, source: "user" });
+    expect(pickModels({ kind: "hired", def: def("seo-agent"), hireId: "h", settings: { model: { primary: "claude-sonnet-5-5", fallback: null } } }, undefined, "claude-haiku-5-5").fallback).toBe("claude-sonnet-5-5");
+    expect(pickModels({ kind: "hired", def: def("seo-agent"), hireId: "h", settings: { model: { primary: "claude-sonnet-5-5", fallback: "gemini-3.8-flash" } } }).fallback).toBe("gemini-3.8-flash");
+    // Capacidades: escolha manual incapaz → erro claro; automática → modelo capaz do mesmo provedor.
+    const all = () => true;
+    const none = () => null;
+    expect(() => resolveModel({ primary: "gemini-3.8-flash", fallback: null, source: "user" }, ["text", "web_research"], all, none)).toThrow(/pesquisa na internet/);
+    expect(resolveModel({ primary: "claude-opus-5-5", fallback: "gemini-3.8-flash", source: "hire" }, ["text", "web_research"], all, none)).toMatchObject({ primary: "claude-opus-5-5", fallback: null });
+    expect(() => resolveModel({ primary: "claude-opus-5-5", fallback: null, source: "platform" }, ["text"], () => false, () => "Chave ausente.")).toThrow("Chave ausente.");
+    expect(resolveModel({ primary: "claude-opus-5-5", fallback: "claude-sonnet-5-5", source: "agent" }, ["text"], (m) => m !== "claude-opus-5-5", none)).toMatchObject({ primary: "claude-sonnet-5-5", autoSelected: true });
   });
 });
 

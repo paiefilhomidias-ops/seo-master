@@ -13,6 +13,7 @@ import {
 } from "../src";
 
 let h: DbHandle;
+let manusProbes = 0;
 let dir: string;
 let admins: PlatformAdmins;
 let audit: AdminAuditLog;
@@ -63,11 +64,13 @@ beforeAll(async () => {
   credits = new CreditService(h.db, { ownerUserId: OWNER });
   const plans = new PlansService({ db: h.db, credits, stripe: new StripeGateway({ appUrl: "https://app.test" }) });
   recovery = new Recovery({ db: h.db, dataDir: dir, audit, incidents, settings, expireHolds: () => credits.expireHolds(), dump: h.dump, bootAt: new Date() });
+  manusProbes = 0;
   const integrations = new IntegrationMonitor(h.db, {
     anthropic: { configured: true, secret: "sk-ant-api03-SECRETSECRETSECRET-abcd", probe: async () => { throw new Error("HTTP 401 (credencial recusada) key=sk-ant-api03-SECRETSECRETSECRET-abcd"); } },
     gemini: { configured: false },
+    manus: { configured: true, secret: "manus-key-0000-wxyz", probe: async () => { manusProbes++; return { detail: "Chave aceita pela API Manus v2 (task.list)." }; } },
     storage: { configured: true, probe: async () => ({ detail: "ok" }) },
-  }, incidents);
+  }, incidents, undefined, { disabled: () => new Set(settings.current.integrations.disabled), isModelAvailable: (m) => m.startsWith("manus") });
   svc = new AdminService({ db: h.db, admins, audit, incidents, security, settings, suspensions, integrations, recovery, plans, ownerUserId: OWNER, startedAt: new Date() });
 });
 afterAll(async () => {
@@ -262,7 +265,7 @@ describe("Admin Panel", () => {
     rmSync(restoreDir, { recursive: true, force: true });
   });
 
-  test("integrações: estado real, segredo mascarado, Manus não integrado, falha vira incidente", async () => {
+  test("integrações: estado real, segredo mascarado, NotebookLM pendente, falha vira incidente", async () => {
     const op = await as(staff.operator.userId, "integrations");
     const r = await svc.checkIntegration(op, "anthropic");
     expect(r.state).toBe("down");
@@ -273,8 +276,31 @@ describe("Admin Panel", () => {
     expect(by.anthropic).toMatchObject({ state: "down", credential: "••••abcd" });
     expect(JSON.stringify(list)).not.toContain("SECRETSECRET");
     expect(by.gemini).toMatchObject({ state: "not_configured", credential: null });
-    expect(by.manus).toMatchObject({ state: "not_integrated", configured: false });
+    expect(by.notebooklm).toMatchObject({ state: "not_integrated", configured: false, toggleable: false, models: [] });
+    expect(by.notebooklm!.notes).toMatch(/Knowledge Studio/);
     expect(by.storage!.state).toBe("ok");
+    // Manus: verificação real pela API oficial (sondagem injetada), modelos com capacidades, ativar/desativar auditado.
+    expect((await svc.checkIntegration(op, "manus")).state).toBe("ok");
+    const manus = (await svc.integrationsList(op)).find((i) => i.id === "manus")!;
+    expect(manus).toMatchObject({ state: "ok", credential: "••••wxyz", enabled: true, toggleable: true, category: "ai" });
+    expect(manus.models[0]).toMatchObject({ id: "manus-standard", available: true, capabilities: expect.arrayContaining(["web_research"]) });
+    expect(manus.api).toMatch(/v2/);
+    await expect(svc.setIntegrationEnabled(op, "storage", { enabled: false, reason: "teste", confirm: true })).rejects.toMatchObject({ code: "validation_error" });
+    await svc.setIntegrationEnabled(op, "manus", { enabled: false, reason: "custo em revisão", confirm: true });
+    expect(settings.current.integrations.disabled).toContain("manus");
+    const before = manusProbes;
+    expect((await svc.checkIntegration(op, "manus")).state).toBe("disabled");
+    expect(manusProbes).toBe(before); // desativada: nenhuma chamada ao provedor
+    const off = (await svc.integrationsList(op)).find((i) => i.id === "manus")!;
+    expect(off).toMatchObject({ state: "disabled", enabled: false });
+    expect(off.models.every((m) => !m.available)).toBe(true);
+    expect((await audit.list({ action: "integration.disable" })).length).toBeGreaterThan(0);
+    await svc.setIntegrationEnabled(op, "manus", { enabled: true, reason: "", confirm: true });
+    expect(settings.current.integrations.disabled).not.toContain("manus");
+    const gem = (await svc.integrationsList(op)).find((i) => i.id === "gemini")!;
+    expect(gem.models.map((m) => m.id)).toEqual(["gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash-image"]);
+    expect(gem.models.find((m) => m.id === "gemini-3.8-flash")!.capabilities).not.toContain("image_generation");
+    expect(gem.models.find((m) => m.id === "gemini-2.5-flash-image")!.capabilities).toContain("image_generation");
     expect(by.stripe!.state).toBe("not_integrated"); // sem definição injetada = não verificado aqui
     expect((await incidents.list()).some((i) => i.source === "integration:anthropic")).toBe(true);
   });

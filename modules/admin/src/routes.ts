@@ -71,6 +71,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: { service: Admin
   /* 6. Integrações */
   app.get("/admin/integrations", route("integrations", (_r, a) => s.integrationsList(a)));
   app.post("/admin/integrations/:slug/check", route("integrations", (req, a) => s.checkIntegration(a, Slug.parse(req.params).slug)));
+  app.post("/admin/integrations/:slug/status", route("integrations", (req, a) => s.setIntegrationEnabled(a, Slug.parse(req.params).slug, Confirmed.extend({ enabled: z.boolean() }).parse(body(req)))));
 
   /* 8. Logs e segurança */
   app.get("/admin/logs/audit", route("security", (req) => s.d.audit.list(z.object({ from: z.string().optional(), to: z.string().optional(), action: z.string().max(60).optional(), targetId: z.string().max(80).optional(), source: z.enum(["admin", "billing", "marketing"]).optional(), limit: z.coerce.number().int().min(1).max(500).optional() }).parse(req.query ?? {}))));

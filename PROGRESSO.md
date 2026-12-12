@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 06/12/2026 (Bloco 28 — Segurança, privacidade e permissões concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 12/12/2026 (Bloco 29 — Integrações de IA concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -32,17 +32,21 @@
 | 25 | Plans & Credits (planos, carteira, pacotes, assinaturas, custos) | ✅ Concluído (Stripe oficial pronto para `STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET`; preços dos planos pagos a definir pelo administrador) |
 | 26 | Admin Panel (administração da plataforma, níveis de acesso, recuperação após falhas) | ✅ Concluído (9 seções com dados reais; Manus sem integração oficial; cópias automáticas só no banco embarcado) |
 | 28 | Segurança, privacidade e permissões (contas, sessões, aprovações, LGPD) | ✅ Concluído (login próprio por senha; e-mail via SMTP genérico a configurar; sem 2FA) |
+| 29 | Integrações de IA (Claude, Gemini, Manus, ElevenLabs, YouTube; roteador por capacidade) | ✅ Concluído (adaptadores testados com transporte HTTP simulado no formato oficial; nenhuma chave real neste ambiente; NotebookLM pendente por falta de API de consulta) |
 
 **Testes:** 193 testes automatizados + 23 suítes E2E (Admin Panel, Plans & Credits com Stripe simulado, Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI, Marketing AI, Desktop Automation com app desktop pela linha de comando e extensão no Chromium, app Electron), todos passando após o Bloco 25. No Bloco 26: 193 testes, typecheck de 30 pacotes e as suítes Admin Panel, Marketing AI, Plans & Credits, Telegram, Projects & AI Workspace, Agent Core, SpySEO e Idea Studio passando.
 
 No Bloco 28: 221 testes automatizados (módulo de segurança 18, API 24 incluindo 10 de segurança com contas reais), typecheck de 31 pacotes, a nova suíte E2E de segurança (login por senha real) e a regressão de 23 suítes E2E passando (Analytics, Automação, Marketing AI, Telegram e Workspace ajustadas para confirmar o novo diálogo de aprovação; a do app Electron não foi executada neste bloco).
+
+No Bloco 29: 237 testes automatizados em 27 pacotes (IA 20 com os adaptadores Gemini/Manus e o roteador; Agent Core 9 incluindo 3 com os adaptadores reais sobre HTTP simulado), typecheck de 31 pacotes, a suíte E2E do Admin Panel (modelos e capacidades, NotebookLM pendente, Manus sem chave, desativar/reativar o Gemini com auditoria) e a regressão de Plans & Credits, Agent Core, Studio, Sigma, Visual Studio e Sentence Sync.
 
 **Atenção:**
 - **Login por senha é o padrão** (`AUTH_MODE=password`): cadastro em `/cadastro`, login em `/entrar`. `AUTH_MODE=dev` (usuários de demonstração) só em desenvolvimento — a API recusa em produção.
 - **E-mail (SMTP genérico):** `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`. Sem eles, confirmação de e-mail e recuperação de senha aparecem como indisponíveis. O **proprietário só é reconhecido com e-mail confirmado**: sem SMTP, confirme pela linha de comando `pnpm --filter @seo-master/api account verify-email <e-mail>`.
 - **Produção:** `NODE_ENV=production`, `APP_PUBLIC_URL` com https, `WEB_ORIGINS` com o domínio do site e `TRUST_PROXY` com o proxy reverso. Detalhes em `docs/SECURITY.md`.
 - **Sem chave da Anthropic neste ambiente.** Tudo foi verificado com um provedor de IA de teste (respostas roteirizadas marcadas "[teste]"). A qualidade real das respostas do Claude ainda não foi avaliada. Para ativar: variável `ANTHROPIC_API_KEY` no ambiente (ou em `apps/api/.env`).
-- **Gemini (imagens):** opcional, variável `GEMINI_API_KEY` (modelo `gemini-2.5-flash-image`). Sem ela, o Visual Studio usa só ilustração vetorial e envios, e mostra o Gemini como não configurado.
+- **Gemini:** opcional, variável `GEMINI_API_KEY`. Texto, visão e PDF pelos modelos `gemini-3.8-flash` e `gemini-3.1-flash-lite`; imagens pelo `gemini-2.5-flash-image` (só ele gera imagens). Sem a chave, os modelos aparecem como indisponíveis e o Visual Studio usa só ilustração vetorial e envios.
+- **Manus AI:** opcional, variável `MANUS_API_KEY` (API v2 oficial, tarefas de pesquisa de longa duração). Cobra em créditos próprios: sem tarifa em Planos › Custos ("Adicionar tarifa de créditos do Manus"), só a conta do proprietário pode usá-lo.
 - **ElevenLabs (voz):** opcional, variável `ELEVENLABS_API_KEY`. Sem ela, o Sentence Sync prepara roteiro e frases, mas não gera áudio (a interface informa).
 - **YouTube Data API:** opcional, variável `YOUTUBE_API_KEY` (dados públicos de canais na reformulação). Sem ela, o usuário informa os dados.
 - **Telegram (bot):** opcional, `TELEGRAM_BOT_TOKEN` (@BotFather), `TELEGRAM_MODE=webhook`, `TELEGRAM_WEBHOOK_URL` (HTTPS), `TELEGRAM_WEBHOOK_SECRET` e `APP_PUBLIC_URL`. Sem token, a página Telegram AI mostra "pendente de configuração".
@@ -54,6 +58,15 @@ No Bloco 28: 221 testes automatizados (módulo de segurança 18, API 24 incluind
 ---
 
 ## O que já foi feito
+### Bloco 29 — Integrações de IA (`packages/ai`, `packages/agent-core`, Admin › Integrações) — `docs/AI-INTEGRATIONS.md`
+- **Catálogo com capacidades** (`packages/ai/src/models.ts`): cada modelo declara provedor, capacidades (texto, raciocínio, visão, PDF, pesquisa na web, saída estruturada), qualidade, velocidade e preço. Claude Opus/Sonnet/Haiku 5.5, Gemini 3.8 Flash e 3.1 Flash-Lite, Manus (longa duração). O Gemini de imagens fica separado e só ele aparece como "gera imagens".
+- **Adaptadores reais** pelas APIs oficiais: `GeminiProvider` (REST `generateContent`, JSON Schema na resposta, nível de raciocínio, bloqueios de segurança tratados como recusa), `ManusProvider` (API v2: `task.create` com esquema de saída, acompanhamento por `task.detail`, resultado em `task.listMessages`, parada em `task.stop`; consumo em créditos do provedor registrado).
+- **Roteador central** (`ProviderRouter`): escolhe o adaptador pelo modelo, confere capacidades e disponibilidade; só troca de provedor em falha temporária e para um modelo compatível. Escolha manual sem a capacidade exigida é recusada com explicação (nunca troca em silêncio).
+- **Agent Core:** `resolveModel` substitui a checagem antiga; modelos cobrados em unidades próprias (Manus) exigem tarifa definida pelo administrador, exceto para a conta do proprietário (uso registrado com custo "a confirmar").
+- **Uso:** `usage_events` ganha `provider_unit`/`provider_units` (migração 0050); tarifa nova com unidade "créditos do provedor".
+- **Admin › Integrações:** categoria, API, autenticação, modelos com capacidades e disponibilidade, limites, custos, unidades consumidas em 30 dias; ativar/desativar Claude, Gemini, ElevenLabs e Manus com confirmação e motivo (registrado na auditoria); integração desativada não é testada nem usada. Chaves só mascaradas.
+- **NotebookLM:** continua "não integrado" — a API do NotebookLM Enterprise não oferece consulta aos cadernos; o Knowledge Studio segue nativo.
+
 ### Bloco 28 — Segurança, privacidade e permissões (`modules/security`, rotas `/entrar`, `/cadastro`, `/recuperar-senha`, `/redefinir-senha`, `/verificar-email`, `/conta`)
 Detalhes em `docs/SECURITY.md`. Todos os controles estão no servidor; a interface só conduz o fluxo.
 - **Autenticação própria**: cadastro (aceite LGPD), login, logout, recuperação de senha (link de 1 h, encerra todas as sessões), confirmação de e-mail (24 h), troca de senha (encerra as outras sessões e avisa), sessões no servidor com cookie HttpOnly/SameSite/Secure e token guardado como hash (7 dias sem uso, 30 dias no total), lista de sessões e encerramento das outras, exclusão da conta com senha e frase.
@@ -465,6 +478,13 @@ OAuth do Google para o YouTube Analytics (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUT
 `GOOGLE_OAUTH_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`), com um canal real de usuário de teste. Depois: publicação e
 agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot do Telegram com token real (Bloco 22).
 
+### Pendências do Bloco 29
+- [ ] Validar cada provedor com chave real (Anthropic, Gemini, Manus, ElevenLabs): todos verificados só com respostas simuladas no formato oficial.
+- [ ] Respostas do Claude em streaming na interface (hoje a resposta chega completa).
+- [ ] Definir a tarifa dos créditos do Manus (Planos › Custos) para liberar o uso a contas comuns.
+- [ ] NotebookLM: aguardar API oficial de consulta; não há integração.
+- [ ] Gemini com pesquisa na web (Grounding) e Manus com anexos: não implementados (o roteador recusa essas combinações).
+
 ### Pendências do Bloco 28
 - [ ] Configurar um SMTP real e validar a entrega (verificado com caixa de saída só de teste).
 - [ ] Autenticação em dois fatores (TOTP) e login social (Google) — não fazem parte deste bloco.
@@ -474,7 +494,7 @@ agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot 
 - [ ] Revisão de segurança externa (pentest) antes do lançamento.
 
 ### Pendências do Bloco 26
-- [ ] Manus AI: sem API oficial integrada (aparece como "não integrada"; nada é simulado).
+- [x] Manus AI: integrado pela API v2 oficial no Bloco 29.
 - [ ] Cópias automáticas só para o banco embarcado (PGlite); com Postgres/Supabase usar PITR do provedor.
 - [ ] Armazenar cópias fora do servidor (hoje em `DATA_DIR/backups`, mesmo disco).
 - [ ] Alertas por e-mail/Telegram para incidentes críticos (hoje: notificações no app dos administradores).

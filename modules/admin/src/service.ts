@@ -3,7 +3,7 @@ import { asSystem, users, type Database, type Tx } from "@seo-master/db";
 import { MARKETPLACE_AGENTS, SYSTEM_AGENTS } from "@seo-master/agents";
 import { DEFAULT_MODEL } from "@seo-master/ai";
 import {
-  ADMIN_LEVELS, COST_PROVIDER_LABEL, INTEGRATIONS, PlatformSettings, TOGGLEABLE_MODULES,
+  ADMIN_LEVELS, COST_PROVIDER_LABEL, INTEGRATIONS, TOGGLEABLE_INTEGRATIONS, PlatformSettings, TOGGLEABLE_MODULES,
   type AdminAgentDTO, type AdminAgentsDTO, type AdminFinanceDTO, type AdminOverviewDTO, type AdminRole, type AdminRunDTO,
   type AdminUserDetailDTO, type AdminUserQuery, type AdminUserRowDTO, type IntegrationId, type MktPermission,
 } from "@seo-master/contracts";
@@ -417,6 +417,23 @@ export class AdminService {
     const r = await this.d.integrations.check(id as IntegrationId, a.userId);
     await this.log(a, "integration.check", { type: "integration", id }, `Verificou ${id}: ${r.state}`, undefined, { state: r.state, latencyMs: r.latencyMs });
     return r;
+  }
+
+  /**
+   * Ativar/desativar uma integração de IA: aplicado no servidor (o roteador de
+   * provedores e os adaptadores de imagem/voz deixam de chamar o provedor).
+   * Registrado na auditoria e no histórico versionado das configurações.
+   */
+  async setIntegrationEnabled(a: VerifiedAdmin, id: string, input: { enabled: boolean; reason: string; confirm: boolean }) {
+    if (!(TOGGLEABLE_INTEGRATIONS as readonly string[]).includes(id)) throw new AdminError("validation_error", "Esta integração não pode ser ativada/desativada pelo painel.");
+    const cur = this.d.settings.current;
+    const set = new Set(cur.integrations.disabled ?? []);
+    if (input.enabled) set.delete(id);
+    else set.add(id);
+    const next = PlatformSettings.parse({ ...cur, integrations: { ...cur.integrations, disabled: [...set] } });
+    const r = await this.d.settings.update(a.userId, { settings: next, reason: input.reason, confirm: input.confirm });
+    await this.log(a, input.enabled ? "integration.enable" : "integration.disable", { type: "integration", id }, `${input.enabled ? "Ativou" : "Desativou"} a integração ${id}${input.reason ? ` — ${input.reason}` : ""}`, { enabled: !input.enabled }, { enabled: input.enabled, settingsVersion: r.version });
+    return { enabled: input.enabled, version: r.version };
   }
 
   /* ---------------- configurações ---------------- */

@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { AIError, DEFAULT_MODEL, ProviderHealth, modelSpec, providerById, providerOfModel, type AIMessage, type AIProvider, type StructuredRequest, type StructuredResult } from "@seo-master/ai";
+import { AIError, DEFAULT_MODEL, ProviderHealth, describeMissing, missingCapabilities, modelSpec, providerById, providerOfModel, requiredCapabilities, selectModel, type AIMessage, type AIProvider, type ModelCapability, type StructuredRequest, type StructuredResult } from "@seo-master/ai";
 import { SECURITY_RULES, runOptions, systemAgent, systemPrompt, type AgentDefinition, type HireSettings } from "@seo-master/agents";
 import { InsufficientCreditsError, costMicroUsd, currentRules, type CreditGate } from "@seo-master/billing";
 import type { BillingResource } from "@seo-master/contracts";
@@ -82,19 +82,61 @@ export function hasTool(def: AgentDefinition, tool: CoreTool) {
   return true; // visão é capacidade do modelo, não acesso a dados
 }
 
-/** Escolha de modelo: configuração do contratante > do agente > padrão da plataforma. */
+/**
+ * Escolha de modelo: conversa (usuário) > contratação > agente > padrão da plataforma.
+ * O alternativo só troca de PROVEDOR quando foi configurado explicitamente no
+ * agente ou na contratação; para a escolha do usuário na conversa, o
+ * alternativo é do mesmo provedor (nunca uma troca silenciosa de fornecedor).
+ */
 export type ModelChoice = { primary: string; fallback: string | null; source: "user" | "hire" | "agent" | "platform" };
+const sameProvider = (a: string | null | undefined, b: string | null | undefined) => Boolean(a && b && modelSpec(a)?.providerId === modelSpec(b)?.providerId);
 export function pickModels(ref: AgentRef, explicit?: string, userModel?: string | null): ModelChoice {
   const ok = (m: string | null | undefined) => (m && modelSpec(m)?.implemented ? m : null);
   if (ok(userModel)) {
     const base = pickModels(ref, explicit);
-    return { primary: userModel!, fallback: base.primary !== userModel ? base.primary : base.fallback, source: "user" as const };
+    const fb = base.primary !== userModel ? base.primary : base.fallback;
+    return { primary: userModel!, fallback: sameProvider(fb, userModel) ? fb : null, source: "user" as const };
   }
   if (ref.kind === "system") return { primary: explicit ?? DEFAULT_MODEL, fallback: null as string | null, source: "platform" as const };
   const hire = ref.kind === "hired" ? ref.settings?.model : undefined;
   if (ok(hire?.primary)) return { primary: hire!.primary!, fallback: ok(hire?.fallback) ?? ok(ref.def.model?.fallback), source: "hire" as const };
   if (ok(ref.def.model?.primary)) return { primary: ref.def.model!.primary, fallback: ok(ref.def.model?.fallback), source: "agent" as const };
   return { primary: explicit ?? DEFAULT_MODEL, fallback: null as string | null, source: "platform" as const };
+}
+
+/**
+ * Modelo efetivo para a tarefa, considerando capacidades exigidas e
+ * disponibilidade real:
+ *  - escolha manual (usuário, contratação, agente, modelo explícito do módulo)
+ *    sem a capacidade exigida → erro claro (o usuário decide trocar);
+ *  - escolha automática (padrão da plataforma) → o melhor modelo capaz e
+ *    disponível DO MESMO PROVEDOR do padrão; nenhum → erro claro;
+ *  - o alternativo é descartado se não tiver as mesmas capacidades.
+ */
+export function resolveModel(
+  choice: ModelChoice,
+  required: ModelCapability[],
+  isAvailable: (m: string) => boolean,
+  unavailableReason: (m: string) => string | null,
+  explicit?: string,
+): ModelChoice & { autoSelected: boolean } {
+  let { primary, fallback } = choice;
+  let autoSelected = false;
+  const missing = missingCapabilities(primary, required);
+  const manual = choice.source !== "platform" || Boolean(explicit);
+  if (missing.length) {
+    if (manual) throw new CoreError("validation_error", `${describeMissing(primary, missing)} Escolha outro modelo nas configurações.`);
+    const alt = selectModel({ required, providerId: modelSpec(primary)?.providerId, isAvailable });
+    if (!alt) throw new CoreError("ai_unavailable", `${describeMissing(primary, missing)} Nenhum modelo disponível do mesmo provedor atende à tarefa.`);
+    primary = alt;
+    autoSelected = true;
+  }
+  if (fallback && (missingCapabilities(fallback, required).length || !isAvailable(fallback))) fallback = null;
+  if (!isAvailable(primary)) {
+    if (fallback) return { ...choice, primary: fallback, fallback: null, autoSelected: true };
+    throw new CoreError("ai_unavailable", unavailableReason(primary) ?? "A IA ainda não está configurada neste ambiente (chave da API ausente).");
+  }
+  return { ...choice, primary, fallback, autoSelected };
 }
 
 /**
@@ -138,7 +180,13 @@ export class AgentCore {
     if (blocked) deny("agent_unavailable", blocked);
     if (def) for (const t of req.tools ?? []) if (!hasTool(def, t)) deny("permission_denied", `O agente ${def.name} não tem permissão para usar "${t === "web_research" ? "pesquisa na internet" : t === "file_reading" ? "leitura de arquivos" : t}". Habilite a ferramenta na configuração do agente.`);
     if (req.webResearch && def && !hasTool(def, "web_research")) deny("permission_denied", `O agente ${def.name} não tem permissão para pesquisar na internet.`);
-    if (!this.deps.ai.available) throw new CoreError("ai_unavailable", "A IA ainda não está configurada neste ambiente (chave da API ausente).");
+
+    // Modelo para a tarefa: capacidades exigidas (imagens, PDF, pesquisa) e disponibilidade real por modelo.
+    const ai = this.deps.ai;
+    const isAvailable = (m: string) => (ai.isModelAvailable ? ai.isModelAvailable(m) : ai.available);
+    const unavailableReason = (m: string) => ai.unavailableReason?.(m) ?? (ai.available ? null : "A IA ainda não está configurada neste ambiente (chave da API ausente).");
+    const effectiveResearch = req.webResearch === false ? undefined : (req.webResearch ?? (def ? runOptions(def).webResearch : undefined));
+    const models = resolveModel(pickModels(req.agent, req.model, req.userModel), requiredCapabilities({ messages: req.messages, webResearch: effectiveResearch }), isAvailable, unavailableReason, req.model);
 
     // 2. Execução idempotente já concluída: reaproveita sem nova chamada nem cobrança.
     if (req.idempotencyKey) {
@@ -152,7 +200,7 @@ export class AgentCore {
 
     // 3. Plano, agente, limites e créditos para o custo PREVISTO — antes de qualquer chamada.
     const resource: BillingResource = req.resource ?? (req.webResearch || (req.webResearch === undefined && def && runOptions(def).webResearch) ? "research" : "text");
-    const estimate = this.estimate(req, resource);
+    const estimate = this.estimate(req, resource, models.primary);
     const planAgent = req.agent.kind === "system" ? null : req.agent.def.slug;
     await this.tx(actor, async (tx) => {
       try {
@@ -167,8 +215,15 @@ export class AgentCore {
       }
     });
 
-    // 4. Modelo, saúde do provedor e alternativo.
-    const models = pickModels(req.agent, req.model, req.userModel);
+    // Provedor cobrado em unidades próprias (ex.: créditos Manus) sem tarifa definida: só a conta
+    // isenta (proprietário) pode usar — o custo externo fica registrado como "a confirmar".
+    const unitPriced = modelSpec(models.primary)?.longRunning;
+    if (unitPriced && !currentRules().providerRates.some((r) => r.provider === modelSpec(models.primary)!.providerId && r.unit === "credits" && r.inputPerM > 0)) {
+      const exempt = await this.tx(actor, (tx) => this.deps.credits.isExempt?.(tx, actor.workspaceId) ?? Promise.resolve(false));
+      if (!exempt) throw new CoreError("ai_unavailable", `${providerById(modelSpec(models.primary)!.providerId)?.name ?? "Este provedor"} ainda não tem tarifa de créditos definida pelo administrador; use outro modelo.`);
+    }
+
+    // 4. Saúde do provedor e alternativo.
     const providerId = (m: string) => providerOfModel(m)?.id ?? this.deps.ai.id;
     let model = models.primary;
     let fallbackUsed = false;
@@ -231,7 +286,7 @@ export class AgentCore {
           system: this.systemFor(req.agent, req.system, req.identityOnly),
           messages: req.messages,
           schema: req.schema,
-          model: req.agent.kind === "system" && !req.model && models.source !== "user" ? undefined : model,
+          model: req.agent.kind === "system" && !req.model && models.source !== "user" && !models.autoSelected && model === models.primary ? undefined : model,
           fallbackModel: fallbackUsed ? null : models.fallback,
           effort: req.effort ?? opts?.effort,
           maxTokens: Math.min(req.maxTokens ?? opts?.maxTokens ?? 16_000, opts?.maxTokens ?? Number.MAX_SAFE_INTEGER),
@@ -260,11 +315,11 @@ export class AgentCore {
   }
 
   /** Custo previsto: entrada (≈ 1 token a cada 3,5 caracteres) + saída reservada (limitada a maxTokens). */
-  private estimate<T>(req: ExecuteRequest<T>, resource: BillingResource) {
+  private estimate<T>(req: ExecuteRequest<T>, resource: BillingResource, chosen?: string) {
     if (!this.deps.credits.estimate) return 0;
     const chars = (this.systemFor(req.agent, req.system, req.identityOnly) ?? "").length + JSON.stringify(req.messages).length;
     const out = Math.min(req.maxTokens ?? 16_000, currentRules().reserveOutputTokens);
-    const model = req.model ?? req.userModel ?? DEFAULT_MODEL;
+    const model = chosen ?? req.model ?? req.userModel ?? DEFAULT_MODEL;
     return this.deps.credits.estimate({ provider: providerOfModel(model)?.id ?? this.deps.ai.id, model, inputTokens: Math.ceil(chars / 3.5), outputTokens: out }, resource);
   }
 

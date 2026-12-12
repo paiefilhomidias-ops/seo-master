@@ -19,7 +19,7 @@ export function defaultRules(): BillingRules {
   const free: CreditRate = { mode: "fixed", creditsPerUsd: 100, fixed: 0, minimum: 0 };
   const rates = Object.fromEntries(BILLING_RESOURCES.map((r) => [r, ["video", "file", "automation"].includes(r) ? free : cost])) as BillingRules["rates"];
   const providerRates: ProviderRate[] = [
-    ...MODEL_CATALOG.filter((m) => m.implemented).map((m) => ({ provider: "anthropic", model: m.id, label: m.label, unit: "tokens" as const, inputPerM: m.inputPerM, outputPerM: m.outputPerM, source: "reference" as const })),
+    ...MODEL_CATALOG.filter((m) => m.implemented && !m.longRunning).map((m) => ({ provider: m.providerId, model: m.id, label: m.label, unit: "tokens" as const, inputPerM: m.inputPerM, outputPerM: m.outputPerM, source: "reference" as const })),
     { provider: "google", model: GEMINI_IMAGE_MODEL.id, label: GEMINI_IMAGE_MODEL.label, unit: "tokens", inputPerM: GEMINI_IMAGE_MODEL.inputPerM, outputPerM: GEMINI_IMAGE_MODEL.outputPerM, source: "reference" },
     { provider: "elevenlabs", model: "eleven_multilingual_v2", label: "ElevenLabs Multilingual v2 / v3", unit: "characters", inputPerM: ttsPricePerM("eleven_multilingual_v2"), outputPerM: 0, source: "reference" },
     { provider: "elevenlabs", model: "eleven_flash_v2_5", label: "ElevenLabs Flash / Turbo", unit: "characters", inputPerM: ttsPricePerM("eleven_flash_v2_5"), outputPerM: 0, source: "reference" },
@@ -56,6 +56,12 @@ export function providerRateOf(rules: BillingRules, usage: Pick<AIUsage, "model"
 
 /** Custo estimado do provedor em micro-US$. */
 export function costMicroUsd(rules: BillingRules, usage: AIUsage) {
+  if (usage.providerUnits) {
+    // Unidade própria do provedor (ex.: créditos Manus): só há custo estimado se o administrador
+    // informou a tarifa (US$ por milhão de unidades); senão o custo fica "a confirmar" (0 estimado).
+    const r = rules.providerRates.find((x) => x.provider === usage.provider && x.unit === "credits" && (x.model === usage.model || x.model === "*")) ?? rules.providerRates.find((x) => x.provider === usage.provider && x.unit === "credits");
+    return r ? Math.round(usage.providerUnits.amount * r.inputPerM) : 0;
+  }
   if (!usage.inputTokens && !usage.outputTokens) return 0;
   const p = providerRateOf(rules, usage);
   return Math.round((usage.inputTokens / 1e6) * p.inputPerM * 1e6 + (usage.outputTokens / 1e6) * p.outputPerM * 1e6);

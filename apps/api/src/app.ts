@@ -2,7 +2,7 @@ import Fastify, { type FastifyRequest } from "fastify";
 import cookie from "@fastify/cookie";
 import multipart from "@fastify/multipart";
 import { join } from "node:path";
-import { AnthropicProvider, type AIProvider } from "@seo-master/ai";
+import { AnthropicProvider, GeminiProvider, ManusProvider, ProviderRouter, type AIProvider, type ProviderAvailability } from "@seo-master/ai";
 import { asSystem, createDb, users, withUser, workspaces, type DbConfig, type DbHandle } from "@seo-master/db";
 import { and, eq, isNotNull, isNull, lt } from "drizzle-orm";
 import { IdeaService, registerIdeaRoutes } from "@seo-master/module-ideas";
@@ -86,9 +86,30 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const policy = new PlatformPolicy({ db: handle.db, settings: platformSettings, suspensions, security: securityLog, ownerUserId });
   const reqIp = (req: FastifyRequest) => ipHash(req.ip, ipSalt);
 
-  const ai = overrides.ai ?? new AnthropicProvider({ apiKey: config.ANTHROPIC_API_KEY, model: config.SEO_MASTER_AI_MODEL });
-  const image: ImageProvider = overrides.image ?? new GeminiImageProvider({ apiKey: config.GEMINI_API_KEY });
-  const tts: TTSProvider = overrides.tts ?? new ElevenLabsProvider({ apiKey: config.ELEVENLABS_API_KEY });
+  // Camada central de provedores (Bloco 29): um adaptador por API oficial, credenciais só no
+  // servidor, integrações ativadas/desativadas pelo administrador (aplicado a cada chamada).
+  const disabledIntegrations = () => new Set(platformSettings.current.integrations.disabled ?? []);
+  const PROVIDER_INTEGRATION: Record<string, string> = { anthropic: "anthropic", google: "gemini", manus: "manus", elevenlabs: "elevenlabs" };
+  const manus = new ManusProvider({ apiKey: config.MANUS_API_KEY });
+  const router = new ProviderRouter({
+    providers: [new AnthropicProvider({ apiKey: config.ANTHROPIC_API_KEY, model: config.SEO_MASTER_AI_MODEL }), new GeminiProvider({ apiKey: config.GEMINI_API_KEY }), manus],
+    defaultModel: config.SEO_MASTER_AI_MODEL,
+    disabled: () => {
+      const off = disabledIntegrations();
+      return Object.fromEntries(Object.entries(PROVIDER_INTEGRATION).filter(([, i]) => off.has(i)).map(([p]) => [p, "disabled"]));
+    },
+  });
+  const ai: AIProvider = overrides.ai ?? router;
+  /** Integração desativada no admin: o adaptador fica indisponível (nenhuma chamada sai). */
+  const gate = <T extends { available: boolean }>(target: T, integration: string): T =>
+    new Proxy(target, { get: (t, p) => (p === "available" ? t.available && !disabledIntegrations().has(integration) : Reflect.get(t, p, t)) });
+  const image: ImageProvider = gate(overrides.image ?? new GeminiImageProvider({ apiKey: config.GEMINI_API_KEY }), "gemini");
+  const tts: TTSProvider = gate(overrides.tts ?? new ElevenLabsProvider({ apiKey: config.ELEVENLABS_API_KEY }), "elevenlabs");
+  const providerAvailability = (): ProviderAvailability => {
+    const off = disabledIntegrations();
+    const entry = (configured: boolean, integration: string) => ({ configured, disabledReason: off.has(integration) ? "Integração desativada pelo administrador." : null });
+    return { anthropic: entry(overrides.ai ? overrides.ai.available : Boolean(config.ANTHROPIC_API_KEY), "anthropic"), google: entry(Boolean(config.GEMINI_API_KEY), "gemini"), manus: entry(Boolean(config.MANUS_API_KEY), "manus") };
+  };
   const storage = overrides.storage ?? new LocalDiskStorage(join(config.DATA_DIR, "uploads"));
 
   // Segurança (Bloco 28): contas com senha, sessões no servidor, e-mail, aprovações e privacidade.
@@ -127,18 +148,17 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   // única fonte de agentes para o Sigma (contratados, ativos e autorizados por projeto).
   const credits = new CreditService(handle.db, { ownerUserId: config.PLATFORM_OWNER_USER_ID || null });
   // Disponibilidade real de modelos: provedor implementado + credenciais configuradas.
-  const models = modelsInfo({ anthropic: ai.available });
-  const directory = new AgentDirectory({ isModelAvailable: (id) => models.some((m) => m.id === id && m.available) || !ai.available });
+  const directory = new AgentDirectory({ isModelAvailable: (id) => (ai.isModelAvailable ? ai.isModelAvailable(id) : modelsInfo(providerAvailability()).some((m) => m.id === id && m.available) || !ai.available) });
   // Agent Core: núcleo único de execução de todos os agentes (identidade, modelo,
   // limites, custos, falhas, memória, comunicação e tarefas). Credenciais ficam no servidor.
   const agentCoreService = new AgentCoreService({
-    db: handle.db, ai, credits, resolver: directory, configured: { anthropic: ai.available, google: image.available, elevenlabs: tts.available }, log: app.log, policy: (actor, slug, kind) => policy.agentBlocked(actor.userId, slug, kind),
+    db: handle.db, ai, credits, resolver: directory, configured: () => ({ anthropic: ai.isModelAvailable ? ai.isModelAvailable("claude-opus-5-5") : ai.available, elevenlabs: tts.available, google: (ai.isModelAvailable?.("gemini-3.8-flash") ?? false) || image.available, manus: ai.isModelAvailable?.("manus-standard") ?? false }), log: app.log, policy: (actor, slug, kind) => policy.agentBlocked(actor.userId, slug, kind),
     // Execução de agente recusada (ferramenta/dado não autorizado ou agente bloqueado) vira evento de segurança.
     onDenied: (e) => void securityLog.record({ kind: "agent_denied", severity: "warning", userId: e.actor.userId, detail: `${e.agentSlug}: ${e.reason}` }).catch(() => undefined),
   });
   const agentCore = agentCoreService.core;
   const marketplace = new MarketplaceService({ db: handle.db, ai, credits, directory, agentCore });
-  const studio = new StudioService({ db: handle.db, ai, credits, directory, storage, anthropicConfigured: ai.available, agentCore });
+  const studio = new StudioService({ db: handle.db, ai, credits, directory, storage, anthropicConfigured: ai.available, providerAvailability, agentCore });
   const workflowService = new WorkflowService({ db: handle.db, ai, credits, directory, agentCore });
   // Sinal de mudança por projeto: alimenta as atualizações em tempo real do Agent Canvas.
   const changes = new ChangeHub();
@@ -272,6 +292,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     }),
     incidents,
     { status: (id) => { const st = agentCoreService.core.health?.status(id); return st ? { state: st.state, consecutiveFailures: st.consecutiveFailures, lastError: st.lastError, retryAt: st.retryAt } : { state: "closed", consecutiveFailures: 0, lastError: null, retryAt: null }; } },
+    { disabled: disabledIntegrations, isModelAvailable: (m) => (ai.isModelAvailable ? ai.isModelAvailable(m) : ai.available) },
   );
   const embedded = dbConfig.kind === "pglite" && Boolean(dbConfig.dataDir);
   if (embedded) mkdirSync(config.DATA_DIR, { recursive: true });

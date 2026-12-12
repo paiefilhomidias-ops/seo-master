@@ -140,7 +140,7 @@ export const ProviderRate = z.object({
   provider: z.string().min(1).max(40),
   model: z.string().min(1).max(80),
   label: z.string().max(80).default(""),
-  unit: z.enum(["tokens", "characters", "seconds", "images", "requests"]),
+  unit: z.enum(["tokens", "characters", "seconds", "images", "requests", "credits"]),
   /** US$ por milhão de unidades de entrada (ou por milhão de unidades, se só houver uma). */
   inputPerM: z.number().min(0).max(1_000_000),
   outputPerM: z.number().min(0).max(1_000_000).default(0),
@@ -296,11 +296,12 @@ export type BillingBlockDTO = {
 
 /* ---------------- Administração ---------------- */
 
-export const COST_PROVIDERS = ["anthropic", "google", "elevenlabs", "youtube", "stripe", "storage", "hosting", "other"] as const;
+export const COST_PROVIDERS = ["anthropic", "google", "elevenlabs", "manus", "youtube", "stripe", "storage", "hosting", "other"] as const;
 export const COST_PROVIDER_LABEL: Record<(typeof COST_PROVIDERS)[number], string> = {
   anthropic: "Anthropic (Claude)",
   google: "Google (Gemini)",
   elevenlabs: "ElevenLabs",
+  manus: "Manus AI",
   youtube: "YouTube APIs",
   stripe: "Stripe (taxas)",
   storage: "Armazenamento",

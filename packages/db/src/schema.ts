@@ -281,6 +281,9 @@ export const usageEvents = pgTable(
     costMicroUsd: bigint("cost_micro_usd", { mode: "number" }).notNull().default(0),
     /** Conta isenta (proprietário): sem créditos, mas o custo do provedor continua registrado. */
     exempt: boolean("exempt").notNull().default(false),
+    /** Consumo em unidade própria do provedor quando não é por token (ex.: créditos Manus). */
+    providerUnit: text("provider_unit"),
+    providerUnits: doublePrecision("provider_units"),
     createdAt: createdAt(),
   },
   (t) => [index("usage_events_ws_idx").on(t.workspaceId, t.createdAt), index("usage_events_hire_idx").on(t.hireId, t.createdAt), index("usage_events_created_idx").on(t.createdAt)],
@@ -3218,7 +3221,7 @@ export const integrationChecks = pgTable(
   {
     id: id(),
     provider: text("provider").notNull(),
-    state: text("state", { enum: ["ok", "degraded", "down", "not_configured", "not_integrated"] }).notNull(),
+    state: text("state", { enum: ["ok", "degraded", "down", "not_configured", "not_integrated", "disabled"] }).notNull(),
     latencyMs: integer("latency_ms"),
     detail: text("detail").notNull().default(""),
     error: text("error"),

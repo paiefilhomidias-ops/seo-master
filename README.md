@@ -32,4 +32,4 @@ Sem `DATABASE_URL`, a API usa Postgres embarcado (PGlite) em `apps/api/.data/`. 
 login com senha (`/cadastro`, `/entrar`). Para testar o isolamento rapidamente, `AUTH_MODE=dev` liga dois usuários de
 demonstração (troca no menu "Conta" da barra lateral) — proibido em produção. Segurança: [docs/SECURITY.md](docs/SECURITY.md).
 
-Documentação: [docs/ARQUITETURA.md](docs/ARQUITETURA.md) · [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) · [docs/modules/IDEA-STUDIO.md](docs/modules/IDEA-STUDIO.md) · [docs/modules/SIGMA.md](docs/modules/SIGMA.md) · [docs/modules/MARKETPLACE.md](docs/modules/MARKETPLACE.md) · [docs/modules/AGENT-STUDIO.md](docs/modules/AGENT-STUDIO.md) · [e2e/README.md](e2e/README.md)
+Documentação: [docs/ARQUITETURA.md](docs/ARQUITETURA.md) · [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) · [docs/modules/IDEA-STUDIO.md](docs/modules/IDEA-STUDIO.md) · [docs/modules/SIGMA.md](docs/modules/SIGMA.md) · [docs/modules/MARKETPLACE.md](docs/modules/MARKETPLACE.md) · [docs/modules/AGENT-STUDIO.md](docs/modules/AGENT-STUDIO.md) · [docs/AI-INTEGRATIONS.md](docs/AI-INTEGRATIONS.md) · [e2e/README.md](e2e/README.md)

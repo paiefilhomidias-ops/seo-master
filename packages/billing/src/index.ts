@@ -94,6 +94,8 @@ export interface CreditGate {
   reserve?(tx: Tx, actor: { userId: string; workspaceId: string }, input: ReserveInput): Promise<string | null>;
   release?(tx: Tx, holdId: string, reason: string): Promise<void>;
   estimate?(usage: AIUsage, resource: BillingResource): number;
+  /** Conta isenta (proprietário principal): sem créditos internos; custos externos continuam registrados. */
+  isExempt?(tx: Tx, workspaceId: string): Promise<boolean>;
   /** Operações sem custo de provedor (renderização, processamento, automações): créditos fixos da tabela. */
   chargeOperation?(tx: Tx, actor: { userId: string; workspaceId: string }, resource: BillingResource, meta: ChargeMeta & { quantity?: number }): Promise<number>;
 }
@@ -382,6 +384,8 @@ export class CreditService implements CreditGate {
         projectId: meta.projectId ?? null,
         costMicroUsd: r.micro,
         exempt: r.exempt,
+        providerUnit: usage.providerUnits?.unit ?? null,
+        providerUnits: usage.providerUnits?.amount ?? null,
       })
       .returning({ id: usageEvents.id });
     if (r.credits > 0 || meta.holdId) {

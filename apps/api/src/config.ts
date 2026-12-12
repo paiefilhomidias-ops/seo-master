@@ -33,6 +33,8 @@ const Env = z.object({
   /** Gemini (Google AI) para geração e edição de imagens no Visual Production Studio. Opcional. */
   GEMINI_API_KEY: z.string().optional(),
   ELEVENLABS_API_KEY: z.string().optional(),
+  /** Manus AI (API oficial v2) para pesquisa aprofundada assíncrona. Opcional. */
+  MANUS_API_KEY: z.string().optional(),
   /** YouTube Analytics (OAuth 2.0 do Google, cliente "Aplicativo da Web"). Sem eles, a integração aparece como pendente. */
   GOOGLE_OAUTH_CLIENT_ID: z.string().optional(),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().optional(),

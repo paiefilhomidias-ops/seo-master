@@ -69,7 +69,13 @@ export const PlatformSettings = z.object({
     .object({ backupsEnabled: z.boolean().default(true), backupIntervalHours: z.number().int().min(1).max(168).default(24), keepBackups: z.number().int().min(1).max(60).default(7) })
     .default({ backupsEnabled: true, backupIntervalHours: 24, keepBackups: 7 }),
   maintenance: z.object({ enabled: z.boolean().default(false), message: z.string().trim().max(300).default("") }).default({ enabled: false, message: "" }),
-  integrations: z.object({ autoCheckMinutes: z.number().int().min(0).max(1_440).default(60) }).default({ autoCheckMinutes: 60 }),
+  integrations: z
+    .object({
+      autoCheckMinutes: z.number().int().min(0).max(1_440).default(60),
+      /** Integrações desativadas pelo administrador (aplicado no servidor: nenhuma chamada ao provedor). */
+      disabled: z.array(z.string().max(40)).default([]),
+    })
+    .default({ autoCheckMinutes: 60, disabled: [] }),
 });
 export type PlatformSettings = z.infer<typeof PlatformSettings>;
 export const UpdatePlatformSettings = z.object({ settings: PlatformSettings, reason: z.string().trim().max(300).default(""), confirm: z.boolean().default(false) });
@@ -150,9 +156,12 @@ export const ResolveIncidentInput = z.object({ resolution: z.string().trim().min
 
 /* ---------------- Integrações ---------------- */
 
-export const INTEGRATIONS = ["anthropic", "gemini", "elevenlabs", "youtube_data", "youtube_analytics", "telegram", "stripe", "storage", "manus"] as const;
+export const INTEGRATIONS = ["anthropic", "gemini", "elevenlabs", "manus", "youtube_data", "youtube_analytics", "telegram", "stripe", "storage", "notebooklm"] as const;
 export type IntegrationId = (typeof INTEGRATIONS)[number];
-export type IntegrationState = "ok" | "degraded" | "down" | "not_configured" | "not_integrated";
+/** Integrações de IA que o administrador pode ativar/desativar (aplicado no servidor a cada chamada). */
+export const TOGGLEABLE_INTEGRATIONS = ["anthropic", "gemini", "elevenlabs", "manus"] as const;
+export type IntegrationState = "ok" | "degraded" | "down" | "not_configured" | "not_integrated" | "disabled";
+export type IntegrationModelDTO = { id: string; label: string; capabilities: string[]; available: boolean; inputPerM: number | null; outputPerM: number | null; unit: string };
 export type IntegrationDTO = {
   id: IntegrationId;
   name: string;
@@ -168,6 +177,18 @@ export type IntegrationDTO = {
   recentErrors: { at: string; message: string }[];
   circuit: { state: string; consecutiveFailures: number; lastError: string | null; retryAt: string | null } | null;
   notes: string;
+  /** Arquitetura de provedores (Bloco 29). */
+  category: "ai" | "data" | "messaging" | "payments" | "infrastructure" | "knowledge";
+  auth: string;
+  api: string;
+  models: IntegrationModelDTO[];
+  limits: string;
+  costs: string;
+  /** Ativa (não desativada pelo administrador) e se pode ser ativada/desativada no painel. */
+  enabled: boolean;
+  toggleable: boolean;
+  /** Consumo em unidade própria do provedor nos últimos 30 dias (ex.: créditos Manus). */
+  providerUnits30d: { unit: string; amount: number } | null;
 };
 
 /* ---------------- Visão geral ---------------- */

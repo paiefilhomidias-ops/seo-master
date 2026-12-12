@@ -33,6 +33,7 @@ const STATE: Record<IntegrationState, { label: string; tone: "success" | "warnin
   down: { label: "Com falha", tone: "brand" },
   not_configured: { label: "Não configurada", tone: "neutral" },
   not_integrated: { label: "Não integrada", tone: "outline" },
+  disabled: { label: "Desativada", tone: "neutral" },
 };
 export const StateBadge = ({ s }: { s: IntegrationState }) => <Badge tone={STATE[s].tone} data-state={s}>{STATE[s].label}</Badge>;
 

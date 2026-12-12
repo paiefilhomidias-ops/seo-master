@@ -134,7 +134,8 @@ describe("API do AI Agent Studio", () => {
     const app = await buildApp(loadConfig({ NODE_ENV: "test", AUTH_MODE: "dev", DATA_DIR: dir }), { ai: new FakeProvider(), db: { kind: "pglite" }, background: false });
     const A = { cookie: "sm_dev_user=demo-a" };
     const models = (await app.inject({ method: "GET", url: "/api/studio/models", headers: A })).json();
-    expect(models.find((m: { id: string }) => m.id === "gemini").available).toBe(false);
+    expect(models.find((m: { id: string }) => m.id === "gemini-3.8-flash")).toMatchObject({ available: false, capabilities: expect.arrayContaining(["vision", "pdf"]) });
+    expect(models.find((m: { id: string }) => m.id === "manus-standard")).toMatchObject({ available: false, longRunning: true });
     const { defaultConfig } = await import("@seo-master/agents");
     const created = await app.inject({ method: "POST", url: "/api/studio/agents", headers: A, payload: { config: defaultConfig("Meu Agente"), note: "" } });
     expect(created.statusCode).toBe(200);
@@ -285,10 +286,11 @@ describe("API do Agent Core", () => {
     // Provedores: só o Claude é integrado; os demais aparecem como não integrados.
     const providers = (await app.inject({ method: "GET", url: "/api/core/providers", headers: A })).json();
     expect(providers.find((p: { id: string }) => p.id === "anthropic")).toMatchObject({ integrated: true });
-    // Gemini (imagens) tem adaptador, mas sem chave fica indisponível; os demais não são integrados.
+    // Gemini e Manus têm adaptador, mas sem chave ficam indisponíveis; NotebookLM não tem API adequada.
     expect(providers.find((p: { id: string }) => p.id === "google")).toMatchObject({ integrated: true, configured: false, available: false });
     expect(providers.find((p: { id: string }) => p.id === "elevenlabs")).toMatchObject({ integrated: true, configured: false, available: false });
-    for (const id of ["manus", "notebooklm"]) expect(providers.find((p: { id: string }) => p.id === id)).toMatchObject({ integrated: false });
+    expect(providers.find((p: { id: string }) => p.id === "manus")).toMatchObject({ integrated: true, configured: false, available: false });
+    expect(providers.find((p: { id: string }) => p.id === "notebooklm")).toMatchObject({ integrated: false, available: false });
     const agents = (await app.inject({ method: "GET", url: "/api/core/agents", headers: A })).json();
     expect(agents.some((x: { slug: string; kind: string }) => x.slug === "sigma" && x.kind === "system")).toBe(true);
 

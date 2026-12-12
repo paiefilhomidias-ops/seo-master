@@ -41,6 +41,7 @@ export const adminApi = {
   runs: (q: { agent?: string; status?: string }) => apiRequest<AdminRunDTO[]>(`/admin/agents/runs?${qs(q)}`),
   agentStatus: (slug: string, enabled: boolean, reason: string, confirm: boolean) => apiRequest<{ enabled: boolean }>(`/admin/agents/${encodeURIComponent(slug)}/status`, { method: "POST", ...j({ enabled, reason, confirm }) }),
   integrations: () => apiRequest<IntegrationDTO[]>("/admin/integrations"),
+  integrationStatus: (id: string, enabled: boolean, reason: string, confirm: boolean) => apiRequest<{ enabled: boolean }>(`/admin/integrations/${encodeURIComponent(id)}/status`, { method: "POST", ...j({ enabled, reason, confirm }) }),
   check: (id: string) => apiRequest<CheckResult>(`/admin/integrations/${id}/check`, { method: "POST" }),
   audit: (f: { from?: string; to?: string; action?: string; source?: string }) => apiRequest<AdminAuditDTO[]>(`/admin/logs/audit?${qs(f)}`),
   verify: () => apiRequest<{ ok: boolean; checked: number; brokenAtSeq: number | null; reason: string | null }>("/admin/logs/audit/verify"),

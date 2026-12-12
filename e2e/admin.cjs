@@ -128,9 +128,25 @@ const as = (user, path, init = {}) => fetch(API + path, { ...init, headers: { ..
     if (await p.locator('[data-testid="agent-row"][data-slug="sigma"]').getByTestId('agent-toggle').count()) throw new Error('Sigma pode ser desativado');
   });
 
-  await step('integrações: verificação real, credenciais mascaradas e Manus não integrada', async () => {
+  await step('integrações: verificação real, credenciais mascaradas, NotebookLM pendente, modelos e ativar/desativar', async () => {
     await tab('Integrações');
-    await p.locator('[data-testid="integration"][data-id="manus"][data-state="not_integrated"]').waitFor();
+    await p.locator('[data-testid="integration"][data-id="notebooklm"][data-state="not_integrated"]').waitFor();
+    // Manus tem adaptador oficial (API v2), mas sem MANUS_API_KEY aparece como não configurada — nunca simulada.
+    await p.locator('[data-testid="integration"][data-id="manus"][data-state="not_configured"]').waitFor();
+    const gem = p.locator('[data-testid="integration"][data-id="gemini"]');
+    await gem.locator('[data-testid="integration-model"][data-id="gemini-2.5-flash-image"]').getByText(/gera imagens/).waitFor();
+    if (await gem.locator('[data-testid="integration-model"][data-id="gemini-3.8-flash"]').getByText(/gera imagens/).count()) throw new Error('modelo de texto Gemini anunciado como gerador de imagens');
+    await gem.getByTestId('integration-toggle').click();
+    await confirm('[teste] Gemini em revisão de custos');
+    await p.locator('[data-testid="integration"][data-id="gemini"][data-state="disabled"]').waitFor();
+    const models = await (await as('demo-a', '/api/studio/models')).json();
+    const g = models.find((m) => m.id === 'gemini-3.8-flash');
+    if (!g || g.available || !/desativada/i.test(g.unavailableReason ?? '')) throw new Error('modelo de integração desativada continua disponível: ' + JSON.stringify(g));
+    const audit = await (await as('demo-a', '/api/admin/logs/audit?action=integration.disable')).json();
+    if (!JSON.stringify(audit).includes('gemini')) throw new Error('desativação sem auditoria');
+    await gem.getByTestId('integration-toggle').click();
+    await confirm('');
+    await p.locator('[data-testid="integration"][data-id="gemini"]:not([data-state="disabled"])').waitFor();
     const st = p.locator('[data-testid="integration"][data-id="storage"]');
     await st.getByTestId('integration-check').click();
     await p.locator('[data-testid="integration"][data-id="storage"][data-state="ok"]').waitFor();

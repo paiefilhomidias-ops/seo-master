@@ -80,15 +80,16 @@ describe("AI Agent Studio", () => {
   it("não aceita modelos nem ferramentas indisponíveis", async () => {
     const A = await actor();
     const { studio } = setup(new FakeProvider());
-    await expect(studio.create(A, config({ model: { primary: "gemini", fallback: null, effort: "medium" } }))).rejects.toMatchObject({ code: "validation_error" });
+    await expect(studio.create(A, config({ model: { primary: "modelo-inexistente", fallback: null, effort: "medium" } }))).rejects.toMatchObject({ code: "validation_error" });
     await expect(studio.create(A, config({ tools: ["image_generation"] }))).rejects.toMatchObject({ code: "validation_error" });
-    expect(studio.models().find((m) => m.id === "gemini")!.available).toBe(false);
+    // Gemini integrado, mas sem credencial neste ambiente: aparece indisponível com o motivo real.
+    expect(studio.models().find((m) => m.id === "gemini-3.8-flash")).toMatchObject({ available: false, capabilities: expect.arrayContaining(["vision"]) });
     expect(studio.tools().find((t) => t.id === "audio_generation")!.status).toBe("planned");
   });
 
   it("criador simplificado: entrevista e configuração gerada (o código corrige o que não é permitido)", async () => {
     const A = await actor();
-    const generated = { ...config(), model: { primary: "gemini", fallback: "gemini", effort: "medium" }, tools: ["web_research", "image_generation"], memory: { ...config().memory, knowledgeFileIds: [randomUUID()] } };
+    const generated = { ...config(), model: { primary: "modelo-inexistente", fallback: "modelo-inexistente", effort: "medium" }, tools: ["web_research", "image_generation"], memory: { ...config().memory, knowledgeFileIds: [randomUUID()] } };
     const ai = new FakeProvider()
       .on("studio.interview", () => ({ reply: "Qual a especialidade?", ready: false, covered: ["function"] }))
       .on("studio.generate_config", () => generated);

@@ -84,6 +84,8 @@ export class StudioService {
       directory: AgentDirectory;
       storage: AvatarStorage;
       anthropicConfigured: boolean;
+      /** Disponibilidade real por provedor (credencial + ativação no admin). */
+      providerAvailability?: () => import("@seo-master/ai").ProviderAvailability;
       agentCore?: AgentCore;
     },
   ) {
@@ -98,7 +100,7 @@ export class StudioService {
   /* ---------------- Catálogos ---------------- */
 
   models() {
-    return modelsInfo({ anthropic: this.deps.anthropicConfigured });
+    return modelsInfo(this.deps.providerAvailability?.() ?? { anthropic: this.deps.anthropicConfigured });
   }
 
   tools() {
