@@ -206,7 +206,7 @@ export class FileService {
       else if (q.folderId) conds.push(eq(files.folderId, q.folderId));
       if (q.q) {
         const like = `%${q.q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
-        conds.push(or(ilike(files.name, like), ilike(files.description, like), sql`exists (select 1 from unnest(${files.tags}) as t(tag) where t.tag ilike ${like})`)!);
+        conds.push(or(ilike(files.name, like), ilike(files.description, like), ilike(files.textExcerpt, like), sql`exists (select 1 from unnest(${files.tags}) as t(tag) where t.tag ilike ${like})`)!);
       }
       if (q.family) {
         const exts = Object.entries(FILE_FORMATS).filter(([, v]) => v.family === q.family).map(([k]) => k);

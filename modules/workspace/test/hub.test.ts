@@ -9,7 +9,7 @@ import { CreditService } from "@seo-master/billing";
 import { MarketplaceService } from "@seo-master/module-agents";
 import { SigmaService } from "@seo-master/module-sigma";
 import { TeamService, teamContextPort } from "@seo-master/module-teams";
-import { asSystem, channels, createDb, notifications, users, withUser, workTasks, workspaceMembers, workspaces, ytaConnections, ytaVideos, type DbHandle } from "@seo-master/db";
+import { asSystem, channels, createDb, notifications, userPreferences, users, withUser, workTasks, workspaceMembers, workspaces, ytaConnections, ytaVideos, type DbHandle } from "@seo-master/db";
 import { UpdateEditorialInput, UpdateProjectInput, UpdateWorkTaskInput } from "@seo-master/contracts";
 import { FileCore, LocalDiskStorage } from "@seo-master/files";
 import { WorkspaceService, addDays, todayIn, type Actor } from "../src";
@@ -298,3 +298,31 @@ describe("SEO Master Workspace — agenda, editorial, agentes e painel", () => {
   });
 });
 void T;
+
+describe("Notificações — preferências e categorias (Bloco 31)", () => {
+  it("categorias silenciadas não geram aviso; aprovações e segurança sempre chegam; filtro por categoria", async () => {
+    const A = await makeActor("prefs");
+    const B = await addMember(A, "silenciado");
+    const { ws } = setup();
+    // B silencia tarefas, arquivos e aprovações (aprovações não podem ser silenciadas).
+    await withUser(h.db, B.userId, (tx) => tx.insert(userPreferences).values({ userId: B.userId, workspaceId: A.workspaceId, data: { notifications: { muted: ["tasks", "files", "approvals"] } } }));
+    await ws.tasks.create(A, { title: "Editar vídeo de abertura", assigneeId: B.userId });
+    await ws.notifications.push({ workspaceId: A.workspaceId, userId: B.userId, kind: "file_failed", title: "Falha ao processar a.pdf", href: "/arquivos" });
+    await ws.notifications.push({ workspaceId: A.workspaceId, userId: B.userId, kind: "automation", title: "Aprovação pedida", href: "/automacao" });
+    await ws.notifications.push({ workspaceId: A.workspaceId, userId: B.userId, kind: "system", title: "Novo acesso à conta", href: "/conta" });
+    await ws.notifications.push({ workspaceId: A.workspaceId, userId: B.userId, kind: "integration_disconnected", title: "YouTube Analytics desconectado", href: "/metricas" });
+    const kinds = (await ws.notifications.list(B)).map((n) => n.kind).sort();
+    expect(kinds).toEqual(["automation", "integration_disconnected", "system"]);
+    // A não silenciou nada: recebe o aviso de arquivo normalmente.
+    await ws.notifications.push({ workspaceId: A.workspaceId, userId: A.userId, kind: "file_failed", title: "Falha ao processar b.pdf", href: "/arquivos" });
+    await ws.notifications.push({ workspaceId: A.workspaceId, userId: A.userId, kind: "agent_task_awaiting_approval", title: "Agente aguarda aprovação" });
+    await ws.notifications.push({ workspaceId: A.workspaceId, userId: A.userId, kind: "agent_task_done", title: "Agente concluiu" });
+    await ws.notifications.push({ workspaceId: A.workspaceId, userId: A.userId, kind: "spy_report", title: "Relatório" });
+    expect((await ws.notifications.list(A, { category: "files" })).map((n) => n.kind)).toEqual(["file_failed"]);
+    expect((await ws.notifications.list(A, { category: "approvals" })).map((n) => n.kind)).toEqual(["agent_task_awaiting_approval"]);
+    expect((await ws.notifications.list(A, { category: "agents" })).map((n) => n.kind)).toEqual(["agent_task_done"]);
+    expect((await ws.notifications.list(A, { category: "reports" })).map((n) => n.kind)).toEqual(["spy_report"]);
+    // Isolamento: B não vê as notificações de A, nem pela categoria.
+    expect(await ws.notifications.list(B, { category: "files" })).toHaveLength(0);
+  });
+});

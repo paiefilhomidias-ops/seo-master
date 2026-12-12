@@ -44,6 +44,7 @@ import { FileCore } from "@seo-master/files";
 import { FileService, registerFilesRoutes, registerSharedLinkRoutes } from "@seo-master/module-files";
 import { LocalDiskStorage, type FileStorage, type MediaStorage } from "./storage";
 import { integrationProbes } from "./integration-probes";
+import { NavigationService, registerNavigationRoutes } from "./navigation";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -170,8 +171,11 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   // Shorts Architect: mídia pesada em streaming + render assíncrono com ffmpeg.
   const media: MediaStorage = "writeStream" in storage ? (storage as MediaStorage) : new LocalDiskStorage(join(config.DATA_DIR, "uploads"));
   // File & Storage (Bloco 30): todo envio passa pelo núcleo (tipo real, segurança, cota do plano, deduplicação, versões).
+  // Avisos de segundo plano para a central de notificações (o workspace é criado logo abaixo).
+  const pushNotice = (n: Parameters<WorkspaceService["notifications"]["push"]>[0]): Promise<void> => workspace.notifications.push(n);
   const fileCore = new FileCore({
     db: handle.db, storage: media, log: app.log,
+    notify: (n): Promise<void> => pushNotice(n),
     quota: (tx, ws) => credits.storageQuota(tx, ws),
     clamd: config.CLAMAV_HOST ? { host: config.CLAMAV_HOST, port: config.CLAMAV_PORT } : null,
   });
@@ -201,6 +205,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   });
   const analytics = new AnalyticsService({
     db: handle.db, core: agentCoreService, storage: media, log: app.log, workDir: join(config.DATA_DIR, "work"),
+    notify: pushNotice,
     encryptionKey: overrides.google?.encryptionKey ?? config.TOKEN_ENCRYPTION_KEY,
     google: overrides.google ?? { clientId: config.GOOGLE_OAUTH_CLIENT_ID, clientSecret: config.GOOGLE_OAUTH_CLIENT_SECRET, redirectUri: config.GOOGLE_OAUTH_REDIRECT_URI },
   });
@@ -208,6 +213,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const analyticsReports = new AnalyticsReports(analytics, analyticsQueries);
   const spy = new SpyService({
     db: handle.db, core: agentCoreService, storage: media, log: app.log, imageFetch: overrides.youtube?.imageFetch,
+    notify: pushNotice,
     youtube: new YouTubePublicClient({ apiKey: overrides.youtube?.apiKey ?? config.YOUTUBE_API_KEY, fetch: overrides.youtube?.fetch }),
     integrations: {
       toKnowledge: (a, libraryId, title, text) => knowledge.addText(a, libraryId, { title, text, kind: "text", category: "SpySEO" }),
@@ -319,6 +325,16 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const recovery = new Recovery({
     db: handle.db, dataDir: embedded ? config.DATA_DIR : null, audit: adminAudit, incidents, settings: platformSettings,
     expireHolds: () => credits.expireHolds(), dump: embedded ? handle.dump : undefined, bootAt,
+  });
+  // Navegação global (Bloco 31): pesquisa unificada, preferências, atividades e painel.
+  const navigation = new NavigationService({
+    db: handle.db, workspace, marketplace, studio, teams, files: fileService, knowledge, channels: channelsService, spy,
+    admin: (userId) => platformAdmins.dto(userId),
+    isOwner: async (userId) => Boolean(ownerUserId && ownerUserId === userId) || Boolean((await platformAdmins.of(userId))?.principal),
+    credits: (a) => withUser(handle.db, a.userId, (tx) => marketplace.credits(tx, a)),
+    disabledModules: () => platformSettings.publicDTO().disabledModules ?? [],
+    agentName: (slug) => agentCoreService.name(slug),
+    log: app.log,
   });
   const adminService = new AdminService({ db: handle.db, admins: platformAdmins, audit: adminAudit, incidents, security: securityLog, settings: platformSettings, suspensions, integrations, recovery, plans, ownerUserId, startedAt: bootAt });
   app.decorate("admin", adminService);
@@ -569,6 +585,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
         };
       });
       registerAccountRoutes(api, securityDeps);
+      registerNavigationRoutes(api, { service: navigation, getSession });
       registerFileRoutes(api, { db: handle.db, storage, core: fileCore, getSession });
       registerFilesRoutes(api, { service: fileService, getActor: getSession, quota: (a) => withUser(handle.db, a.userId, (tx) => credits.storageQuota(tx, a.workspaceId)) });
       registerIdeaRoutes(api, { service: new IdeaService({ db: handle.db, ai, files: storage, credits, agentCore }), getActor: getSession });

@@ -87,6 +87,8 @@ export class FileCore {
       log?: { error: (o: unknown, m?: string) => void; info?: (o: unknown, m?: string) => void };
       /** Desliga o processamento em segundo plano (testes que processam manualmente). */
       background?: boolean;
+      /** Aviso ao usuário (central de notificações) quando o processamento em segundo plano falha. */
+      notify?: (n: { workspaceId: string; userId: string; kind: string; title: string; body: string; href: string; dedupeKey: string }) => Promise<void>;
     },
   ) {}
 
@@ -425,6 +427,7 @@ export class FileCore {
         await tx.update(files).set({ status: "failed", processingError: msg.slice(0, 500), preview: { kind: "none", note: msg.slice(0, 300) } }).where(eq(files.id, id));
         await this.event(tx, { workspaceId: f.workspaceId, fileId: id, action: "processing_failed", detail: `Processamento de ${f.name} falhou: ${msg}` });
       });
+      await this.d.notify?.({ workspaceId: f.workspaceId, userId: f.uploadedBy, kind: "file_failed", title: `Falha ao processar ${f.name}`, body: msg.slice(0, 300), href: `/arquivos?f=${id}`, dedupeKey: `file_failed:${id}` }).catch((e) => this.d.log?.error({ err: e }, "arquivos: aviso de falha"));
       return;
     }
     try {

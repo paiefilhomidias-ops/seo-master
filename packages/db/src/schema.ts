@@ -3549,3 +3549,13 @@ export const conversationAccessLog = pgTable(
   },
   (t) => [index("conversation_access_conv_idx").on(t.conversationId, t.createdAt)],
 );
+
+/* ---------------- Navegação global (Bloco 31) ---------------- */
+
+/** Preferências de interface por usuário (barra lateral, favoritos, recentes, notificações, visualização). */
+export const userPreferences = pgTable("user_preferences", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  workspaceId: wsRef(),
+  data: jsonb("data").notNull().default({}),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -25,6 +25,8 @@ export type AnalyticsDeps = {
   log?: { error: (o: unknown, m?: string) => void };
   /** Diretório de trabalho para exportar PDF (LibreOffice). */
   workDir?: string;
+  /** Aviso ao usuário (central de notificações): conexão desconectada pelo Google. */
+  notify?: (n: { workspaceId: string; userId: string; kind: string; title: string; body: string; href: string; dedupeKey: string }) => Promise<void>;
 };
 export type ConnRow = typeof ytaConnections.$inferSelect;
 
@@ -178,6 +180,7 @@ export class AnalyticsService {
             await tx.update(ytaConnections).set({ status: "reauth_required", accessTokenEnc: null, lastError: e.message }).where(eq(ytaConnections.id, connId));
             await tx.insert(ytaEvents).values({ workspaceId: c.workspaceId, connectionId: connId, kind: "reauth_required", detail: "A autorização foi revogada ou expirou no Google. É preciso reconectar o canal." });
           });
+          await this.d.notify?.({ workspaceId: c.workspaceId, userId: c.connectedBy, kind: "integration_disconnected", title: `YouTube Analytics desconectado: ${c.title}`, body: "A autorização foi revogada ou expirou no Google. Reconecte o canal para voltar a receber dados.", href: `/metricas/${connId}`, dedupeKey: `integration:yta:${connId}:${Math.floor(Date.now() / 86_400_000)}` }).catch((err) => this.d.log?.error({ err }, "analytics: aviso de desconexão"));
           throw new AnalyticsError("reauth_required", e.message);
         }
         throw this.mapGoogle(e);

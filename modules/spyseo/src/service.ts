@@ -24,6 +24,8 @@ export type SpyIntegrations = {
 export type SpyDeps = {
   db: Database; core: AgentCoreService; youtube: YouTubePublicClient; storage: { put(key: string, data: Buffer): Promise<void> };
   integrations?: SpyIntegrations; imageFetch?: typeof fetch; dailyUnits?: number; log?: { error: (o: unknown, m?: string) => void };
+  /** Aviso ao usuário (central de notificações): resumo periódico disponível. */
+  notify?: (n: { workspaceId: string; userId: string; kind: string; title: string; body: string; href: string; dedupeKey: string }) => Promise<void>;
 };
 export type SpyErrorCode = "not_found" | "conflict" | "validation_error" | "unavailable" | "quota_exceeded" | "insufficient_credits";
 export class SpyError extends Error {
@@ -387,6 +389,7 @@ export class SpyService {
     const vs = await this.yt(() => this.d.youtube.videos(up.ids));
     const units = YT_UNITS.channels + up.units + vs.units;
     if (units < estimate) await this.tx(a, (tx) => tx.update(spyQuota).set({ units: sql`greatest(0, ${spyQuota.units} - ${estimate - units})` }).where(and(eq(spyQuota.workspaceId, a.workspaceId), eq(spyQuota.day, today()))));
+    let digest = null as { id: string; title: string } | null;
     await this.tx(a, async (tx) => {
       const prev = await this.latestSnap(tx, cid);
       const firstCollection = !c.lastSyncedAt;
@@ -425,9 +428,10 @@ export class SpyService {
         const since = now.getTime() - days * DAY;
         const evs = await tx.select().from(spyEvents).where(and(eq(spyEvents.spyChannelId, cid), sql`${spyEvents.createdAt} >= ${new Date(since)}`));
         const snaps = await tx.select().from(spySnapshots).where(eq(spySnapshots.spyChannelId, cid));
-        await tx.insert(spyReports).values({ workspaceId: a.workspaceId, kind: "digest", title: `${c.title} — resumo ${c.monitor === "daily" ? "diário" : c.monitor === "weekly" ? "semanal" : "mensal"}`, channelIds: [cid], period: `${new Date(since).toISOString().slice(0, 10)} a ${now.toISOString().slice(0, 10)}`, data: { collected: { channel: c.title, period: periodCompare(rows, snaps, days), events: evs.map((e) => ({ kind: e.kind, detail: e.detail, at: iso(e.createdAt) })), newVideos: rows.filter((v) => new Date(v.firstSeenAt).getTime() >= since).map((v) => ({ title: v.title, publishedAt: iso(v.publishedAt), views: v.views })) }, interpretation: null, recommendations: null, limitations: PUBLIC_DATA_LIMITS, discarded: [] } });
+        digest = (await tx.insert(spyReports).values({ workspaceId: a.workspaceId, kind: "digest", title: `${c.title} — resumo ${c.monitor === "daily" ? "diário" : c.monitor === "weekly" ? "semanal" : "mensal"}`, channelIds: [cid], period: `${new Date(since).toISOString().slice(0, 10)} a ${now.toISOString().slice(0, 10)}`, data: { collected: { channel: c.title, period: periodCompare(rows, snaps, days), events: evs.map((e) => ({ kind: e.kind, detail: e.detail, at: iso(e.createdAt) })), newVideos: rows.filter((v) => new Date(v.firstSeenAt).getTime() >= since).map((v) => ({ title: v.title, publishedAt: iso(v.publishedAt), views: v.views })) }, interpretation: null, recommendations: null, limitations: PUBLIC_DATA_LIMITS, discarded: [] } }).returning())[0] ?? null;
       }
     });
+    if (digest) await this.d.notify?.({ workspaceId: a.workspaceId, userId: a.userId, kind: "report_ready", title: `Relatório disponível: ${digest.title}`, body: "Resumo periódico do monitoramento do SpySEO com os dados coletados no período.", href: `/spyseo/${cid}?aba=relatorios`, dedupeKey: `report:spy:${digest.id}` }).catch((e) => this.d.log?.error({ err: e }, "spyseo: aviso de relatório"));
     return units;
   }
 

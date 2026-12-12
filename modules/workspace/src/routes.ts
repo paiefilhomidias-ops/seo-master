@@ -7,6 +7,7 @@ import {
   LinkConversationInput, MessagesPageQuery, NewConversationInput, ProjectInput, ProjectListQuery, SearchQuery, UpdateConversationInput,
   UpdateProjectFileInput, UpdateProjectInput, UpdateWorkTaskInput, WorkTaskInput, WorkTaskQuery,
   EditorialInput, StatusInput, UpdateEditorialInput, UpdateWorkEventInput, WorkEventInput, STATUS_CATEGORIES,
+  NOTIFICATION_CATEGORIES,
 } from "@seo-master/contracts";
 import type { Actor } from "./deps";
 import { WORKSPACE_HTTP, WorkspaceError, toWorkspaceError } from "./errors";
@@ -172,7 +173,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, deps: { service: W
   app.post(`${W}/editorial/:id/verify`, handle((r, a) => s.agenda.verifyPublication(a, id(r))));
 
   /* Notificações */
-  app.get(`${W}/notifications`, handle((r, a) => { const q = z.object({ unread: z.literal("1").optional(), kind: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(200).optional(), offset: z.coerce.number().int().min(0).optional() }).parse(r.query ?? {}); return s.notifications.list(a, { unread: q.unread === "1", kind: q.kind, limit: q.limit, offset: q.offset }); }));
+  app.get(`${W}/notifications`, handle((r, a) => { const q = z.object({ unread: z.literal("1").optional(), kind: z.string().max(40).optional(), category: z.enum(NOTIFICATION_CATEGORIES).optional(), limit: z.coerce.number().int().min(1).max(200).optional(), offset: z.coerce.number().int().min(0).optional() }).parse(r.query ?? {}); return s.notifications.list(a, { unread: q.unread === "1", kind: q.kind, category: q.category, limit: q.limit, offset: q.offset }); }));
   app.get(`${W}/notifications/count`, handle(async (_r, a) => ({ unread: await s.notifications.unreadCount(a) })));
   app.post(`${W}/notifications/read`, handle(async (r, a) => {
     const b = z.object({ ids: z.array(z.uuid()).max(200).optional(), all: z.boolean().optional() }).parse(body(r));

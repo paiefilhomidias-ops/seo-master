@@ -246,9 +246,9 @@ function Settings({ c, onRemoved }: { c: SpyChannelDTO; onRemoved: () => void })
 }
 
 /** Perfil de um canal acompanhado. */
-export function ChannelPage({ id, onNavigate }: { id: string; onNavigate: (h: string) => void }) {
+export function ChannelPage({ id, onNavigate, initialTab }: { id: string; onNavigate: (h: string) => void; initialTab?: string | null }) {
   const q = useChannel(id);
-  const [tab, setTab] = useState("geral");
+  const [tab, setTab] = useState(initialTab || "geral");
   const sync = useSpyMutation(() => spyApi.sync(id));
   if (q.isLoading) return <LoadingState />;
   if (q.isError) return <ErrorState description={errorMessage(q.error)} />;

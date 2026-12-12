@@ -372,6 +372,20 @@
       "when": 1797104281662,
       "tag": "0052_file_storage_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797112770630,
+      "tag": "0053_ux_preferences",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797112771882,
+      "tag": "0054_ux_preferences_rls",
+      "breakpoints": true
     }
   ]
 }
