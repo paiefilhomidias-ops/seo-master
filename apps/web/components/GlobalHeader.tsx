@@ -77,8 +77,8 @@ export function GlobalHeader() {
             type="button"
             onClick={toggleFav}
             aria-pressed={Boolean(fav)}
-            aria-label={fav ? `Remover ${mod.label} dos favoritos` : `Adicionar ${mod.label} aos favoritos`}
-            title={fav ? "Remover dos favoritos" : "Adicionar aos favoritos"}
+            aria-label={`Favorito: ${mod.label}`}
+            title={fav ? "Favorito (clique para remover)" : "Marcar como favorito"}
             className="hidden size-7 shrink-0 place-items-center rounded-md text-fg-subtle hover:bg-ink-800 hover:text-fg focus-visible:focus-ring sm:grid"
             data-testid="favorite-toggle"
           >

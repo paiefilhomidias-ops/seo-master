@@ -117,6 +117,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       className="mx-auto mt-[8vh] mb-auto w-[min(44rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-line-strong bg-ink-900 p-0 text-fg shadow-lg backdrop:bg-black/70 open:animate-scale-in max-sm:mt-2"
       data-testid="command-palette"
     >
+      {open && (
+      <>
       <div className="flex items-center gap-2 border-b border-line px-3">
         <Search size={18} className="shrink-0 text-fg-subtle" aria-hidden />
         <input
@@ -222,6 +224,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
           </button>
         ) : <span>Busca respeita as suas permissões</span>}
       </div>
+      </>
+      )}
     </dialog>
   );
 }

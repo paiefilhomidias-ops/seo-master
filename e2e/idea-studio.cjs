@@ -88,7 +88,7 @@ const B = 'http://localhost:3100';
   await step('isolamento: Usuário B não vê ideias de A', async () => {
     await ctx.addCookies([{ name: 'sm_dev_user', value: 'demo-b', url: B }]);
     await p.goto(B + '/ideias', { waitUntil: 'networkidle' });
-    await p.getByText('Usuário Demo B').first().waitFor();
+    await p.getByRole('button', { name: 'Perfil de Usuário Demo B' }).waitFor();
     await p.getByText('Suas ideias aparecerão aqui').waitFor();
     const r = await p.request.get(ideaUrl.replace('/ideias/', '/api/ideas/'));
     if (r.status() !== 404) throw new Error('status ' + r.status());

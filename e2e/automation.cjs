@@ -78,7 +78,7 @@ const site = http.createServer((req, res) => {
 
   await step('menu, 8 áreas e estado inicial honesto', async () => {
     await p.goto(B + '/', { waitUntil: 'networkidle' });
-    await p.getByRole('link', { name: 'Automação' }).click();
+    await p.getByRole('link', { name: 'Automação', exact: true }).click();
     await p.waitForURL(/\/automacao/);
     await p.getByRole('heading', { name: 'Automação', exact: true }).waitFor();
     for (const t of ['Visão geral', 'Automações', 'Execuções em andamento', 'Central de aprovações', 'Aplicações conectadas', 'Permissões', 'Histórico', 'Configurações']) await p.getByRole('tab', { name: t, exact: true }).waitFor();

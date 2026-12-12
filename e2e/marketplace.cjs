@@ -54,7 +54,7 @@ const B = 'http://localhost:3100';
     }
   });
   await step('meus agentes: lista, desativar e ativar', async () => {
-    await p.getByRole('link', { name: 'Meus Agentes' }).click();
+    await p.getByRole('link', { name: 'Meus Agentes', exact: true }).click();
     await p.getByRole('heading', { name: 'Meus Agentes' }).waitFor();
     await p.getByText('Research Agent').waitFor();
     await p.screenshot({ path: SP + '/mk-5-mine.png' });

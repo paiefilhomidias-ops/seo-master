@@ -150,8 +150,8 @@ const mailLink = async (to, path) => {
   });
 
   await step('logout pelo menu e login com senha errada/certa', async () => {
-    await p.getByRole('button', { name: 'Conta' }).click();
-    await p.getByRole('menuitem', { name: 'Sair' }).click();
+    await p.getByTestId('profile-button').click();
+    await p.getByRole('dialog', { name: 'Perfil' }).getByRole('button', { name: 'Sair' }).click();
     await p.waitForURL(/\/entrar$/);
     if ((await api(p, '/api/account')).status !== 401) throw new Error('sessão continua após sair');
     await p.fill('#login-email', A.email);
@@ -177,7 +177,10 @@ const mailLink = async (to, path) => {
     await r.getByText(/Senha alterada/).waitFor();
     await ctxR.close();
     if ((await api(p, '/api/account')).status !== 401) throw new Error('sessão antiga sobreviveu à redefinição');
-    await p.goto(B + '/entrar');
+    // A página aberta percebe a sessão revogada e já vai para o login; a navegação do teste pode ser interrompida.
+    await p.goto(B + '/entrar').catch(() => undefined);
+    await p.waitForURL(/\/entrar/);
+    await p.waitForLoadState('networkidle');
     await p.fill('#login-email', A.email);
     await p.fill('#login-password', NEWPASS);
     await p.getByRole('button', { name: 'Entrar' }).click();

@@ -26,7 +26,7 @@ const B = 'http://localhost:3100';
 
   await step('biblioteca vazia e nova narração', async () => {
     await p.goto(B + '/', { waitUntil: 'networkidle' });
-    await p.getByRole('link', { name: 'Voiceover Architect' }).click();
+    await p.getByRole('link', { name: 'Voiceover Studio' }).click();
     await p.getByRole('heading', { name: 'Voiceover Architect' }).waitFor();
     await p.getByText('Nenhuma narração').waitFor();
     await p.getByRole('button', { name: 'Nova narração' }).click();

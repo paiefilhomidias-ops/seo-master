@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 12/12/2026 (Bloco 30 — Arquivos e armazenamento concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 12/12/2026 (Bloco 31 — UX e navegação global concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -34,6 +34,7 @@
 | 28 | Segurança, privacidade e permissões (contas, sessões, aprovações, LGPD) | ✅ Concluído (login próprio por senha; e-mail via SMTP genérico a configurar; sem 2FA) |
 | 29 | Integrações de IA (Claude, Gemini, Manus, ElevenLabs, YouTube; roteador por capacidade) | ✅ Concluído (adaptadores testados com transporte HTTP simulado no formato oficial; nenhuma chave real neste ambiente; NotebookLM pendente por falta de API de consulta) |
 | 30 | Arquivos e armazenamento (gerenciador, validação real, segurança, versões, compartilhamento, espaço) | ✅ Concluído (disco local; S3 e OCR pendentes; antivírus ClamAV opcional por `CLAMAV_HOST`) |
+| 31 | UX e navegação global (barra lateral, cabeçalho, pesquisa global, notificações, Dashboard, preferências) | ✅ Concluído (preferências e avisos salvos no servidor; busca no banco sensível a acentos) |
 
 **Testes:** 193 testes automatizados + 23 suítes E2E (Admin Panel, Plans & Credits com Stripe simulado, Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI, Marketing AI, Desktop Automation com app desktop pela linha de comando e extensão no Chromium, app Electron), todos passando após o Bloco 25. No Bloco 26: 193 testes, typecheck de 30 pacotes e as suítes Admin Panel, Marketing AI, Plans & Credits, Telegram, Projects & AI Workspace, Agent Core, SpySEO e Idea Studio passando.
 
@@ -42,6 +43,8 @@ No Bloco 28: 221 testes automatizados (módulo de segurança 18, API 24 incluind
 No Bloco 29: 237 testes automatizados em 27 pacotes (IA 20 com os adaptadores Gemini/Manus e o roteador; Agent Core 9 incluindo 3 com os adaptadores reais sobre HTTP simulado), typecheck de 31 pacotes, a suíte E2E do Admin Panel (modelos e capacidades, NotebookLM pendente, Manus sem chave, desativar/reativar o Gemini com auditoria) e a regressão de Plans & Credits, Agent Core, Studio, Sigma, Visual Studio e Sentence Sync.
 
 No Bloco 30: 251 testes automatizados em 29 pacotes (motor de arquivos 9 com arquivos reais de cada formato, disfarces e segurança; API 26 incluindo 2 do fluxo completo de arquivos; módulo de arquivos 3), typecheck de 33 pacotes, a nova suíte E2E de Arquivos (16 etapas: envio em partes de 20 MB, arquivo disfarçado recusado, pré-visualizações reais, versões, compartilhamento entre contas, link com aprovação, lixeira e espaço) e a regressão de Projects & AI Workspace, Knowledge Studio e Telegram AI (que passaram a usar o mesmo motor de arquivos).
+
+No Bloco 31: 258 testes automatizados em 29 pacotes (API 4 novos de navegação: relevância, pesquisa com isolamento, preferências parciais, atividades/dashboard; Workspace 1 de categorias e silenciamento de notificações; Design System 2 de tabelas Markdown), typecheck de todos os pacotes, build do web, a nova suíte E2E de navegação global (14 etapas, incluindo celular/tablet/notebook e teclado) e a regressão das 25 suítes E2E com servidor novo para cada uma (seletores ajustados aos novos nomes de módulos e ao menu de perfil no cabeçalho; a do app Electron não foi executada).
 
 **Atenção:**
 - **Login por senha é o padrão** (`AUTH_MODE=password`): cadastro em `/cadastro`, login em `/entrar`. `AUTH_MODE=dev` (usuários de demonstração) só em desenvolvimento — a API recusa em produção.
@@ -62,6 +65,19 @@ No Bloco 30: 251 testes automatizados em 29 pacotes (motor de arquivos 9 com arq
 ---
 
 ## O que já foi feito
+### Bloco 31 — UX e navegação global (`apps/web` shell, `apps/api/src/navigation.ts`, rotas `/painel`, `/busca`, `/conta?aba=preferencias`) — `docs/UX-NAVIGATION.md`
+- **Barra lateral por categorias** (Início, Criação, Agentes e IA, Crescimento, Operação, Administração) com os 17 módulos pedidos, Favoritos, Projetos recentes, Chats recentes, página atual destacada, avisos reais por módulo e categorias recolhíveis salvas no servidor. Administração só para administradores (e validada na API); módulos desligados no Admin Panel somem.
+- **Cabeçalho global**: título ou trilha da página, favorito, pesquisa (Ctrl/⌘+K), atividades em andamento, notificações, configurações e perfil (créditos ou "acesso ilimitado" do proprietário).
+- **Pesquisa global** (`GET /api/nav/search`): projetos, conversas, agentes, equipes, tarefas, arquivos (inclusive conteúdo extraído), conhecimento, canais, vídeos e configurações; cada fonte com as permissões e o RLS do próprio módulo; filtro por categoria e ordenação por relevância ou data; paleta e página `/busca` (a busca avançada do Workspace segue em "Avançada").
+- **Central de notificações** no cabeçalho com categorias, não lidas, marcar uma/todas, abrir o recurso, histórico e preferências; novos eventos reais: falha no processamento de arquivo, integração do YouTube Analytics desconectada e relatório periódico do SpySEO; categorias silenciadas respeitadas ao gravar (aprovações e segurança são obrigatórias).
+- **Dashboard** (`/painel`) com dados reais (contagens, em andamento, projetos e conversas recentes, prazos, créditos, atalhos) e o slogan "Cresça o seu Império.".
+- **Preferências por usuário** no servidor (`user_preferences` com RLS): categorias recolhidas, favoritos, recentes, notificações silenciadas, densidade e reduzir animações — em Minha conta › Preferências.
+- **Trilhas** (`usePageMeta`) no espaço do projeto: Projetos › Projeto › Área › Conversa · Agente; painel da tarefa com ligações para projeto, agente, equipe, canal e conversa.
+- **Estados padronizados** (`StateView`: processando, aguardando aprovação, indisponível, falha de integração, sucesso, sem resultados) e páginas de erro/404/carregamento — nunca tela em branco. Markdown dos chats com tabelas e links seguros.
+- **Acessibilidade e responsividade**: "Pular para o conteúdo", foco visível, rótulos, Esc fecha painéis, `prefers-reduced-motion`; sem rolagem horizontal em 390/820/1280/1440 px.
+
+**Arquivos criados (Bloco 31):** `packages/contracts/src/navigation.ts`, `packages/db/migrations/0053_ux_preferences.sql`, `0054_ux_preferences_rls.sql`, `apps/api/src/navigation.ts`, `apps/api/test/navigation.test.ts`, `packages/ui/src/components/PageMeta.tsx`, `apps/web/lib/nav.ts`, `apps/web/components/{GlobalHeader,CommandPalette,GlobalSearchPage,HomeDashboard,PreferencesPanel,ViewPreferences}.tsx`, `apps/web/app/(platform)/{painel/page,error,loading,not-found}.tsx`, `apps/web/app/{not-found,global-error}.tsx`, `e2e/navigation.cjs`, `docs/UX-NAVIGATION.md`.
+
 ### Bloco 30 — Arquivos e armazenamento (`packages/files`, `modules/files`, rotas `/arquivos` e `/compartilhado/[token]`) — `docs/FILES-STORAGE.md`
 - **Motor único** (`@seo-master/files`, `FileCore`): todos os módulos (Projetos, Conversas, Tarefas, Knowledge Studio, Telegram, Automação, Agent Core) gravam e leem arquivos por ele; o banco guarda só metadados.
 - **Tipo real conferido** (assinatura e estrutura, não a extensão) para PDF, DOC/DOCX, RTF, TXT, MD, XLS/XLSX, CSV, PPT/PPTX, PNG, JPG, WEBP, GIF, SVG, MP3, WAV, M4A, AAC, OGG, MP4, MOV, WEBM, ZIP e JSON; arquivos disfarçados são recusados com o motivo.
@@ -496,6 +512,12 @@ Configurar as credenciais e validar com dados reais: Anthropic (IA), YouTube Dat
 OAuth do Google para o YouTube Analytics (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`,
 `GOOGLE_OAUTH_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`), com um canal real de usuário de teste. Depois: publicação e
 agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot do Telegram com token real (Bloco 22).
+
+### Pendências do Bloco 31
+- [ ] Busca sem distinção de acentos também no banco (extensão `unaccent` ou coluna normalizada); hoje só a pontuação ignora acentos.
+- [ ] Trilhas nas demais telas de detalhe (Sigma, canais, bibliotecas, vídeos) — hoje no espaço do projeto.
+- [ ] Notificações por e-mail (somente no app e no Telegram).
+- [ ] Reordenar favoritos arrastando na barra lateral (hoje por setas em Preferências).
 
 ### Pendências do Bloco 30
 - [ ] Adaptador de armazenamento compatível com S3 (hoje disco local em `DATA_DIR/uploads`; necessário para vários servidores).

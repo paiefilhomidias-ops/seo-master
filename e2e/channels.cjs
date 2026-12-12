@@ -180,7 +180,7 @@ const B = 'http://localhost:3100';
     await p.getByRole('heading', { name: '[teste] Grana Clara' }).waitFor();
     await p.getByRole('tab', { name: 'Projetos' }).click();
     await p.waitForURL(/\?tab=projetos$/);
-    await p.getByText('Série de lançamento').waitFor();
+    await p.locator('main').getByText('Série de lançamento').waitFor();
     await p.getByLabel('Trocar de canal').selectOption({ label: 'Bolso Cheio' });
     await p.getByText('Nenhum projeto vinculado.').waitFor();
   });
