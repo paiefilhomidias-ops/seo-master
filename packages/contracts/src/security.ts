@@ -39,6 +39,8 @@ export type AccountDTO = {
 export const SENSITIVE_ACTIONS = {
   "project.delete": "Excluir projeto",
   "file.delete": "Excluir arquivo",
+  "file.purge": "Excluir arquivo definitivamente",
+  "file.link": "Criar link de compartilhamento",
   "conversation.delete": "Excluir conversa",
   "channel.disconnect": "Desconectar canal do YouTube",
   "telegram.unlink": "Desconectar o Telegram",

@@ -114,8 +114,135 @@ export const files = pgTable(
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     /** Conteúdo apagado do armazenamento (exclusão definitiva, 30 dias após ir para a lixeira). */
     purgedAt: timestamp("purged_at", { withTimezone: true }),
+    /* ---- File & Storage (Bloco 30) ---- */
+    /** Pasta no gerenciador de arquivos (null = raiz). */
+    folderId: uuid("folder_id").references(() => fileFolders.id, { onDelete: "set null" }),
+    /** Origem: envio do usuário ou conteúdo gerado por um módulo (visual, voz, shorts…). */
+    origin: text("origin").notNull().default("upload"),
+    extension: text("extension").notNull().default(""),
+    /**
+     * pending: aguardando verificação/processamento; ready: pronto; failed: segurança ok, mas o
+     * processamento falhou (sem pré-visualização/texto); blocked: recusado pela verificação de segurança.
+     */
+    status: text("status", { enum: ["pending", "processing", "ready", "failed", "blocked"] }).notNull().default("ready"),
+    processingError: text("processing_error"),
+    /** Resultado da verificação de segurança (motor, achados, quando). */
+    scan: jsonb("scan").notNull().default(sql`'{}'::jsonb`),
+    /** Metadados de pré-visualização (páginas, dimensões, duração, planilhas) e chaves internas derivadas. */
+    preview: jsonb("preview").notNull().default(sql`'{}'::jsonb`),
+    description: text("description").notNull().default(""),
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    starred: boolean("starred").notNull().default(false),
+    /** Disponível como fonte para agentes autorizados (o Agent Core aplica as demais permissões). */
+    aiAccess: boolean("ai_access").notNull().default(true),
+    /** Restringe a agentes específicos (vazio = qualquer agente autorizado no contexto). */
+    agentSlugs: text("agent_slugs").array().notNull().default(sql`'{}'::text[]`),
+    /** Substituída por uma versão mais nova (some da lista; continua no histórico). */
+    supersededAt: timestamp("superseded_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid("updated_by").references(() => users.id),
+    deletedBy: uuid("deleted_by").references(() => users.id),
   },
-  (t) => [index("files_ws_idx").on(t.workspaceId)],
+  (t) => [index("files_ws_idx").on(t.workspaceId), index("files_folder_idx").on(t.workspaceId, t.folderId), index("files_sha_idx").on(t.workspaceId, t.sha256), index("files_prev_idx").on(t.previousVersionId), index("files_status_idx").on(t.status)],
+);
+
+/** Pastas do gerenciador de arquivos: pessoais, de projeto ou compartilhadas (subpastas por parentId). */
+export const fileFolders = pgTable(
+  "file_folders",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id"),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: ["personal", "project", "shared"] }).notNull().default("personal"),
+    projectId: uuid("project_id"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [index("file_folders_ws_idx").on(t.workspaceId, t.parentId)],
+);
+
+/** Compartilhamento com outra conta da plataforma (arquivo ou pasta): ver, baixar ou modificar. */
+export const fileGrants = pgTable(
+  "file_grants",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    fileId: uuid("file_id").references(() => files.id, { onDelete: "cascade" }),
+    folderId: uuid("folder_id").references(() => fileFolders.id, { onDelete: "cascade" }),
+    granteeUserId: uuid("grantee_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    permission: text("permission", { enum: ["view", "download", "edit"] }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("file_grants_grantee_idx").on(t.granteeUserId), index("file_grants_ws_idx").on(t.workspaceId)],
+);
+
+/** Links de compartilhamento: token (só o hash é guardado), permissão, validade obrigatória e revogação. */
+export const fileLinks = pgTable(
+  "file_links",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    fileId: uuid("file_id").notNull().references(() => files.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    permission: text("permission", { enum: ["view", "download"] }).notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    accessCount: integer("access_count").notNull().default(0),
+    lastAccessAt: timestamp("last_access_at", { withTimezone: true }),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("file_links_token_uq").on(t.tokenHash), index("file_links_file_idx").on(t.fileId)],
+);
+
+/** Envio em partes (arquivos grandes): retomável, cancelável e com prazo. */
+export const fileUploads = pgTable(
+  "file_uploads",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    declaredType: text("declared_type").notNull().default(""),
+    size: bigint("size", { mode: "number" }).notNull(),
+    partSize: integer("part_size").notNull(),
+    received: bigint("received", { mode: "number" }).notNull().default(0),
+    nextPart: integer("next_part").notNull().default(0),
+    /** Destino: pasta, projeto e/ou nova versão de um arquivo existente. */
+    folderId: uuid("folder_id"),
+    projectId: uuid("project_id"),
+    replaceFileId: uuid("replace_file_id"),
+    status: text("status", { enum: ["open", "completed", "cancelled", "failed", "expired"] }).notNull().default("open"),
+    error: text("error"),
+    fileId: uuid("file_id"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("file_uploads_ws_idx").on(t.workspaceId, t.status)],
+);
+
+/** Registro das operações importantes com arquivos (histórico por arquivo e auditoria do usuário). */
+export const fileEvents = pgTable(
+  "file_events",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    fileId: uuid("file_id"),
+    folderId: uuid("folder_id"),
+    userId: uuid("user_id"),
+    action: text("action").notNull(),
+    detail: text("detail").notNull().default(""),
+    meta: jsonb("meta").notNull().default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (t) => [index("file_events_ws_idx").on(t.workspaceId, t.createdAt), index("file_events_file_idx").on(t.fileId)],
 );
 
 /* ---------------- Idea Studio ---------------- */

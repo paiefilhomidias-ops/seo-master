@@ -21,3 +21,4 @@ export * from "./automation";
 export * from "./billing";
 export * from "./admin";
 export * from "./security";
+export * from "./files";

@@ -18,7 +18,8 @@
     "@seo-master/db": "workspace:*",
     "drizzle-orm": "0.45.4",
     "zod": "4.6.7",
-    "fastify": "5.12.8"
+    "fastify": "5.12.8",
+    "@seo-master/files": "workspace:*"
   },
   "devDependencies": {
     "@seo-master/config": "workspace:*",
