@@ -39,7 +39,7 @@ export type IngestOptions = {
   system?: boolean;
   description?: string;
 };
-export type Upload = { stream: Readable; name: string; mimeType?: string; truncated?: () => boolean };
+export type Upload = { stream: Readable; name: string; mimeType?: string; truncated?: () => boolean; /** Limite desta rota (para a mensagem de erro). */ limitMB?: number };
 
 const sanitizeName = (n: string) => n.replace(/[\\/\0\r\n\t]/g, "_").replace(/^\.+/, "_").trim().slice(0, 200) || "arquivo";
 const MB = 1024 * 1024;
@@ -147,7 +147,7 @@ export class FileCore {
     const path = this.d.storage.localPath(key);
     if (up.truncated?.()) {
       await rm(path, { force: true });
-      throw new IntakeError(`Arquivo acima do limite de ${FILE_LIMITS.directMB} MB para envio direto. Use o envio em partes.`, "size");
+      throw new IntakeError(up.limitMB ? `Arquivo acima do limite de ${up.limitMB} MB deste envio.` : "Arquivo acima do limite permitido para este envio.", "size");
     }
     return path;
   }
@@ -221,7 +221,15 @@ export class FileCore {
         return r!;
       });
       if (opts.replace) for (const h of this.hooks) await h.version?.(actor, opts.replace.id, row.id).catch((e) => this.d.log?.error({ err: e }, "arquivos: gancho de versão"));
-      if (!reuse) this.enqueue(row.id);
+      if (!reuse) {
+        // Texto pequeno: processado na hora (os agentes já podem ler); o resto vai para a fila.
+        if (["txt", "md", "csv", "json"].includes(id.ext) && size <= 2 * MB) {
+          await this.processNow(row.id);
+          const [fresh] = await this.tx(actor, (tx) => tx.select().from(files).where(eq(files.id, row.id)));
+          return fresh ?? row;
+        }
+        this.enqueue(row.id);
+      }
       return row;
     } catch (e) {
       await rm(path, { force: true }).catch(() => undefined);

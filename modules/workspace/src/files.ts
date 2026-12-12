@@ -1,49 +1,13 @@
-import { createHash, randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { open, stat, unlink } from "node:fs/promises";
 import type { Readable } from "node:stream";
 import { and, desc, eq, ilike, inArray, isNull, ne, or } from "drizzle-orm";
 import { categoryOfMime, type FileVersionDTO, type ProjectFileDTO } from "@seo-master/contracts";
 import { agentConversations, files, projectFiles, users, workTasks, type Tx } from "@seo-master/db";
 import { WorkspaceBase, iso, type Actor, type WorkspaceDeps } from "./deps";
 import { WorkspaceError } from "./errors";
+import { IntakeError } from "@seo-master/files";
 
-/** Tipos aceitos nos arquivos dos projetos: documentos, PDFs, imagens, vídeos, áudios e planilhas. */
-export const PROJECT_FILE_TYPES: Record<string, string> = {
-  "text/plain": "txt", "text/markdown": "md", "text/csv": "csv", "application/json": "json", "application/pdf": "pdf",
-  "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp",
-  "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/mp4": "m4a", "audio/ogg": "ogg",
-  "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
-};
-const EXT: Record<string, string> = { md: "text/markdown", markdown: "text/markdown", txt: "text/plain", csv: "text/csv", json: "application/json", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", mov: "video/quicktime", m4a: "audio/mp4", ogg: "audio/ogg", oga: "audio/ogg", mp3: "audio/mpeg", wav: "audio/wav", mp4: "video/mp4", webm: "video/webm", pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 export const TEXT_TYPES = new Set(["text/plain", "text/markdown", "text/csv", "application/json"]);
 export const MAX_PROJECT_FILE_MB = 500;
-
-export function detectFileType(name: string, declared: string) {
-  if (declared && declared !== "application/octet-stream" && PROJECT_FILE_TYPES[declared]) return declared;
-  return EXT[name.split(".").pop()?.toLowerCase() ?? ""] ?? declared;
-}
-
-/** Assinaturas: não confia só no tipo declarado. */
-export function headMatches(type: string, h: Buffer) {
-  const starts = (...b: number[]) => b.every((x, i) => h[i] === x);
-  const ascii = (a: number, b: number) => h.subarray(a, b).toString("latin1");
-  if (type === "application/pdf") return ascii(0, 5) === "%PDF-";
-  if (type === "image/png") return starts(0x89, 0x50, 0x4e, 0x47);
-  if (type === "image/jpeg") return starts(0xff, 0xd8, 0xff);
-  if (type === "image/gif") return ascii(0, 4) === "GIF8";
-  if (type === "image/webp") return ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP";
-  if (type.includes("openxmlformats")) return starts(0x50, 0x4b, 0x03, 0x04);
-  if (type === "video/mp4" || type === "video/quicktime" || type === "audio/mp4") return ascii(4, 8) === "ftyp" || ["moov", "mdat", "wide", "free"].includes(ascii(4, 8));
-  if (type === "video/webm") return starts(0x1a, 0x45, 0xdf, 0xa3);
-  if (type === "audio/mpeg") return ascii(0, 3) === "ID3" || (h[0] === 0xff && (h[1]! & 0xe0) === 0xe0);
-  if (type === "audio/ogg") return ascii(0, 4) === "OggS";
-  if (type === "audio/wav" || type === "audio/x-wav") return ascii(0, 4) === "RIFF" && ascii(8, 12) === "WAVE";
-  if (TEXT_TYPES.has(type)) return !h.includes(0);
-  return false;
-}
 
 export function previewOf(mime: string): ProjectFileDTO["preview"] {
   if (mime.startsWith("image/")) return "image";
@@ -100,39 +64,23 @@ export class ProjectFileService extends WorkspaceBase {
     return r;
   }
 
-  /** Grava em streaming no armazenamento (sem carregar na memória), confere a assinatura e mede. */
-  private async store(actor: Actor, up: Upload) {
-    const name = up.name.replace(/[\\/\0]/g, "_").slice(0, 200) || "arquivo";
-    const mimeType = detectFileType(name, up.mimeType);
-    if (!PROJECT_FILE_TYPES[mimeType]) throw new WorkspaceError("validation_error", "Tipo de arquivo não suportado. Envie documentos (TXT, MD, DOCX, PDF), planilhas (CSV, XLSX), imagens, vídeos ou áudios.");
-    const id = randomUUID();
-    const key = `${actor.workspaceId}/${id}`;
-    await this.d.storage.writeStream(key, up.stream);
-    const path = this.d.storage.localPath(key);
-    const drop = async (msg: string) => {
-      await unlink(path).catch(() => {});
-      throw new WorkspaceError("validation_error", msg);
-    };
-    if (up.truncated()) await drop(`Arquivo acima do limite de ${MAX_PROJECT_FILE_MB} MB.`);
-    const size = (await stat(path)).size;
-    if (!size) await drop("Arquivo vazio.");
-    const fh = await open(path, "r");
-    const head = Buffer.alloc(Math.min(size, 8_000));
-    await fh.read(head, 0, head.length, 0);
-    await fh.close();
-    if (!headMatches(mimeType, head)) await drop("O conteúdo não corresponde ao tipo do arquivo.");
-    const sha256 = await new Promise<string>((res, rej) => {
-      const h = createHash("sha256");
-      createReadStream(path).on("data", (d) => h.update(d)).on("end", () => res(h.digest("hex"))).on("error", rej);
-    });
-    const textExcerpt = TEXT_TYPES.has(mimeType) ? (await this.d.storage.read(key)).subarray(0, 100_000).toString("utf8") : null;
-    return { id, key, name, mimeType, size, sha256, textExcerpt };
+  /** Todo envio passa pelo núcleo de arquivos: tipo real, segurança, cota e deduplicação. */
+  private async store(actor: Actor, up: Upload, opts: { origin?: string; replace?: typeof files.$inferSelect } = {}) {
+    try {
+      if (opts.replace) {
+        const path = await this.d.fileCore.receive(actor, up);
+        return await this.d.fileCore.ingestPath(actor, path, up.name, { replace: opts.replace });
+      }
+      return await this.d.fileCore.ingest(actor, up, { origin: opts.origin ?? "upload" });
+    } catch (e) {
+      if (e instanceof IntakeError) throw new WorkspaceError("validation_error", e.message);
+      throw e;
+    }
   }
 
-  /** Arquivo do workspace sem projeto (ex.: recebido pelo Telegram), com as mesmas validações de tipo, conteúdo e tamanho. */
-  async storeLoose(actor: Actor, up: Upload) {
-    const f = await this.store(actor, up);
-    await this.tx(actor, (tx) => tx.insert(files).values({ id: f.id, workspaceId: actor.workspaceId, uploadedBy: actor.userId, name: f.name, mimeType: f.mimeType, size: f.size, storageKey: f.key, sha256: f.sha256, textExcerpt: f.textExcerpt }));
+  /** Arquivo do workspace sem projeto (ex.: recebido pelo Telegram), com as mesmas validações de tipo, conteúdo, segurança e cota. */
+  async storeLoose(actor: Actor, up: Upload, origin = "telegram") {
+    const f = await this.store(actor, up, { origin });
     return { id: f.id, name: f.name, mimeType: f.mimeType, size: f.size };
   }
 
@@ -140,7 +88,6 @@ export class ProjectFileService extends WorkspaceBase {
     await this.tx(actor, (tx) => this.loadProject(tx, actor, projectId, { writable: true }));
     const f = await this.store(actor, up);
     const linkId = await this.tx(actor, async (tx) => {
-      await tx.insert(files).values({ id: f.id, workspaceId: actor.workspaceId, uploadedBy: actor.userId, name: f.name, mimeType: f.mimeType, size: f.size, storageKey: f.key, sha256: f.sha256, textExcerpt: f.textExcerpt });
       const [l] = await tx
         .insert(projectFiles)
         .values({ workspaceId: actor.workspaceId, projectId, fileId: f.id, category: opts.category?.trim() || categoryOfMime(f.mimeType), sharedWithAgents: opts.shared ?? true, source: "upload", addedBy: actor.userId })
@@ -157,16 +104,9 @@ export class ProjectFileService extends WorkspaceBase {
       await this.loadProject(tx, actor, projectId, { writable: true });
       return this.loadLink(tx, actor, projectId, linkId);
     });
-    const f = await this.store(actor, up);
-    if (f.mimeType !== cur.file.mimeType) {
-      await unlink(this.d.storage.localPath(f.key)).catch(() => {});
-      throw new WorkspaceError("validation_error", "A nova versão deve ser do mesmo tipo do arquivo atual.");
-    }
-    await this.tx(actor, async (tx) => {
-      await tx.insert(files).values({ id: f.id, workspaceId: actor.workspaceId, uploadedBy: actor.userId, name: cur.file.name, mimeType: f.mimeType, size: f.size, storageKey: f.key, sha256: f.sha256, textExcerpt: f.textExcerpt, previousVersionId: cur.file.id, version: cur.file.version + 1 });
-      await tx.update(projectFiles).set({ fileId: f.id }).where(eq(projectFiles.id, linkId));
-      await this.record(tx, actor, projectId, "file_version", `Nova versão (v${cur.file.version + 1}) de ${cur.file.name}.`, { fileId: f.id });
-    });
+    // O núcleo cria a nova versão, preserva o histórico e move os vínculos (projetos, tarefas, links).
+    const f = await this.store(actor, up, { replace: cur.file });
+    await this.tx(actor, (tx) => this.record(tx, actor, projectId, "file_version", `Nova versão (v${f.version}) de ${cur.file.name}.`, { fileId: f.id }));
     return (await this.list(actor, projectId)).find((x) => x.id === linkId)!;
   }
 
@@ -220,25 +160,16 @@ export class ProjectFileService extends WorkspaceBase {
     return (await this.list(actor, projectId)).find((x) => x.id === linkId)!;
   }
 
-  /** Remove do projeto; o conteúdo é excluído quando o arquivo não é usado em outro projeto. */
+  /** Remove do projeto (o vínculo). O arquivo continua em Arquivos; a exclusão é feita lá (lixeira e exclusão definitiva). */
   async remove(actor: Actor, projectId: string, linkId: string) {
     await this.tx(actor, async (tx) => {
       await this.loadProject(tx, actor, projectId, { writable: true });
       const { file } = await this.loadLink(tx, actor, projectId, linkId);
       await tx.delete(projectFiles).where(eq(projectFiles.id, linkId));
-      const other = await tx.select({ id: projectFiles.id }).from(projectFiles).where(and(eq(projectFiles.fileId, file.id), ne(projectFiles.projectId, projectId))).limit(1);
-      if (!other.length) {
-        let f: typeof files.$inferSelect | undefined = file;
-        while (f) {
-          await tx.update(files).set({ deletedAt: new Date() }).where(eq(files.id, f.id));
-          if (!f.previousVersionId) break;
-          [f] = await tx.select().from(files).where(eq(files.id, f.previousVersionId));
-        }
-      }
-      // Tarefas deixam de referenciar o arquivo removido.
+      // Tarefas do projeto deixam de referenciar o arquivo removido.
       const tasks = await tx.select({ id: workTasks.id, fileIds: workTasks.fileIds }).from(workTasks).where(eq(workTasks.projectId, projectId));
       for (const t of tasks) if (t.fileIds.includes(file.id)) await tx.update(workTasks).set({ fileIds: t.fileIds.filter((x) => x !== file.id) }).where(eq(workTasks.id, t.id));
-      await this.record(tx, actor, projectId, "file_removed", `Arquivo removido: ${file.name}.`, { fileId: file.id });
+      await this.record(tx, actor, projectId, "file_removed", `Arquivo removido do projeto: ${file.name} (continua em Arquivos).`, { fileId: file.id });
     });
   }
 
@@ -248,7 +179,8 @@ export class ProjectFileService extends WorkspaceBase {
       const [r] = await tx.select().from(files).where(and(eq(files.id, fileId), eq(files.workspaceId, actor.workspaceId)));
       return r;
     });
-    if (!f || f.deletedAt) throw new WorkspaceError("not_found", "Arquivo não encontrado.");
+    if (!f || f.deletedAt || f.purgedAt) throw new WorkspaceError("not_found", "Arquivo não encontrado.");
+    if ((f.scan as { verdict?: string }).verdict === "blocked" || f.status === "blocked") throw new WorkspaceError("forbidden", "Arquivo bloqueado pela verificação de segurança.");
     return { name: f.name, mimeType: f.mimeType, size: f.size, path: this.d.storage.localPath(f.storageKey), preview: previewOf(f.mimeType) };
   }
 }

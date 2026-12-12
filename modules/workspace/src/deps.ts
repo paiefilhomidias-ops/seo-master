@@ -4,6 +4,7 @@ import type { AgentCoreService } from "@seo-master/agent-core";
 import type { AgentDirectory, MarketplaceService } from "@seo-master/module-agents";
 import type { SigmaService } from "@seo-master/module-sigma";
 import type { TeamService } from "@seo-master/module-teams";
+import type { FileCore } from "@seo-master/files";
 import { projectActivity, projects, withUser, type Database, type Tx } from "@seo-master/db";
 import { WorkspaceError } from "./errors";
 
@@ -24,6 +25,8 @@ export type WorkspaceDeps = {
   teams: TeamService;
   directory: AgentDirectory;
   storage: WorkspaceStorage;
+  /** Núcleo de arquivos (validação de tipo real, segurança, cota, versões). */
+  fileCore: FileCore;
   log?: { error: (obj: unknown, msg?: string) => void };
 };
 

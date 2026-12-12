@@ -13,6 +13,7 @@ import { SigmaService } from "@seo-master/module-sigma";
 import { TeamService, teamContextPort } from "@seo-master/module-teams";
 import { asSystem, createDb, memoryEntries, users, withUser, workspaceMembers, workspaces, type DbHandle } from "@seo-master/db";
 import { eq } from "drizzle-orm";
+import { FileCore, LocalDiskStorage } from "@seo-master/files";
 import { WorkspaceService, type Actor, type WorkspaceStorage } from "../src";
 
 let h: DbHandle;
@@ -46,7 +47,7 @@ function setup(ai: FakeProvider) {
   const market = new MarketplaceService({ db: h.db, ai, credits, agentCore: core.core });
   const sigma = new SigmaService({ db: h.db, ai, directory: market.directory, credits, teams: teamContextPort, agentCore: core.core }, { error: () => {} });
   const teams = new TeamService({ db: h.db, ai, credits, sigma, directory: market.directory, agentCore: core.core });
-  const ws = new WorkspaceService({ db: h.db, core, sigma, marketplace: market, teams, directory: market.directory, storage, log: { error: () => {} } });
+  const ws = new WorkspaceService({ db: h.db, core, sigma, marketplace: market, teams, directory: market.directory, storage, fileCore: new FileCore({ db: h.db, storage: new LocalDiskStorage(root), reserveBytes: 0 }), log: { error: () => {} } });
   return { ws, market, core, teams };
 }
 

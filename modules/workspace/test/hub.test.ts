@@ -11,6 +11,7 @@ import { SigmaService } from "@seo-master/module-sigma";
 import { TeamService, teamContextPort } from "@seo-master/module-teams";
 import { asSystem, channels, createDb, notifications, users, withUser, workTasks, workspaceMembers, workspaces, ytaConnections, ytaVideos, type DbHandle } from "@seo-master/db";
 import { UpdateEditorialInput, UpdateProjectInput, UpdateWorkTaskInput } from "@seo-master/contracts";
+import { FileCore, LocalDiskStorage } from "@seo-master/files";
 import { WorkspaceService, addDays, todayIn, type Actor } from "../src";
 
 let h: DbHandle;
@@ -45,7 +46,7 @@ function setup(ai = new FakeProvider({ inputTokens: 500, outputTokens: 200 })) {
   const market = new MarketplaceService({ db: h.db, ai, credits, agentCore: core.core });
   const sigma = new SigmaService({ db: h.db, ai, directory: market.directory, credits, teams: teamContextPort, agentCore: core.core }, { error: () => {} });
   const teams = new TeamService({ db: h.db, ai, credits, sigma, directory: market.directory, agentCore: core.core });
-  const ws = new WorkspaceService({ db: h.db, core, sigma, marketplace: market, teams, directory: market.directory, storage: { localPath: (k) => join(mkdtempSync(join(tmpdir(), "x")), k), read: async () => Buffer.from(""), writeStream: async () => {} }, log: { error: () => {} } });
+  const ws = new WorkspaceService({ db: h.db, core, sigma, marketplace: market, teams, directory: market.directory, storage: { localPath: (k) => join(mkdtempSync(join(tmpdir(), "x")), k), read: async () => Buffer.from(""), writeStream: async () => {} }, fileCore: new FileCore({ db: h.db, storage: new LocalDiskStorage(mkdtempSync(join(tmpdir(), "x"))), reserveBytes: 0 }), log: { error: () => {} } });
   return { ws, market, core, ai };
 }
 const channel = (a: Actor, name: string) => withUser(h.db, a.userId, async (tx) => (await tx.insert(channels).values({ workspaceId: a.workspaceId, name, createdBy: a.userId }).returning())[0]!.id);

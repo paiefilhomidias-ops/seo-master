@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   agentConversations, asSystem, autoDevices, files, mktAdmins, projectFiles, projects, telegramLinks, users, withUser, workTasks, ytaConnections, type Database,
 } from "@seo-master/db";
+import { CreateFileLinkInput } from "@seo-master/contracts";
 import type { PlatformAdmins } from "@seo-master/module-marketing";
 import type { ProtectedRoute } from "@seo-master/module-security";
 
@@ -51,9 +52,54 @@ export function sensitiveRoutes(db: Database, admins: PlatformAdmins): Protected
           const [other] = await tx.select({ n: sql<number>`count(*)::int` }).from(projectFiles).where(and(eq(projectFiles.fileId, r.fileId), ne(projectFiles.projectId, id)));
           return {
             targetType: "project_file", targetId: sub, summary: `Excluir o arquivo "${r.name}" do projeto.`,
-            details: (other?.n ?? 0) > 0
-              ? ["O arquivo continua em outros projetos; aqui só o vínculo é removido."]
-              : ["O arquivo e as versões anteriores vão para a lixeira.", "O conteúdo é apagado do armazenamento em 30 dias."],
+            details: [
+              (other?.n ?? 0) > 0 ? "O arquivo continua em outros projetos; aqui só o vínculo é removido." : "Só o vínculo com o projeto é removido.",
+              "O arquivo continua em Arquivos (lá ele pode ir para a lixeira ou ser excluído definitivamente).",
+            ],
+          };
+        });
+      },
+    },
+    {
+      method: "POST", url: "/api/files/item/:id/purge", action: "file.purge",
+      describe: async (req, w) => {
+        const id = param(req, "id");
+        if (!id) return null;
+        return withUser(db, w.userId, async (tx) => {
+          const [f] = await tx.select({ name: files.name, version: files.version }).from(files).where(and(eq(files.id, id), eq(files.workspaceId, w.workspaceId), isNull(files.purgedAt)));
+          if (!f) return null;
+          return {
+            targetType: "file", targetId: id, summary: `Excluir definitivamente "${f.name}".`,
+            details: [`${count(f.version, "versão é apagada", "versões são apagadas")} do armazenamento, com as pré-visualizações.`, "Vínculos com projetos, tarefas, links e compartilhamentos são removidos; o arquivo sai do Knowledge Studio.", "Não é possível desfazer."],
+          };
+        });
+      },
+    },
+    {
+      method: "POST", url: "/api/files/trash/empty", action: "file.purge",
+      describe: async (_req, w) =>
+        withUser(db, w.userId, async (tx) => {
+          const [r] = await tx.select({ n: sql<number>`count(*)::int` }).from(files).where(and(eq(files.workspaceId, w.workspaceId), sql`${files.deletedAt} is not null`, isNull(files.purgedAt), isNull(files.supersededAt)));
+          return { targetType: "workspace", targetId: w.workspaceId, summary: "Esvaziar a lixeira de Arquivos.", details: [`${count(r?.n ?? 0, "arquivo é excluído", "arquivos são excluídos")} definitivamente, com todas as versões.`, "Não é possível desfazer."] };
+        }),
+    },
+    {
+      method: "POST", url: "/api/files/item/:id/links", action: "file.link",
+      describe: async (req, w) => {
+        const id = param(req, "id");
+        if (!id) return null;
+        // Pedido inválido não vira aprovação: a rota responde 400 com o motivo.
+        const b = CreateFileLinkInput.safeParse(req.body);
+        if (!b.success) return null;
+        return withUser(db, w.userId, async (tx) => {
+          const [f] = await tx.select({ name: files.name }).from(files).where(and(eq(files.id, id), eq(files.workspaceId, w.workspaceId)));
+          if (!f) return null;
+          return {
+            targetType: "file", targetId: id, summary: `Criar um link de compartilhamento para "${f.name}".`,
+            details: [
+              "Qualquer pessoa com o link poderá " + (b.data.permission === "download" ? "ver e baixar o arquivo." : "ver o arquivo (sem baixar)."),
+              `O link vale por ${b.data.days} dia(s) e pode ser revogado a qualquer momento.`,
+            ],
           };
         });
       },

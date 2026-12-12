@@ -523,7 +523,11 @@ export class ConversationService extends WorkspaceBase {
     let vision = false;
     for (const id of m.attachmentIds) {
       const f = fileMap.get(id);
-      if (!f || f.deletedAt) continue;
+      if (!f || f.deletedAt || f.purgedAt) continue;
+      if (!f.aiAccess || f.status === "blocked" || (f.scan as { verdict?: string }).verdict === "blocked") {
+        parts.push({ type: "text", text: `(Anexo "${f.name}" — o acesso da IA a este arquivo está desligado em Arquivos; conteúdo não lido)` });
+        continue;
+      }
       if (f.textExcerpt) parts.push({ type: "document", title: `Anexo "${f.name}"`, text: f.textExcerpt.slice(0, 50_000) });
       else if (binary && ["image/png", "image/jpeg", "image/gif", "image/webp"].includes(f.mimeType) && f.size <= MAX_IMAGE) {
         parts.push({ type: "image", mediaType: f.mimeType as "image/png", base64: (await this.d.storage.read(f.storageKey)).toString("base64") });

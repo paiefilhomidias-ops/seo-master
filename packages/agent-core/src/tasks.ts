@@ -1,3 +1,4 @@
+import { agentReadable } from "@seo-master/files";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { AgentTaskOutput, type CoreTaskDTO, type CoreTaskStatus } from "@seo-master/contracts";
 import { TASK_NOTE, renderTaskPrompt, type TaskContext } from "@seo-master/agents";
@@ -197,7 +198,8 @@ export class CoreTaskService {
       const { agent, ctx, inbox, allowed } = await this.tx(actor, async (tx) => {
         const agent = await this.resolve(tx, actor, claimed.agentSlug, claimed.projectId);
         const deps = claimed.dependsOn.length ? await tx.select().from(agentTasks).where(inArray(agentTasks.id, claimed.dependsOn)) : [];
-        const fileRows = claimed.fileIds.length ? await tx.select().from(files).where(and(inArray(files.id, claimed.fileIds), eq(files.workspaceId, actor.workspaceId))) : [];
+        // Só arquivos liberados para IA (e para este agente), verificados e processados.
+        const fileRows = claimed.fileIds.length ? await tx.select().from(files).where(and(inArray(files.id, claimed.fileIds), eq(files.workspaceId, actor.workspaceId), agentReadable(agent.def.slug))) : [];
         const [project] = claimed.projectId ? await tx.select().from(projects).where(eq(projects.id, claimed.projectId)) : [];
         const scopes = agent.def.contextScopes;
         const mem = await this.deps.memory.forAgent(tx, actor.workspaceId, { agentSlug: agent.def.slug, projectId: claimed.projectId, scopes: { agentMemory: scopes.includes("agent_memory"), shared: scopes.includes("shared_knowledge"), project: scopes.includes("project_directives") } });

@@ -3,6 +3,7 @@ import type { ContextSection } from "@seo-master/agents";
 import { channelGuidelinesFor, type MemoryService } from "@seo-master/agent-core";
 import { ProjectPreferences } from "@seo-master/contracts";
 import { agentTeamMembers, agentTeams, channels, files, projectFiles, projectTeams, workTasks, type Tx } from "@seo-master/db";
+import { agentReadable } from "@seo-master/files";
 import type { ProjectRow } from "./deps";
 
 /** Quem receberia o contexto: Assistente, Sigma ou agente contratado (com seus escopos de contexto). */
@@ -69,7 +70,7 @@ export async function projectSections(tx: Tx, memory: MemoryService, p: ProjectR
       .select({ name: files.name, excerpt: files.textExcerpt, category: projectFiles.category })
       .from(projectFiles)
       .innerJoin(files, eq(files.id, projectFiles.fileId))
-      .where(and(eq(projectFiles.projectId, p.id), eq(projectFiles.sharedWithAgents, true), isNull(files.deletedAt)))
+      .where(and(eq(projectFiles.projectId, p.id), eq(projectFiles.sharedWithAgents, true), isNull(files.deletedAt), agentReadable(reader.kind === "hired" ? reader.slug : null)))
       .limit(30);
     const readable = rows.filter((r) => r.excerpt);
     nFiles = readable.length;

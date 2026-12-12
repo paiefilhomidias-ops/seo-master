@@ -40,6 +40,8 @@ import { accountInfo, integrationsFor } from "./account";
 import { sensitiveRoutes } from "./sensitive";
 import type { Config } from "./config";
 import { registerFileRoutes } from "./files";
+import { FileCore } from "@seo-master/files";
+import { FileService, registerFilesRoutes, registerSharedLinkRoutes } from "@seo-master/module-files";
 import { LocalDiskStorage, type FileStorage, type MediaStorage } from "./storage";
 import { integrationProbes } from "./integration-probes";
 
@@ -167,14 +169,32 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const teams = new TeamService({ db: handle.db, ai, credits, sigma, directory: marketplace.directory, agentCore });
   // Shorts Architect: mídia pesada em streaming + render assíncrono com ffmpeg.
   const media: MediaStorage = "writeStream" in storage ? (storage as MediaStorage) : new LocalDiskStorage(join(config.DATA_DIR, "uploads"));
+  // File & Storage (Bloco 30): todo envio passa pelo núcleo (tipo real, segurança, cota do plano, deduplicação, versões).
+  const fileCore = new FileCore({
+    db: handle.db, storage: media, log: app.log,
+    quota: (tx, ws) => credits.storageQuota(tx, ws),
+    clamd: config.CLAMAV_HOST ? { host: config.CLAMAV_HOST, port: config.CLAMAV_PORT } : null,
+  });
   const shorts = new ShortsService({ db: handle.db, ai, credits, directory, sigma, storage: media, workDir: join(config.DATA_DIR, "work"), log: app.log, agentCore });
   // Projects & AI Workspace: projetos, conversas, arquivos, tarefas, agenda, notificações e busca.
-  const workspace = new WorkspaceService({ db: handle.db, core: agentCoreService, sigma, marketplace, teams, directory, storage: media, log: app.log });
+  const workspace = new WorkspaceService({ db: handle.db, core: agentCoreService, sigma, marketplace, teams, directory, storage: media, fileCore, log: app.log });
   // Channel Architect: identidade, estratégia e diretrizes de canais (YouTube Data API oficial, se configurada).
   const channelsService = new ChannelService({ db: handle.db, core: agentCoreService, directory, storage: media, youtube: new YouTubeDataClient({ apiKey: config.YOUTUBE_API_KEY }), log: app.log });
   // Visual Production Studio: geração (Gemini/vetor), Asset Creator, composição e clipe de profundidade.
   const visual = new VideoStudioService({ db: handle.db, core: agentCoreService, credits, image, storage: media, log: app.log });
-  const knowledge = new KnowledgeService({ db: handle.db, core: agentCoreService, storage: media, web: overrides.web, log: app.log });
+  const knowledge = new KnowledgeService({ db: handle.db, core: agentCoreService, storage: media, files: fileCore, web: overrides.web, log: app.log });
+  // Nova versão reindexa as fontes do Knowledge Studio; arquivo excluído sai do índice.
+  fileCore.on({
+    version: (a, oldId, newId) => knowledge.onFileVersion(a, oldId, newId),
+    removed: async (a, id) => { if (a) await knowledge.onFileRemoved(a, id); },
+  });
+  const fileService = new FileService({
+    db: handle.db, core: fileCore, storage: media, appUrl: config.APP_PUBLIC_URL ?? null,
+    integrations: {
+      toProject: (a, projectId, fileId) => workspace.files.attach(a, projectId, [fileId]),
+      toKnowledge: (a, libraryId, fileId) => knowledge.addExistingFile(a, libraryId, fileId, ""),
+    },
+  });
   const voice = new VoiceoverService({
     db: handle.db, tts, credits, storage: media, log: app.log, core: agentCoreService,
     integrations: { addToVideo: (a, videoId, fileId) => visual.addAudioFile(a, videoId, fileId, "narration"), addToShort: (a, shortId, fileId) => shorts.addGeneratedAudio(a, shortId, fileId) },
@@ -319,13 +339,9 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     await approvals.expire();
     await approvals.purge();
     await privacy.purge();
-    const trash = await asSystem(handle.db, (tx) =>
-      tx.select({ id: filesTable.id, key: filesTable.storageKey }).from(filesTable).where(and(isNotNull(filesTable.deletedAt), isNull(filesTable.purgedAt), lt(filesTable.deletedAt, new Date(Date.now() - 30 * 86_400_000)))).limit(500),
-    );
-    for (const f of trash) {
-      await media.remove(f.key).catch(() => undefined);
-      await asSystem(handle.db, (tx) => tx.update(filesTable).set({ purgedAt: new Date() }).where(eq(filesTable.id, f.id)));
-    }
+    // Lixeira com mais de 30 dias: exclusão definitiva com contagem de referências (conteúdo idêntico compartilhado).
+    await fileCore.purgeExpired();
+    await fileService.expireUploads();
   };
   const retentionTimer = overrides.background === false ? null : setInterval(() => void retention().catch((err) => app.log.error({ err }, "segurança: retenção")), 6 * 3_600_000);
   retentionTimer?.unref();
@@ -393,6 +409,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       step("spyseo", "Coletas do SpySEO", spyJobs);
       step("analytics", "Sincronizações do YouTube Analytics", ytaJobs);
       step("automation", "Automações", autoJobs);
+      const fileJobs = await fileCore.resume();
+      step("files", "Processamento de arquivos", fileJobs);
       const boot = await recovery.run("boot");
       if (boot && !boot.ok) app.log.warn({ results: boot.results.filter((r) => !r.ok) }, "recuperação no início com falhas");
       recovery.start(app.log);
@@ -411,6 +429,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   }
   // Encerramento ordenado: para eventos, espera o motor e só então fecha o banco.
   app.addHook("onClose", async () => {
+    fileCore.stop();
     if (billingTimer) clearInterval(billingTimer);
     if (retentionTimer) clearInterval(retentionTimer);
     await privacy.idle();
@@ -495,6 +514,9 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   registerTelegramWebhook(app, { service: telegram });
   // Dispositivos da automação: autenticados por token Bearer (fora da sessão por cookie).
   registerAutomationDeviceRoutes(app, { service: automation });
+  // Links de compartilhamento de arquivos: públicos (sem sessão), com validade, revogação e limite por IP.
+  const sharedLinkLimiter = new RequestLimiter(120, 60_000);
+  await app.register(async (pub) => registerSharedLinkRoutes(pub, { service: fileService, limiter: async (req) => sharedLinkLimiter.take(reqIp(req) ?? req.ip).allowed }), { prefix: "/api" });
   // Webhook do Stripe: fora da sessão, verificado pela assinatura (corpo bruto).
   registerStripeWebhook(app, { service: plans });
 
@@ -547,7 +569,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
         };
       });
       registerAccountRoutes(api, securityDeps);
-      registerFileRoutes(api, { db: handle.db, storage, getSession });
+      registerFileRoutes(api, { db: handle.db, storage, core: fileCore, getSession });
+      registerFilesRoutes(api, { service: fileService, getActor: getSession, quota: (a) => withUser(handle.db, a.userId, (tx) => credits.storageQuota(tx, a.workspaceId)) });
       registerIdeaRoutes(api, { service: new IdeaService({ db: handle.db, ai, files: storage, credits, agentCore }), getActor: getSession });
       registerMarketplaceRoutes(api, { service: marketplace, getActor: getSession });
       registerStudioRoutes(api, { studio, workflows: workflowService, getActor: getSession });

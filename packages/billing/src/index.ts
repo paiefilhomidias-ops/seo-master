@@ -238,7 +238,9 @@ export class CreditService implements CreditGate {
       .where(and(eq(usageEvents.workspaceId, workspaceId), sql`${usageEvents.createdAt} >= ${since}`))
       .groupBy(usageEvents.resource);
     const n = (rs: string[]) => counts.filter((c) => c.resource && rs.includes(c.resource)).reduce((s, c) => s + c.n, 0);
-    const [st] = await tx.select({ b: sql<number>`coalesce(sum(${files.size}), 0)::float8` }).from(files).where(eq(files.workspaceId, workspaceId));
+    // Espaço ocupado de verdade: conteúdo idêntico conta uma vez; arquivos excluídos definitivamente não contam.
+    const stR = (await tx.execute(sql`select coalesce(sum(s.size), 0)::float8 as b from (select distinct on (storage_key) size from ${files} where workspace_id = ${workspaceId}::uuid and purged_at is null) s`)) as unknown as { rows?: { b: number }[] } | { b: number }[];
+    const st = (Array.isArray(stR) ? stR : (stR.rows ?? []))[0];
     const [pr] = await tx.select({ n: sql<number>`count(*)::int` }).from(projects).where(and(eq(projects.workspaceId, workspaceId), ne(projects.status, "cancelled")));
     const [ag] = await tx.select({ n: sql<number>`count(*)::int` }).from(agentHires).where(and(eq(agentHires.workspaceId, workspaceId), eq(agentHires.status, "active")));
     const used: Record<keyof PlanLimits, number> = {
@@ -252,6 +254,14 @@ export class CreditService implements CreditGate {
       activeAgents: ag?.n ?? 0,
     };
     return (Object.keys(LIMIT_LABEL) as (keyof PlanLimits)[]).map((k) => ({ key: k, label: LIMIT_LABEL[k], used: used[k], max: a.exempt ? null : lim[k] }));
+  }
+
+  /** Limite de armazenamento do plano (bytes); null = sem limite (plano sem teto ou conta do proprietário). */
+  async storageQuota(tx: Tx, workspaceId: string) {
+    const a = await this.account(tx, workspaceId);
+    const lim = PlanLimits.parse(a.plan.limits ?? {});
+    const mb = a.exempt ? null : (lim.storageMb ?? null);
+    return { limitBytes: mb === null ? null : mb * 1_048_576, exempt: a.exempt, planName: a.plan.name };
   }
 
   /** Alternativas permitidas quando algo é bloqueado (planos com mais capacidade, pacotes, renovação). */

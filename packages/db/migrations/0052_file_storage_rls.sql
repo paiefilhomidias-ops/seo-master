@@ -5,7 +5,8 @@
 --    (asSystem) e entrega só o arquivo concedido.
 --  * Links: só o hash do token é guardado; validade obrigatória.
 -- =====================================================================
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_user;
+-- Só as tabelas novas (tabelas com acesso revogado de propósito, como códigos de pareamento, continuam fechadas).
+GRANT SELECT, INSERT, UPDATE, DELETE ON file_folders, file_grants, file_links, file_uploads, file_events TO app_user;
 --> statement-breakpoint
 DO $$
 DECLARE t text;

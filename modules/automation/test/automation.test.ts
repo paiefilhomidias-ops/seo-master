@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { FileCore, LocalDiskStorage } from "@seo-master/files";
 import { createWriteStream, mkdirSync, mkdtempSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -52,7 +53,7 @@ function setup(ai: FakeProvider) {
       await pipeline(s, createWriteStream(join(dir, k)));
     },
   };
-  const ws = new WorkspaceService({ db: h.db, core, sigma, marketplace: market, teams, directory: market.directory, storage, log: { error: () => {} } });
+  const ws = new WorkspaceService({ db: h.db, core, sigma, marketplace: market, teams, directory: market.directory, storage, fileCore: new FileCore({ db: h.db, storage: new LocalDiskStorage(dir), reserveBytes: 0 }), log: { error: () => {} } });
   const svc = new AutomationService({ db: h.db, core, directory: market.directory, workspace: ws, log: { error: () => {} }, leaseSeconds: 60 });
   return { svc, ws, market, storage };
 }

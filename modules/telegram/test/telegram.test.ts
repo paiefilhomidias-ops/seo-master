@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { FileCore, LocalDiskStorage } from "@seo-master/files";
+import { minimalPdf } from "../../../packages/files/test/fixtures";
 import { createWriteStream, mkdirSync, mkdtempSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -118,7 +120,7 @@ function setup(ai: FakeProvider, opts: { appUrl?: string } = {}) {
       await pipeline(s, createWriteStream(join(dir, k)));
     },
   };
-  const ws = new WorkspaceService({ db: h.db, core, sigma, marketplace: market, teams, directory: market.directory, storage, log: { error: () => {} } });
+  const ws = new WorkspaceService({ db: h.db, core, sigma, marketplace: market, teams, directory: market.directory, storage, fileCore: new FileCore({ db: h.db, storage: new LocalDiskStorage(dir), reserveBytes: 0 }), log: { error: () => {} } });
   const tg = new FakeTelegram();
   const svc = new TelegramService(
     {
@@ -311,7 +313,7 @@ describe("Telegram AI — chat, agentes e arquivos", () => {
     // Arquivo com legenda: guardado com segurança e enviado ao agente atual (Sigma).
     await say(7001, "/agents");
     await press(7001, tg.button(7001, "Sigma Agent"));
-    tg.files.set("F1", { path: "documents/roteiro.pdf", data: Buffer.from("%PDF-1.4\n% teste\n") });
+    tg.files.set("F1", { path: "documents/roteiro.pdf", data: minimalPdf("Roteiro do episodio") });
     await say(7001, "", { text: undefined, caption: "Revise o anexo", document: { file_id: "F1", file_unique_id: "u1", file_name: "roteiro.pdf", mime_type: "application/pdf" } });
     expect(tg.texts(7001).at(-1)).toContain("li o arquivo");
     const stored = await asSystem(h.db, (t) => t.select().from(files).where(and(eq(files.workspaceId, A.workspaceId), eq(files.name, "roteiro.pdf"))));
@@ -319,7 +321,7 @@ describe("Telegram AI — chat, agentes e arquivos", () => {
     // Conteúdo que não corresponde ao tipo: recusado.
     tg.files.set("F2", { path: "documents/falso.pdf", data: Buffer.from("MZ executável") });
     await say(7001, "", { text: undefined, document: { file_id: "F2", file_unique_id: "u2", file_name: "falso.pdf", mime_type: "application/pdf" } });
-    expect(tg.texts(7001).at(-1)).toContain("não corresponde ao tipo");
+    expect(tg.texts(7001).at(-1)).toMatch(/Conteúdo recusado: o arquivo é um exe/);
     // Acima do limite da Bot API: nem baixa.
     tg.files.set("F3", { path: "videos/grande.mp4", data: Buffer.from("x"), size: 30 * 1024 * 1024 });
     await say(7001, "", { text: undefined, video: { file_id: "F3", file_unique_id: "u3", file_size: 30 * 1024 * 1024, duration: 10 } });

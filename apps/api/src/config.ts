@@ -65,6 +65,9 @@ const Env = z.object({
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
   SEO_MASTER_AI_MODEL: z.string().default("claude-opus-5-5"),
   MAX_UPLOAD_MB: z.coerce.number().default(25),
+  /** Antivírus opcional (ClamAV/clamd, protocolo INSTREAM). Sem ele, a verificação estrutural do SEO Master continua ativa. */
+  CLAMAV_HOST: z.string().optional(),
+  CLAMAV_PORT: z.coerce.number().int().default(3310),
   /** Restaura uma cópia de segurança do banco embarcado na inicialização (só com a pasta do banco vazia). */
   DB_RESTORE_FILE: z.string().optional(),
 });

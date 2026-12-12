@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +16,7 @@ import {
 } from "@seo-master/db";
 import { ExtractError, extractFile, htmlToText, kindOf, SUPPORTED } from "./extract";
 import { FetchError, safeFetch, type SafeFetchDeps } from "./fetch";
+import { IntakeError, type FileCore } from "@seo-master/files";
 
 export type Actor = { userId: string; workspaceId: string };
 export interface KnowledgeStorage {
@@ -23,7 +24,7 @@ export interface KnowledgeStorage {
   localPath(key: string): string;
   writeStream(key: string, stream: Readable): Promise<void>;
 }
-export type KnowledgeDeps = { db: Database; core: AgentCoreService; storage: KnowledgeStorage; web?: SafeFetchDeps; log?: { error: (o: unknown, m?: string) => void }; concurrency?: number };
+export type KnowledgeDeps = { db: Database; core: AgentCoreService; storage: KnowledgeStorage; /** Núcleo de arquivos: todo envio passa pela validação de tipo real, segurança e cota. */ files: FileCore; web?: SafeFetchDeps; log?: { error: (o: unknown, m?: string) => void }; concurrency?: number };
 
 export type KnowledgeErrorCode = "not_found" | "conflict" | "validation_error" | "unavailable" | "insufficient_credits";
 export class KnowledgeError extends Error {
@@ -216,19 +217,34 @@ export class KnowledgeService {
     return sid;
   }
 
-  async uploadSource(a: Actor, libraryId: string, input: { stream: Readable; name: string; mimeType: string; truncated: () => boolean }, category: string) {
+  /** Envio validado pelo núcleo de arquivos (tipo real, segurança, cota); o arquivo também aparece em Arquivos. */
+  private async ingest(a: Actor, input: { stream: Readable; name: string; mimeType: string; truncated: () => boolean }) {
     if (!kindOf(input.name, input.mimeType)) throw new KnowledgeError("validation_error", `Formato não suportado. Use ${SUPPORTED}.`);
+    try {
+      return await this.d.files.ingest(a, input, { origin: "knowledge" });
+    } catch (e) {
+      if (e instanceof IntakeError) throw new KnowledgeError(e.reason === "unavailable" ? "unavailable" : "validation_error", e.message);
+      throw e;
+    }
+  }
+
+  async uploadSource(a: Actor, libraryId: string, input: { stream: Readable; name: string; mimeType: string; truncated: () => boolean }, category: string) {
     await this.tx(a, (tx) => this.loadLib(tx, a, libraryId));
-    const fileId = randomUUID();
-    const key = `${a.workspaceId}/${fileId}`;
-    await this.d.storage.writeStream(key, input.stream);
-    if (input.truncated()) throw new KnowledgeError("validation_error", `Arquivo acima de ${KB_LIMITS.fileMB} MB.`);
-    const { readFile } = await import("node:fs/promises");
-    const buf = await readFile(this.d.storage.localPath(key));
-    const name = input.name.replace(/[\\/\0]/g, "_").slice(0, 200) || "arquivo";
-    await this.tx(a, (tx) => tx.insert(files).values({ id: fileId, workspaceId: a.workspaceId, uploadedBy: a.userId, name, mimeType: input.mimeType || "application/octet-stream", size: buf.length, storageKey: key, sha256: createHash("sha256").update(buf).digest("hex") }));
-    const sid = await this.newSource(a, libraryId, { kind: "file", title: name, category, fileId, mimeType: input.mimeType });
+    const f = await this.ingest(a, input);
+    const sid = await this.newSource(a, libraryId, { kind: "file", title: f.name, category, fileId: f.id, mimeType: f.mimeType });
     return this.getSource(a, sid);
+  }
+
+  /** Nova versão do arquivo no gerenciador: as fontes que usam o arquivo são reindexadas com o novo conteúdo. */
+  async onFileVersion(a: Actor, oldFileId: string, newFileId: string) {
+    const ids = await this.tx(a, async (tx) => (await tx.select({ id: kbSources.id }).from(kbSources).where(and(eq(kbSources.fileId, oldFileId), eq(kbSources.workspaceId, a.workspaceId), isNull(kbSources.removedAt)))).map((r) => r.id));
+    for (const id of ids) await this.replaceSource(a, id, { fileId: newFileId, note: "Nova versão do arquivo (Arquivos)" });
+  }
+
+  /** Arquivo excluído no gerenciador: as fontes saem do índice (o histórico é mantido). */
+  async onFileRemoved(a: Actor, fileId: string) {
+    const ids = await this.tx(a, async (tx) => (await tx.select({ id: kbSources.id }).from(kbSources).where(and(eq(kbSources.fileId, fileId), eq(kbSources.workspaceId, a.workspaceId), isNull(kbSources.removedAt)))).map((r) => r.id));
+    for (const id of ids) await this.removeSource(a, id);
   }
 
   /** Arquivo que já está nos projetos/AI Workspace: referenciado, sem cópia. */
@@ -314,20 +330,17 @@ export class KnowledgeService {
   }
 
   /** Substituir (novo arquivo, novo link ou novo texto): nova versão; a anterior sai do índice. */
-  async replaceSource(a: Actor, id: string, input: { text?: string; url?: string; upload?: { stream: Readable; name: string; mimeType: string; truncated: () => boolean }; note: string }) {
-    let fileId: string | null = null;
+  async replaceSource(a: Actor, id: string, input: { text?: string; url?: string; upload?: { stream: Readable; name: string; mimeType: string; truncated: () => boolean }; fileId?: string; note: string }) {
+    let fileId: string | null = input.fileId ?? null;
     let mime: string | null = null;
     if (input.upload) {
-      if (!kindOf(input.upload.name, input.upload.mimeType)) throw new KnowledgeError("validation_error", `Formato não suportado. Use ${SUPPORTED}.`);
-      fileId = randomUUID();
-      const key = `${a.workspaceId}/${fileId}`;
-      await this.d.storage.writeStream(key, input.upload.stream);
-      if (input.upload.truncated()) throw new KnowledgeError("validation_error", `Arquivo acima de ${KB_LIMITS.fileMB} MB.`);
-      const { readFile } = await import("node:fs/promises");
-      const buf = await readFile(this.d.storage.localPath(key));
-      mime = input.upload.mimeType;
-      const name = input.upload.name.replace(/[\\/\0]/g, "_").slice(0, 200);
-      await this.tx(a, (tx) => tx.insert(files).values({ id: fileId!, workspaceId: a.workspaceId, uploadedBy: a.userId, name, mimeType: mime || "application/octet-stream", size: buf.length, storageKey: key, sha256: createHash("sha256").update(buf).digest("hex") }));
+      const f = await this.ingest(a, input.upload);
+      fileId = f.id;
+      mime = f.mimeType;
+    } else if (fileId) {
+      const [f] = await this.tx(a, (tx) => tx.select().from(files).where(and(eq(files.id, fileId!), eq(files.workspaceId, a.workspaceId), isNull(files.deletedAt))));
+      if (!f) throw new KnowledgeError("not_found", "Arquivo não encontrado.");
+      mime = f.mimeType;
     }
     const jobId = await this.tx(a, async (tx) => {
       const s = await this.loadSource(tx, a, id);

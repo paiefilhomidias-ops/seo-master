@@ -12,6 +12,7 @@ import { AgentCoreService, chunkBlocks, knowledgeFor, recordAgentDeliverable } f
 import { CreditService } from "@seo-master/billing";
 import { agentHires, asSystem, createDb, kbQueries, projects, users, withUser, workspaceMembers, workspaces, type DbHandle } from "@seo-master/db";
 import { MarketplaceService } from "@seo-master/module-agents";
+import { FileCore, LocalDiskStorage } from "@seo-master/files";
 import { KnowledgeService, isPrivateAddress, type Actor, type KnowledgeStorage } from "../src";
 
 let h: DbHandle;
@@ -52,7 +53,9 @@ function makePdf(pages: string[]) {
   out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<</Size ${objs.length + 1}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF\n`;
   return Buffer.from(out, "latin1");
 }
-function zipDir(files: Record<string, string>) {
+function zipDir(files0: Record<string, string>) {
+  // Pacote OOXML real: sempre tem [Content_Types].xml.
+  const files = { "[Content_Types].xml": '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>', ...files0 };
   const dir = mkdtempSync(join(tmpdir(), "zip-"));
   for (const [k, v] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, k)), { recursive: true });
@@ -88,7 +91,7 @@ function setup(ai = new FakeProvider({ inputTokens: 400, outputTokens: 200 })) {
   const credits = new CreditService(h.db);
   const market = new MarketplaceService({ db: h.db, ai, credits });
   const core = new AgentCoreService({ db: h.db, ai, credits, resolver: market.directory, configured: { anthropic: true }, retry: { attempts: 1, baseDelayMs: 0 }, health: new ProviderHealth({ threshold: 1000 }), log: { error: () => {} } });
-  return { svc: new KnowledgeService({ db: h.db, core, storage, web, log: { error: () => {} } }), ai };
+  return { svc: new KnowledgeService({ db: h.db, core, storage, files: new FileCore({ db: h.db, storage: new LocalDiskStorage(root), reserveBytes: 0, background: false }), web, log: { error: () => {} } }), ai };
 }
 const up = (name: string, buf: Buffer, mimeType: string) => ({ stream: Readable.from([buf]), name, mimeType, truncated: () => false });
 
