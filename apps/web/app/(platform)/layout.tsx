@@ -1,12 +1,17 @@
-import { AppShell } from "@seo-master/ui";
+import { AppShell, PageMetaProvider } from "@seo-master/ui";
+import { GlobalHeader } from "@/components/GlobalHeader";
 import { PlatformNotice } from "@/components/PlatformNotice";
 import { PlatformSidebar } from "@/components/PlatformSidebar";
+import { ViewPreferences } from "@/components/ViewPreferences";
 
 export default function PlatformLayout({ children }: { children: React.ReactNode }) {
   return (
-    <AppShell sidebar={<PlatformSidebar />}>
-      <PlatformNotice />
-      {children}
-    </AppShell>
+    <PageMetaProvider>
+      <ViewPreferences />
+      <AppShell sidebar={<PlatformSidebar />} header={<GlobalHeader />}>
+        <PlatformNotice />
+        {children}
+      </AppShell>
+    </PageMetaProvider>
   );
 }

@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ActionMenu, Badge, Button, Card, ConfirmDialog, Dialog, EmptyState, ErrorState, Field, InlineAlert, Input, LoadingState, TabPanel, Tabs, apiRequest, cn, errorMessage } from "@seo-master/ui";
+import { ActionMenu, Badge, Button, Card, ConfirmDialog, Dialog, EmptyState, ErrorState, Field, InlineAlert, Input, LoadingState, TabPanel, Tabs, apiRequest, cn, errorMessage, usePageMeta, type Crumb } from "@seo-master/ui";
 import { Archive, ArchiveRestore, Bot, Copy, History, Plus, Sigma, Sparkles, Trash2, Users } from "@seo-master/ui/icons";
 import type { HireSummaryDTO, ProjectDetailDTO } from "@seo-master/contracts";
-import { useAnalysis, useConversations, useHistory, useProject, useTasks, useTeamsList, useWsMutation, wsApi } from "./api";
+import { useAnalysis, useConversation, useConversations, useHistory, useProject, useTasks, useTeamsList, useWsMutation, wsApi } from "./api";
 import { ProjectFields, toProjectInput, type ProjectForm } from "./ConversationDialogs";
 import { ConversationView } from "./ConversationView";
 import { FilesPanel } from "./FilesPanel";
@@ -30,6 +30,18 @@ export function ProjectPage({ projectId, tab, conversationId, Link, onNavigate }
   const project = useProject(projectId);
   const base = `/projetos/${projectId}`;
   const go = (t: ProjectTab, extra = "") => onNavigate(`${base}?tab=${t}${extra}`);
+  // Trilha no cabeçalho global: Projetos › Projeto › Área › Conversa (agente).
+  const conv = useConversation(tab === "chats" ? conversationId : null);
+  const tabLabel = TABS.find((t) => t.id === tab)?.label ?? "";
+  const crumbs: Crumb[] | null = project.data
+    ? [
+        { label: "Projetos", href: "/projetos" },
+        { label: project.data.name, href: base },
+        ...(tab === "visao" ? [] : [{ label: tabLabel, href: conv.data ? `${base}?tab=${tab}` : undefined }]),
+        ...(conv.data ? [{ label: `${conv.data.title} · ${conv.data.agent.name}` }] : []),
+      ]
+    : null;
+  usePageMeta(crumbs ? { title: project.data!.name, breadcrumbs: crumbs } : null);
   useEffect(() => {
     void document.getElementById(`tab-${tab}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [tab]);

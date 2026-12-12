@@ -28,7 +28,7 @@ const B = 'http://localhost:3100';
 
   await step('navegação, status do provedor e nova narração com divisão automática', async () => {
     await p.goto(B + '/', { waitUntil: 'networkidle' });
-    await p.getByRole('link', { name: 'Voiceover Architect' }).click();
+    await p.getByRole('link', { name: 'Voiceover Studio' }).click();
     await p.waitForURL(/\/narracao$/);
     await p.getByTestId('voice-status').getByText(/conectada/).waitFor();
     await p.getByText('Nenhuma narração').waitFor();

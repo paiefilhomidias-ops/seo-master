@@ -4,7 +4,7 @@
  * Para adicionar um ícone: inclua-o nesta lista.
  */
 export {
-  Activity, ArrowRight, ArrowUp, BarChart3, Bell, Bot, Calendar, Check, ChevronDown, ChevronRight,
+  Activity, ArrowRight, ArrowUp, ArrowDown, BarChart3, Bell, Bot, Calendar, Check, ChevronDown, ChevronRight,
   Clapperboard, Copy, Eye, FileText, Film, FolderKanban, Home, Lightbulb, LayoutDashboard, Mic,
   MessageSquare, Network, Plus, Search, Send, Settings, Shield, Sparkles, Target, TrendingUp,
   Users, Workflow, X, MonitorPlay, Briefcase, Radar, Wand2, Layers, Palette, AudioLines,
@@ -42,4 +42,16 @@ export {
   FolderOpen,
   Tag,
   ShieldAlert,
+  PlugZap,
+  SearchX,
+  ShieldQuestion,
+  Command,
+  Store,
+  StarOff,
+  LogOut,
+  User,
+  CornerDownLeft,
+  ArrowUpDown,
+  BookOpen,
+  Video,
 } from "lucide-react";

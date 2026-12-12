@@ -49,13 +49,15 @@ export type AppShellProps = {
   children: ReactNode;
   /** Barra superior exibida apenas no mobile (além do botão de menu). */
   mobileTitle?: ReactNode;
+  /** Cabeçalho global (todas as larguras). No mobile, o botão de menu fica à esquerda dele. */
+  header?: ReactNode;
 };
 
 /**
  * Estrutura base de todas as telas autenticadas:
  * sidebar recolhível no desktop, gaveta no mobile, área principal fluida.
  */
-export function AppShell({ sidebar, children, mobileTitle }: AppShellProps) {
+export function AppShell({ sidebar, children, mobileTitle, header }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -84,6 +86,9 @@ export function AppShell({ sidebar, children, mobileTitle }: AppShellProps) {
 
   return (
     <SidebarContext.Provider value={value}>
+      <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-ink-800 focus:px-3 focus:py-2 focus:text-sm focus:text-fg focus:shadow-focus">
+        Pular para o conteúdo
+      </a>
       <div className="flex h-dvh overflow-hidden bg-ink-950">
         {/* Desktop */}
         <aside
@@ -109,11 +114,20 @@ export function AppShell({ sidebar, children, mobileTitle }: AppShellProps) {
         )}
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3 md:hidden">
-            <IconButton label="Abrir menu" icon={<Menu size={18} />} onClick={() => setMobileOpen(true)} />
-            {mobileTitle ?? <Logo size="sm" />}
-          </header>
-          <main className="relative min-h-0 flex-1 overflow-y-auto">{children}</main>
+          {header ? (
+            <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-ink-950 px-3 md:px-4">
+              <span className="md:hidden">
+                <IconButton label="Abrir menu" icon={<Menu size={18} />} onClick={() => setMobileOpen(true)} />
+              </span>
+              <div className="flex min-w-0 flex-1 items-center gap-2">{header}</div>
+            </header>
+          ) : (
+            <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-3 md:hidden">
+              <IconButton label="Abrir menu" icon={<Menu size={18} />} onClick={() => setMobileOpen(true)} />
+              {mobileTitle ?? <Logo size="sm" />}
+            </header>
+          )}
+          <main id="conteudo" tabIndex={-1} className="relative min-h-0 flex-1 overflow-y-auto focus:outline-none">{children}</main>
         </div>
       </div>
     </SidebarContext.Provider>

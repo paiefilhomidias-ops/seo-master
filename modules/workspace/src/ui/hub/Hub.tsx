@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { STATUS_CATEGORIES, STATUS_CATEGORY_LABEL, type StatusCategory } from "@seo-master/contracts";
+import { NOTIFICATION_CATEGORIES, NOTIFICATION_CATEGORY_LABELS, STATUS_CATEGORIES, STATUS_CATEGORY_LABEL, type NotificationCategory, type StatusCategory } from "@seo-master/contracts";
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, InlineAlert, Input, LoadingState, Tabs, cn, errorMessage } from "@seo-master/ui";
 import { AlertTriangle, Bell, CalendarDays, Clock, Folder, GanttChart, Kanban, LayoutGrid, List, ListChecks, Plus, Search, Settings, Sparkles, Tv } from "@seo-master/ui/icons";
 import { dmy, hubApi, useHubMutation, useSettings, useStatuses, type TaskFilters } from "./api";
@@ -111,23 +111,25 @@ function ProjectCalendar({ projectId, onOpen }: { projectId?: string; onOpen: (i
 }
 
 /* ---------------- Notificações ---------------- */
-const KINDS = [["", "Todas"], ["task_due", "Prazos"], ["reminder", "Lembretes"], ["agent_task", "Agentes"], ["task_", "Tarefas"], ["sigma_", "Sigma e projetos"]] as const;
 function NotificationsView() {
   const [unread, setUnread] = useState(false);
-  const [kind, setKind] = useState("");
+  const [kind, setKind] = useState<NotificationCategory | "">("");
   const [limit, setLimit] = useState(50);
   const settings = useSettings();
-  const q = useQuery({ queryKey: ["hub", "notifications", unread, kind, limit], queryFn: () => hubApi.notifications({ unread: unread ? "1" : undefined, kind: kind || undefined, limit }) });
+  const q = useQuery({ queryKey: ["hub", "notifications", unread, kind, limit], queryFn: () => hubApi.notifications({ unread: unread ? "1" : undefined, category: kind || undefined, limit }) });
   const mark = useHubMutation((p: { ids?: string[]; all?: boolean }) => hubApi.markRead(p));
   const ch = settings.data?.notificationChannels;
   return (
     <div className="flex flex-col gap-3" data-testid="notifications">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="flex flex-wrap items-end gap-2">
-          <Field id="nt-kind" label="Tipo" className="w-48"><Sel id="nt-kind" value={kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Sel></Field>
+          <Field id="nt-kind" label="Categoria" className="w-52"><Sel id="nt-kind" value={kind} onChange={(e) => setKind(e.target.value as NotificationCategory | "")}><option value="">Todas</option>{NOTIFICATION_CATEGORIES.map((c) => <option key={c} value={c}>{NOTIFICATION_CATEGORY_LABELS[c].label}</option>)}</Sel></Field>
           <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" checked={unread} onChange={(e) => setUnread(e.target.checked)} />Só não lidas</label>
         </div>
-        <Button size="sm" variant="ghost" loading={mark.isPending} onClick={() => mark.mutate({ all: true })}>Marcar todas como lidas</Button>
+        <div className="flex items-center gap-2">
+          <a href="/conta?aba=preferencias#notificacoes" className="text-xs text-fg-muted underline-offset-2 hover:text-fg hover:underline">Preferências de notificação</a>
+          <Button size="sm" variant="ghost" loading={mark.isPending} onClick={() => mark.mutate({ all: true })}>Marcar todas como lidas</Button>
+        </div>
       </div>
       {ch && <p className="text-[11px] text-fg-subtle">Avisos aparecem aqui, na plataforma. Telegram: {ch.telegram.configured ? "ativo" : `não configurado (${ch.telegram.reason})`}. E-mail: {ch.email.configured ? "ativo" : `não configurado (${ch.email.reason})`}</p>}
       {q.isLoading ? <LoadingState /> : q.isError ? <ErrorState description={errorMessage(q.error)} /> : !q.data!.length ? <EmptyState icon={<Bell size={20} />} title="Nenhuma notificação" description="Prazos, lembretes, resultados de agentes e aprovações aparecem aqui." /> : (

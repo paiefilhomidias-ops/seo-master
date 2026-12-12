@@ -75,7 +75,7 @@ function minimalPdf(text) {
 
   await step('menu Arquivos e página vazia', async () => {
     await p.goto(B + '/', { waitUntil: 'networkidle' });
-    await p.getByRole('link', { name: 'Arquivos' }).first().click();
+    await p.getByRole('link', { name: 'File Manager' }).first().click();
     await p.waitForURL(/\/arquivos$/);
     await p.getByRole('heading', { name: 'Arquivos', exact: true }).waitFor();
     await p.getByText('Nenhum arquivo aqui').waitFor();

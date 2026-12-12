@@ -153,3 +153,74 @@ export function ActionMenu({ label = "Mais ações", items, align = "end", trigg
     </div>
   );
 }
+
+/* ---------------- Popover (painel ancorado: notificações, atividades, perfil) ---------------- */
+
+/**
+ * Painel ancorado a um botão. Fecha com Esc, clique fora ou ao navegar; o foco
+ * volta para o botão. `trigger` recebe as props de acessibilidade do gatilho.
+ */
+export function Popover({
+  label,
+  trigger,
+  children,
+  align = "end",
+  className,
+  open: controlled,
+  onOpenChange,
+}: {
+  label: string;
+  trigger: (p: { onClick: () => void; "aria-expanded": boolean; "aria-haspopup": "dialog"; "aria-controls": string; ref: (el: HTMLButtonElement | null) => void }) => ReactNode;
+  children: ReactNode | ((close: () => void) => ReactNode);
+  align?: "start" | "end";
+  className?: string;
+  open?: boolean;
+  onOpenChange?: (v: boolean) => void;
+}) {
+  const [inner, setInner] = useState(false);
+  const open = controlled ?? inner;
+  const set = (v: boolean) => (onOpenChange ? onOpenChange(v) : setInner(v));
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement | null>(null);
+  const close = () => {
+    set(false);
+    btn.current?.focus();
+  };
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => !box.current?.contains(e.target as Node) && set(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    // Foco no primeiro elemento do painel (teclado).
+    queueMicrotask(() => {
+      const panel = box.current?.querySelector<HTMLElement>('[role="dialog"]');
+      (panel?.querySelector<HTMLElement>("[data-autofocus]") ?? panel?.querySelector<HTMLElement>("button, a[href], input, select"))?.focus();
+    });
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  return (
+    <div ref={box} className="relative">
+      {trigger({ onClick: () => set(!open), "aria-expanded": open, "aria-haspopup": "dialog", "aria-controls": id, ref: (el) => (btn.current = el) })}
+      {open && (
+        <div
+          id={id}
+          role="dialog"
+          aria-label={label}
+          className={cn(
+            "absolute top-full z-50 mt-2 flex max-h-[min(70vh,560px)] w-[min(380px,calc(100vw-16px))] flex-col overflow-hidden rounded-lg border border-line-strong bg-ink-900 shadow-lg animate-rise-in max-sm:fixed max-sm:inset-x-2 max-sm:top-14 max-sm:w-auto",
+            align === "end" ? "right-0" : "left-0",
+            className,
+          )}
+        >
+          {typeof children === "function" ? children(close) : children}
+        </div>
+      )}
+    </div>
+  );
+}

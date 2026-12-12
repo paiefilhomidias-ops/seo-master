@@ -32,7 +32,7 @@ const B = 'http://localhost:3100';
 
   await step('nova biblioteca pelo menu', async () => {
     await p.goto(B + '/', { waitUntil: 'networkidle' });
-    await p.getByRole('link', { name: 'Knowledge Studio' }).click();
+    await p.getByRole('link', { name: 'SEO Knowledge Studio' }).click();
     await p.waitForURL(/\/conhecimento$/);
     await p.getByText('Nenhuma biblioteca').waitFor();
     await p.getByRole('button', { name: 'Nova biblioteca' }).click();

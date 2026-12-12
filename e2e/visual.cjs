@@ -32,7 +32,7 @@ const B = 'http://localhost:3100';
 
   await step('navegação e status honesto (Gemini sem chave)', async () => {
     await p.goto(B + '/', { waitUntil: 'networkidle' });
-    await p.getByRole('link', { name: 'Visual Studio' }).click();
+    await p.getByRole('link', { name: 'Visual Production Studio' }).click();
     await p.waitForURL(/\/visual$/);
     await p.getByTestId('visual-status').getByText('Gemini 2.5 Flash Image: não configurado').waitFor();
     await p.getByText('Vídeo (linha do tempo, animações, transições, áudio): disponível').waitFor();

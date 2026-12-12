@@ -1,7 +1,7 @@
 import { Suspense } from "react";
-import { SearchRoute } from "@/components/WorkspaceRoutes";
+import { GlobalSearchPage } from "@/components/GlobalSearchPage";
 
 export const metadata = { title: "Pesquisar" };
 export default function Page() {
-  return <Suspense><SearchRoute /></Suspense>;
+  return <Suspense><GlobalSearchPage /></Suspense>;
 }

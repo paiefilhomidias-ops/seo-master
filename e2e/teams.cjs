@@ -30,7 +30,7 @@ const B = 'http://localhost:3100';
 
   await step('lista vazia e navegação', async () => {
     await p.goto(B + '/', { waitUntil: 'networkidle' });
-    await p.getByRole('link', { name: 'Equipes' }).first().click();
+    await p.getByRole('link', { name: 'Teams', exact: true }).first().click();
     await p.waitForURL(/\/equipes$/);
     await p.getByText('Nenhuma equipe ativa').waitFor();
   });

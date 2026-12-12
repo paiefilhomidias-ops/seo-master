@@ -117,7 +117,7 @@ export function TaskPanel({ id, onClose, onOpen }: { id: string; onClose: () => 
   const err = save.error ?? addSub.error ?? dup.error ?? del.error ?? delegate.error ?? com.error ?? attach.error ?? toggleSub.error ?? approve.error ?? changes.error ?? cancelRun.error;
   const t = q.data;
   return (
-    <aside className="fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-line bg-ink-900 shadow-lg sm:w-[560px]" aria-label="Tarefa" data-testid="task-panel">
+    <aside className="fixed bottom-0 right-0 top-14 z-30 flex w-full flex-col border-l border-line bg-ink-900 shadow-lg sm:w-[560px]" aria-label="Tarefa" data-testid="task-panel">
       <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
         <div className="flex items-center gap-2 text-xs text-fg-subtle">{t?.parentId ? <button type="button" className="hover:underline" onClick={() => onOpen(t.parentId!)}>↑ Tarefa principal</button> : "Tarefa"}{t?.seriesId && <Badge tone="outline">Recorrente</Badge>}</div>
         <div className="flex items-center gap-1">
@@ -156,7 +156,16 @@ export function TaskPanel({ id, onClose, onOpen }: { id: string; onClose: () => 
                 <Field id="tp-rem" label="Lembrete"><Sel id="tp-rem" value={t.reminderMinutes ?? ""} disabled={!t.dueDate} onChange={(e) => save.mutate({ reminderMinutes: e.target.value === "" ? null : Number(e.target.value) })}><option value="">Sem lembrete</option><option value={0}>No horário do prazo</option><option value={30}>30 min antes</option><option value={60}>1 h antes</option><option value={1440}>1 dia antes</option><option value={2880}>2 dias antes</option></Sel></Field>
               </div>
               {t.content && <p className="text-xs text-fg-muted">Conteúdo do calendário editorial: <b>{t.content.title}</b></p>}
-              {t.conversation && <p className="text-xs text-fg-muted">Conversa: <a className="underline" href={`/chat/${t.conversation.id}`}>{t.conversation.title}</a></p>}
+              {/* Ligações entre módulos (Bloco 31): tudo o que a tarefa envolve, a um clique. */}
+              {(t.project || t.agent || t.team || t.channel || t.conversation) && (
+                <nav aria-label="Relacionados" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted" data-testid="task-related">
+                  {t.project && <span>Projeto: <a className="underline underline-offset-2 hover:text-fg" href={`/projetos/${t.project.id}?tab=tarefas`}>{t.project.name}</a></span>}
+                  {t.agent && <span>Agente: <a className="underline underline-offset-2 hover:text-fg" href={t.agent.slug.startsWith("custom-") ? `/agentes/studio/${t.agent.slug.slice(7)}` : t.agent.slug === "sigma" ? "/sigma" : `/agentes/marketplace/${t.agent.slug}`}>{t.agent.name}</a></span>}
+                  {t.team && <span>Equipe: <a className="underline underline-offset-2 hover:text-fg" href={`/equipes/${t.team.id}`}>{t.team.name}</a></span>}
+                  {t.channel && <span>Canal: <a className="underline underline-offset-2 hover:text-fg" href={`/canais/${t.channel.id}`}>{t.channel.name}</a></span>}
+                  {t.conversation && <span>Conversa: <a className="underline underline-offset-2 hover:text-fg" href={t.project ? `/projetos/${t.project.id}?tab=chats&c=${t.conversation.id}` : `/chat/${t.conversation.id}`}>{t.conversation.title}</a></span>}
+                </nav>
+              )}
               <Field id="tp-desc" label="Descrição"><InlineText label="Descrição" multiline value={t.description} onSave={(v) => save.mutate({ description: v })} /></Field>
               {!t.parentId && <RecurrenceFields value={t.recurrence} onChange={(r) => save.mutate({ recurrence: r })} />}
               {t.series && t.series.next.length > 0 && <p className="text-xs text-fg-subtle">Próximas ocorrências (criadas ao concluir esta): {t.series.next.map(dmy).join(", ")}</p>}

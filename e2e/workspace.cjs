@@ -146,7 +146,7 @@ const B = 'http://localhost:3100';
     await p.getByRole('button', { name: /Notificações: \d+ não lida/ }).click({ timeout: 35000 });
     const nd = p.getByRole('dialog', { name: 'Notificações' });
     await nd.getByText('Resultado de “Pesquisar 5 temas” aguardando sua aprovação').waitFor();
-    await nd.getByRole('button', { name: 'Fechar' }).click();
+    await p.keyboard.press('Escape');
     await panel.getByRole('button', { name: 'Aprovar resultado' }).click();
     await panel.getByTestId('execution').getByText('Concluída', { exact: true }).waitFor({ timeout: 15000 });
     await panel.getByRole('button', { name: 'Fechar' }).click();
@@ -194,13 +194,14 @@ const B = 'http://localhost:3100';
   });
 
   await step('pesquisa global e projetos', async () => {
-    await p.getByRole('link', { name: 'Pesquisar' }).click();
+    // Pesquisa avançada do workspace (Bloco 31: dentro da página de pesquisa global).
+    await p.goto(B + '/busca?modo=avancada', { waitUntil: 'networkidle' });
     await p.getByLabel('Pesquisar no workspace').fill('finanças');
     await p.getByRole('region', { name: 'Projetos encontrados' }).getByText('[teste] Série de finanças').waitFor();
     await p.getByRole('region', { name: 'Conversas encontradas' }).getByText('Série de finanças', { exact: true }).waitFor();
     await p.getByLabel('Pesquisar no workspace').fill('18 a 30');
     await p.getByRole('region', { name: 'Arquivos encontrados' }).getByText('roteiro-base.md').waitFor();
-    await p.getByRole('link', { name: 'Projetos' }).first().click();
+    await p.getByRole('link', { name: 'Projects & AI Workspace' }).first().click();
     await p.getByTestId('project-card').filter({ hasText: '[teste] Série de finanças' }).waitFor();
     await p.getByRole('radio', { name: 'Agenda' }).click();
     await p.getByRole('grid').getByText('Pesquisar 5 temas').waitFor();

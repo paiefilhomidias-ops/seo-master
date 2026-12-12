@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, Card, CardDescription, CardHeader, CardTitle, ErrorState, Field, InlineAlert, Input, LoadingState, TabPanel, Tabs, errorMessage } from "@seo-master/ui";
 import { PASSWORD_MIN, SENSITIVE_ACTIONS, type AccountDTO, type ApprovalDTO } from "@seo-master/contracts";
@@ -16,16 +16,21 @@ const TABS = [
 ];
 
 /** Minha conta: perfil, segurança (senha, sessões, aprovações), atividade, integrações e privacidade (LGPD). */
-export function AccountHome() {
-  const [tab, setTab] = useState("perfil");
+export type AccountExtraTab = { id: string; label: string; render: () => ReactNode };
+
+/** `extraTabs`: abas fornecidas pelo app (ex.: Preferências da interface). `initialTab`: aba vinda da URL (?aba=). */
+export function AccountHome({ extraTabs = [], initialTab }: { extraTabs?: AccountExtraTab[]; initialTab?: string | null } = {}) {
+  const tabs = [...TABS, ...extraTabs.map(({ id, label }) => ({ id, label }))];
+  const [tab, setTab] = useState(() => (initialTab && tabs.some((t) => t.id === initialTab) ? initialTab : "perfil"));
   useEffect(() => {
     const h = window.location.hash.replace("#", "");
-    if (TABS.some((t) => t.id === h)) setTab(h);
+    if (!initialTab && tabs.some((t) => t.id === h)) setTab(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const acct = useQuery({ queryKey: ["account"], queryFn: securityApi.account });
   const change = (id: string) => {
     setTab(id);
-    history.replaceState(null, "", `#${id}`);
+    history.replaceState(null, "", `${window.location.pathname}#${id}`);
   };
   return (
     <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-8 sm:px-6">
@@ -39,13 +44,14 @@ export function AccountHome() {
         <ErrorState title="Não foi possível carregar a conta" description={errorMessage(acct.error)} />
       ) : (
         <>
-          <Tabs items={TABS} value={tab} onChange={change} />
+          <Tabs items={tabs} value={tab} onChange={change} />
           <TabPanel id={tab}>
             {tab === "perfil" && <Profile a={acct.data} />}
             {tab === "seguranca" && <Security a={acct.data} />}
             {tab === "atividade" && <Activity />}
             {tab === "integracoes" && <Integrations />}
             {tab === "privacidade" && <Privacy a={acct.data} />}
+            {extraTabs.find((t) => t.id === tab)?.render()}
           </TabPanel>
         </>
       )}

@@ -15,3 +15,4 @@ export * from "./components/Navigation";
 export * from "./components/Markdown";
 export * from "./components/Charts";
 export * from "./chat";
+export * from "./components/PageMeta";

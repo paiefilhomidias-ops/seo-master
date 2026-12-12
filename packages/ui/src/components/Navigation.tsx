@@ -1,5 +1,6 @@
 "use client";
-import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, type AnchorHTMLAttributes, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 import { cn } from "../lib/cn";
 
 /* ---------------- Tabs (padrão ARIA tablist) ---------------- */
@@ -110,5 +111,37 @@ export function ProgressBar({ value, max, label, className }: { value: number; m
     <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} className={cn("h-1 overflow-hidden rounded-full bg-ink-700", className)}>
       <div className="h-full rounded-full bg-fg transition-[width] duration-500 ease-standard" style={{ width: `${pct}%` }} />
     </div>
+  );
+}
+
+/* ---------------- Breadcrumbs ---------------- */
+
+export type Crumb = { label: string; href?: string };
+
+/**
+ * Trilha de navegação (ex.: Projetos › Projeto X › Conversas › Script Agent).
+ * O último item é a página atual (sem link, com aria-current).
+ */
+export function Breadcrumbs({ items, as: LinkComp, className }: { items: Crumb[]; as?: ComponentType<AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }>; className?: string }) {
+  if (!items.length) return null;
+  const L = (LinkComp ?? "a") as ComponentType<AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }>;
+  return (
+    <nav aria-label="Trilha de navegação" className={cn("min-w-0", className)}>
+      <ol className="flex min-w-0 items-center gap-1 text-sm">
+        {items.map((c, i) => {
+          const last = i === items.length - 1;
+          return (
+            <li key={`${i}-${c.label}`} className={cn("flex min-w-0 items-center gap-1", !last && "shrink-0 max-sm:hidden", i === items.length - 2 && "max-sm:flex")}>
+              {c.href && !last ? (
+                <L href={c.href} className="max-w-[14rem] truncate rounded-sm text-fg-subtle hover:text-fg focus-visible:focus-ring">{c.label}</L>
+              ) : (
+                <span aria-current={last ? "page" : undefined} className={cn("truncate", last ? "font-medium text-fg" : "text-fg-subtle")}>{c.label}</span>
+              )}
+              {!last && <ChevronRight aria-hidden size={14} className="shrink-0 text-fg-disabled" />}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }

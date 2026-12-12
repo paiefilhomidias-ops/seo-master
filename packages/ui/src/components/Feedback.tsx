@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactNode } from "react";
-import { AlertTriangle, Inbox, RotateCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Inbox, Loader2, PlugZap, RotateCw, SearchX, ShieldQuestion } from "lucide-react";
 import { cn } from "../lib/cn";
 
 /* ---------------- Carregamento ---------------- */
@@ -108,6 +108,36 @@ export function InlineAlert({
   return (
     <div role={tone === "danger" ? "alert" : "status"} className={cn("rounded-md border px-3 py-2 text-sm", tones[tone], className)}>
       {children}
+    </div>
+  );
+}
+
+/* ---------------- Estados padronizados (Bloco 31) ---------------- */
+
+export type StateKind = "processing" | "awaiting_approval" | "unavailable" | "integration_error" | "success" | "no_results";
+
+const STATE: Record<StateKind, { icon: ReactNode; title: string; box: string; role: "status" | "alert" }> = {
+  processing: { icon: <Loader2 size={20} className="animate-spin motion-reduce:animate-none" />, title: "Processando", box: "border-line bg-ink-850 text-fg-muted", role: "status" },
+  awaiting_approval: { icon: <ShieldQuestion size={20} />, title: "Aguardando aprovação", box: "border-warning/40 bg-warning-soft text-warning", role: "status" },
+  unavailable: { icon: <Clock size={20} />, title: "Indisponível no momento", box: "border-line bg-ink-850 text-fg-subtle", role: "status" },
+  integration_error: { icon: <PlugZap size={20} />, title: "Falha na integração", box: "border-brand-line bg-danger-soft text-brand", role: "alert" },
+  success: { icon: <CheckCircle2 size={20} />, title: "Concluído", box: "border-success/40 bg-success-soft text-success", role: "status" },
+  no_results: { icon: <SearchX size={20} />, title: "Nenhum resultado", box: "border-line bg-ink-850 text-fg-muted", role: "status" },
+};
+
+/**
+ * Estado de tela padronizado: processando, aguardando aprovação, indisponível,
+ * falha de integração, sucesso e sem resultados. Sempre com título e descrição
+ * em texto (não depende só de cor) e uma ação quando houver o que fazer.
+ */
+export function StateView({ kind, title, description, action, className }: { kind: StateKind } & Partial<StateProps>) {
+  const s = STATE[kind];
+  return (
+    <div role={s.role} data-state={kind} className={cn("mx-auto flex max-w-sm flex-col items-center gap-3 py-12 text-center", className)}>
+      <div className={cn("grid size-11 place-items-center rounded-lg border", s.box)}>{s.icon}</div>
+      <h3 className="text-base font-medium text-fg">{title ?? s.title}</h3>
+      {description && <p className="text-sm text-fg-subtle">{description}</p>}
+      {action && <div className="mt-2">{action}</div>}
     </div>
   );
 }

@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, EmptyState, ErrorState, Field, IconButton, Input, LoadingState, SegmentedControl, cn, errorMessage } from "@seo-master/ui";
-import { Bell, CheckCheck, FileText, FolderKanban, MessageSquare, Search, X } from "@seo-master/ui/icons";
-import { FILE_CATEGORIES } from "@seo-master/contracts";
-import { useAgentOptions, useChannels, useConversations, useNotifications, useUnread, useWsMutation, wsApi } from "./api";
+import { Badge, Button, EmptyState, ErrorState, Field, IconButton, Input, LoadingState, Popover, SegmentedControl, cn, errorMessage } from "@seo-master/ui";
+import { Bell, Check, CheckCheck, FileText, FolderKanban, MessageSquare, Search, X } from "@seo-master/ui/icons";
+import { FILE_CATEGORIES, NOTIFICATION_CATEGORIES, NOTIFICATION_CATEGORY_LABELS, notificationCategory, type NotificationCategory } from "@seo-master/contracts";
+import { useAgentOptions, useChannels, useConversations, useUnread, useWsMutation, wsApi } from "./api";
 import { NativeSelect, Page, fmtDate, type LinkComp } from "./shared";
 
 type SearchType = "all" | "projects" | "conversations" | "files";
@@ -113,75 +113,87 @@ export function SearchPage({ Link, initialQuery = "" }: { Link: LinkComp; initia
 }
 
 /** Sino de notificações (sidebar): não lidas, lista e marcar como lidas. */
-export function NotificationsBell({ Link, compact }: { Link: LinkComp; compact?: boolean }) {
+/**
+ * Central de notificações (cabeçalho global): eventos reais do backend, filtro
+ * por categoria, marcar como lida (uma ou todas), abrir o recurso relacionado,
+ * histórico completo e preferências.
+ */
+export function NotificationsBell({ Link }: { Link: LinkComp; compact?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [category, setCategory] = useState<NotificationCategory | "">("");
   const count = useUnread();
-  const list = useNotifications(open);
+  const list = useQuery({ queryKey: ["workspace", "notifications", unreadOnly, category], queryFn: () => wsApi.notifications({ unread: unreadOnly ? "1" : undefined, category: category || undefined, limit: 30 }), enabled: open });
   const read = useWsMutation((p: { ids?: string[]; all?: boolean }) => wsApi.markRead(p));
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
   const n = count.data?.unread ?? 0;
   return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        aria-label={n ? `Notificações: ${n} não lida(s)` : "Notificações"}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className={cn("relative flex h-9 items-center gap-3 rounded-md px-2.5 text-sm text-fg-muted hover:bg-ink-800 hover:text-fg focus-visible:focus-ring", compact ? "w-9 justify-center px-0" : "w-full")}
-      >
-        <Bell size={17} />
-        {!compact && <span className="flex-1 text-left">Notificações</span>}
-        {n > 0 && <span className={cn("grid min-w-5 place-items-center rounded-full bg-brand px-1 text-[11px] font-semibold text-white", compact && "absolute -right-1 -top-1")}>{n > 99 ? "99+" : n}</span>}
-      </button>
-      {open && (
-        <div role="dialog" aria-label="Notificações" className="fixed bottom-16 left-2 z-50 flex max-h-[70vh] w-[min(380px,calc(100vw-16px))] flex-col overflow-hidden rounded-lg border border-line-strong bg-ink-900 shadow-lg animate-rise-in">
-          <div className="flex items-center justify-between border-b border-line px-3 py-2">
+    <Popover
+      label="Notificações"
+      open={open}
+      onOpenChange={setOpen}
+      trigger={(t) => (
+        <button
+          type="button"
+          {...t}
+          aria-label={n ? `Notificações: ${n} não lida(s)` : "Notificações"}
+          data-testid="notifications-button"
+          className="relative grid size-9 place-items-center rounded-md text-fg-muted hover:bg-ink-800 hover:text-fg focus-visible:focus-ring"
+        >
+          <Bell size={18} />
+          {n > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 grid min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[10px] font-semibold leading-[18px] text-white">{n > 99 ? "99+" : n}</span>}
+        </button>
+      )}
+    >
+      {(close) => (
+        <>
+          <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
             <h2 className="text-sm font-medium">Notificações</h2>
-            <div className="flex items-center gap-1">
-              <Button variant="ghost" size="sm" leftIcon={<CheckCheck size={14} />} disabled={!n} onClick={() => read.mutate({ all: true })}>Marcar todas como lidas</Button>
-              <IconButton size="icon-sm" label="Fechar" icon={<X size={14} />} onClick={() => setOpen(false)} />
-            </div>
+            <Button variant="ghost" size="sm" leftIcon={<CheckCheck size={14} />} disabled={!n} loading={read.isPending} onClick={() => read.mutate({ all: true })}>Marcar todas como lidas</Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+            <SegmentedControl label="Mostrar" value={unreadOnly ? "unread" : "all"} onChange={(v) => setUnreadOnly(v === "unread")} options={[{ value: "all", label: "Todas" }, { value: "unread", label: `Não lidas${n ? ` (${n})` : ""}` }]} />
+            <label className="sr-only" htmlFor="nc-cat">Categoria</label>
+            <NativeSelect id="nc-cat" value={category} onChange={(e) => setCategory(e.target.value as NotificationCategory | "")} className="h-8 min-w-0 flex-1 text-xs">
+              <option value="">Todas as categorias</option>
+              {NOTIFICATION_CATEGORIES.map((c) => <option key={c} value={c}>{NOTIFICATION_CATEGORY_LABELS[c].label}</option>)}
+            </NativeSelect>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {list.isLoading ? <LoadingState /> : list.isError ? <ErrorState description={errorMessage(list.error)} onRetry={() => void list.refetch()} /> : !list.data?.length ? (
-              <p className="px-3 py-6 text-center text-sm text-fg-subtle">Nenhuma notificação.</p>
+              <p className="px-3 py-8 text-center text-sm text-fg-subtle">{unreadOnly || category ? "Nada nesta seleção." : "Nenhuma notificação por enquanto."}</p>
             ) : (
-              <ul className="flex flex-col divide-y divide-line">
+              <ul className="flex flex-col divide-y divide-line" data-testid="notifications-list">
                 {list.data.map((x) => {
+                  const cat = NOTIFICATION_CATEGORY_LABELS[notificationCategory(x.kind)].label;
                   const body = (
-                    <span className="flex gap-2 px-3 py-2.5 text-sm">
+                    <span className="flex min-w-0 gap-2">
                       <span className={cn("mt-1.5 size-1.5 shrink-0 rounded-full", x.read ? "bg-transparent" : "bg-brand")} aria-hidden />
                       <span className="min-w-0 flex-1">
-                        <span className={cn("block", x.read ? "text-fg-muted" : "text-fg")}>{x.title}</span>
+                        <span className={cn("block text-sm", x.read ? "text-fg-muted" : "text-fg")}>{x.title}{!x.read && <span className="sr-only"> (não lida)</span>}</span>
                         {x.body && <span className="block truncate text-xs text-fg-subtle">{x.body}</span>}
-                        <span className="block text-xs text-fg-subtle">{fmtDate(x.createdAt)}{x.project ? ` · ${x.project.name}` : ""}</span>
+                        <span className="block text-xs text-fg-subtle">{cat} · {fmtDate(x.createdAt)}{x.project ? ` · ${x.project.name}` : ""}</span>
                       </span>
                     </span>
                   );
                   return (
-                    <li key={x.id} className="hover:bg-ink-850">
-                      {x.href ? <Link href={x.href} onClick={() => { if (!x.read) read.mutate({ ids: [x.id] }); setOpen(false); }}>{body}</Link> : body}
+                    <li key={x.id} className="group flex items-start gap-1 px-3 py-2.5 hover:bg-ink-850" data-testid="notification-item">
+                      {x.href ? (
+                        <Link href={x.href} className="min-w-0 flex-1 rounded-sm focus-visible:focus-ring" onClick={() => { if (!x.read) read.mutate({ ids: [x.id] }); close(); }}>{body}</Link>
+                      ) : <div className="min-w-0 flex-1">{body}</div>}
+                      {!x.read && <IconButton size="icon-sm" label={`Marcar "${x.title}" como lida`} icon={<Check size={14} />} onClick={() => read.mutate({ ids: [x.id] })} />}
                     </li>
                   );
                 })}
               </ul>
             )}
           </div>
-          <div className="border-t border-line px-3 py-2 text-right"><Link href="/workspace?view=notificacoes" className="text-xs text-fg-muted hover:text-fg" onClick={() => setOpen(false)}>Ver histórico completo</Link></div>
-        </div>
+          <div className="flex items-center justify-between border-t border-line px-3 py-2 text-xs">
+            <Link href="/conta?aba=preferencias#notificacoes" className="text-fg-muted hover:text-fg" onClick={close}>Preferências</Link>
+            <Link href="/workspace?view=notificacoes" className="text-fg-muted hover:text-fg" onClick={close}>Ver histórico completo</Link>
+          </div>
+        </>
       )}
-    </div>
+    </Popover>
   );
 }
 

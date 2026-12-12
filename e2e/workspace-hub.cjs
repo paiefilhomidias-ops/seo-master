@@ -35,7 +35,7 @@ const B = 'http://localhost:3100';
   });
 
   await step('menu e painel do Workspace', async () => {
-    await p.getByRole('link', { name: 'Workspace' }).click();
+    await p.getByRole('link', { name: 'SEO Master Workspace' }).click();
     await p.waitForURL(/\/workspace$/);
     await p.getByRole('heading', { name: 'SEO Master Workspace' }).waitFor();
     await p.getByTestId('dashboard').getByText('Projetos ativos').waitFor();

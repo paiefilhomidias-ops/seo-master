@@ -407,7 +407,7 @@ export class FileService {
       const pr = await tx.select({ id: projects.id, name: projects.name }).from(projectFiles).innerJoin(projects, eq(projects.id, projectFiles.projectId)).where(eq(projectFiles.fileId, cur.id));
       for (const p of pr) usage.push({ kind: "project", id: p.id, label: p.name, href: `/projetos/${p.id}` });
       const tk = await tx.select({ id: workTasks.id, title: workTasks.title }).from(workTasks).where(and(eq(workTasks.workspaceId, a.workspaceId), sql`${workTasks.fileIds} && ${`{${allIds.join(",")}}`}::uuid[]`)).limit(20);
-      for (const t of tk) usage.push({ kind: "task", id: t.id, label: t.title, href: `/tarefas?task=${t.id}` });
+      for (const t of tk) usage.push({ kind: "task", id: t.id, label: t.title, href: `/workspace?tarefa=${t.id}` });
       const cv = await tx.selectDistinct({ id: agentConversations.id, title: agentConversations.title }).from(agentMessages).innerJoin(agentConversations, eq(agentConversations.id, agentMessages.conversationId)).where(and(eq(agentMessages.workspaceId, a.workspaceId), sql`${agentMessages.attachmentIds} && ${`{${allIds.join(",")}}`}::uuid[]`)).limit(20);
       for (const c of cv) usage.push({ kind: "conversation", id: c.id, label: c.title || "Conversa", href: `/chat/${c.id}` });
       const kb = await tx.select({ id: kbSources.id, title: kbSources.title, lib: kbLibraries.name, libId: kbLibraries.id }).from(kbSources).innerJoin(kbLibraries, eq(kbLibraries.id, kbSources.libraryId)).where(and(inArray(kbSources.fileId, allIds), isNull(kbSources.removedAt)));

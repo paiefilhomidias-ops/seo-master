@@ -88,7 +88,7 @@ export const wsApi = {
   approveCoreTask: (coreTaskId: string) => apiRequest<unknown>(`/core/tasks/${coreTaskId}/approve`, { method: "POST" }),
   calendar: (from: string, to: string, projectId?: string) => apiRequest<CalendarItemDTO[]>(`${W}/calendar${qs({ from, to, projectId })}`),
   // Notificações e busca
-  notifications: () => apiRequest<NotificationDTO[]>(`${W}/notifications`),
+  notifications: (q: { unread?: "1"; category?: string; limit?: number } = {}) => apiRequest<NotificationDTO[]>(`${W}/notifications${qs(q)}`),
   unread: () => apiRequest<{ unread: number }>(`${W}/notifications/count`),
   markRead: (p: { ids?: string[]; all?: boolean }) => apiRequest<void>(`${W}/notifications/read`, { method: "POST", body: json(p) }),
   search: (p: { q: string; type?: string; channelId?: string; agentSlug?: string; category?: string; from?: string; to?: string }) => apiRequest<SearchResultsDTO>(`${W}/search${qs(p)}`),
@@ -117,8 +117,8 @@ export const useTasks = (f: { projectId?: string; status?: "open" | "done" | "al
 export const useCalendar = (from: string, to: string, projectId?: string) => useQuery({ queryKey: ["workspace", "calendar", from, to, projectId ?? ""], queryFn: () => wsApi.calendar(from, to, projectId), placeholderData: keepPreviousData });
 export const useHistory = (id: string | null) => useQuery({ queryKey: ["workspace", "history", id ?? ""], queryFn: () => wsApi.history(id) });
 export const useAnalysis = (id: string) => useQuery({ queryKey: ["workspace", "analysis", id], queryFn: () => wsApi.analysis(id) });
-export const useNotifications = (enabled: boolean) => useQuery({ queryKey: ["workspace", "notifications"], queryFn: wsApi.notifications, enabled });
-export const useUnread = () => useQuery({ queryKey: ["workspace", "unread"], queryFn: wsApi.unread, refetchInterval: 30_000 });
+export const useNotifications = (enabled: boolean) => useQuery({ queryKey: ["workspace", "notifications"], queryFn: () => wsApi.notifications(), enabled });
+export const useUnread = () => useQuery({ queryKey: ["workspace", "unread"], queryFn: wsApi.unread, refetchInterval: 20_000, refetchOnWindowFocus: true });
 export const useTeamsList = () => useQuery({ queryKey: ["workspace", "teams"], queryFn: wsApi.teams });
 
 /** Mutações do workspace invalidam projetos, conversas, tarefas e o painel (estado sempre do servidor). */
