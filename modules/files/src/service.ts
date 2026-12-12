@@ -11,7 +11,7 @@ import {
   type FilePreviewDTO, type FileScanDTO, type SharedLinkViewDTO, type StartUploadInput, type StorageUsageDTO, type StoredFileDTO, type UpdateFileInput, type UploadSessionDTO,
 } from "@seo-master/contracts";
 import {
-  agentConversations, agentMessages, asSystem, fileEvents, fileFolders, fileGrants, fileLinks, files, fileUploads, kbLibraries, kbSources, projectFiles, projects, users, withUser, workTasks,
+  agentConversations, agentHires, agentMessages, asSystem, fileEvents, fileFolders, fileGrants, fileLinks, files, fileUploads, kbLibraries, kbSources, projectFiles, projects, users, withUser, workTasks,
   type Database, type Tx,
 } from "@seo-master/db";
 import { IntakeError, lineDiff, type Actor, type BlobStore, type FileCore, type FileRow, type PreviewMeta, type Upload } from "@seo-master/files";
@@ -694,6 +694,17 @@ export class FileService {
     return { path: this.d.storage.localPath(key), mimeType: what.kind === "data" ? "application/json" : key.endsWith(".png") ? "image/png" : "image/jpeg" };
   }
 
+  /** Texto extraído (pré-visualização de documentos sem páginas renderizadas). Só o que foi realmente extraído. */
+  async previewText(a: Actor, id: string) {
+    const { f } = await this.access(a, id, "view");
+    return this.textOf(f);
+  }
+  private textOf(f: FileRow) {
+    this.assertServable(f);
+    if (f.status !== "ready" || !f.textExcerpt) throw new FilesError("not_found", "Nenhum texto extraído deste arquivo.");
+    return f.textExcerpt;
+  }
+
   /* ---------------- Associações ---------------- */
 
   async associate(a: Actor, id: string, input: AssociateFileInput) {
@@ -801,6 +812,11 @@ export class FileService {
     return { ...d, name: f.name, size: null, ext: "" };
   }
 
+  async linkText(token: string) {
+    const { f } = await this.byToken(token);
+    return this.textOf(f);
+  }
+
   /* ---------------- Espaço ---------------- */
 
   async usage(a: Actor, quota?: { limitBytes: number | null; exempt: boolean; planName: string }): Promise<StorageUsageDTO> {
@@ -837,6 +853,9 @@ export class FileService {
       projects: await tx.select({ id: projects.id, name: projects.name }).from(projects).where(and(eq(projects.workspaceId, a.workspaceId), isNull(projects.archivedAt))).orderBy(asc(projects.name)).limit(200),
       tasks: await tx.select({ id: workTasks.id, name: workTasks.title }).from(workTasks).where(eq(workTasks.workspaceId, a.workspaceId)).orderBy(desc(workTasks.createdAt)).limit(100),
       libraries: await tx.select({ id: kbLibraries.id, name: kbLibraries.name }).from(kbLibraries).where(eq(kbLibraries.workspaceId, a.workspaceId)).orderBy(asc(kbLibraries.name)).limit(200),
+      /** Agentes contratados ativos: usados para restringir quais agentes leem um arquivo. */
+      agents: (await tx.select({ slug: agentHires.agentSlug }).from(agentHires).where(and(eq(agentHires.workspaceId, a.workspaceId), eq(agentHires.status, "active"), isNotNull(agentHires.agentSlug))).orderBy(asc(agentHires.agentSlug)))
+        .map((r) => r.slug!),
     }));
   }
 }

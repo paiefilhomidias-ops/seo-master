@@ -212,6 +212,9 @@ importers:
       '@seo-master/module-channels':
         specifier: workspace:*
         version: link:../../modules/channels
+      '@seo-master/module-files':
+        specifier: workspace:*
+        version: link:../../modules/files
       '@seo-master/module-ideas':
         specifier: workspace:*
         version: link:../../modules/ideas

@@ -33,4 +33,13 @@ export {
   CreditCard,
   InfinityIcon,
   Receipt,
+  Star,
+  Share2,
+  HardDrive,
+  ZoomIn,
+  ZoomOut,
+  FolderPlus,
+  FolderOpen,
+  Tag,
+  ShieldAlert,
 } from "lucide-react";

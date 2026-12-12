@@ -177,6 +177,13 @@ describe("arquivos", () => {
     expect(pub.json()).toMatchObject({ name: "plano-final.md", permission: "view" });
     expect((await app.inject({ method: "GET", url: `/api/shared/${token}/content` })).statusCode).toBe(200);
     expect((await app.inject({ method: "GET", url: `/api/shared/${token}/content?download=1` })).statusCode).toBe(403);
+    // Texto extraído (pré-visualização sem páginas): só o que foi extraído de verdade, nunca de outra conta.
+    const txt = await req({ method: "GET", url: `/api/files/item/${v3.id}/text`, as: A });
+    expect(txt.statusCode).toBe(200);
+    expect(txt.headers["content-type"]).toContain("text/plain");
+    expect(txt.body).toContain("# Plano");
+    expect((await app.inject({ method: "GET", url: `/api/shared/${token}/text` })).body).toContain("# Plano");
+    expect((await req({ method: "GET", url: `/api/files/item/${v3.id}/text`, as: B })).statusCode).toBe(404);
     expect((await req({ method: "POST", url: `/api/files/item/${v3.id}/links`, as: A, payload: { permission: "view", days: 90 } })).statusCode).toBe(400);
     const det = (await req({ method: "GET", url: `/api/files/item/${v3.id}`, as: A })).json();
     await req({ method: "DELETE", url: `/api/files/links/${det.links[0].id}`, as: A });

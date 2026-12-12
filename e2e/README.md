@@ -21,6 +21,7 @@ node e2e/channels.cjs /tmp/e2e-out      # Channel Architect
 node e2e/visual.cjs /tmp/e2e-out        # Visual Production Studio (ffmpeg com librsvg, libwebp, libx264)
 node e2e/voice.cjs /tmp/e2e-out         # ElevenLabs Sentence Sync (provedor de voz de teste; ffmpeg com libmp3lame)
 node e2e/voiceover.cjs /tmp/e2e-out     # Voiceover Architect (adaptação, narração inteira, vozes, limites, revisão/exportação, biblioteca)
+node e2e/files.cjs /tmp/e2e-out         # Arquivos (envio em partes, tipo real, pré-visualizações, versões, compartilhamento, links, lixeira, espaço; poppler, LibreOffice e ffmpeg)
 node e2e/knowledge.cjs /tmp/e2e-out     # SEO Knowledge Studio (fontes, processamento, chat com citações, estúdio, acesso, histórico)
 node e2e/spyseo.cjs /tmp/e2e-out        # SpySEO (respostas da YouTube Data API simuladas no servidor de teste)
 node e2e/analytics.cjs /tmp/e2e-out     # YouTube Analytics (Google OAuth e APIs simulados só no servidor de teste; PDF requer LibreOffice)

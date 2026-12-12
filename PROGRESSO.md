@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 12/12/2026 (Bloco 29 — Integrações de IA concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 12/12/2026 (Bloco 30 — Arquivos e armazenamento concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -33,12 +33,15 @@
 | 26 | Admin Panel (administração da plataforma, níveis de acesso, recuperação após falhas) | ✅ Concluído (9 seções com dados reais; Manus sem integração oficial; cópias automáticas só no banco embarcado) |
 | 28 | Segurança, privacidade e permissões (contas, sessões, aprovações, LGPD) | ✅ Concluído (login próprio por senha; e-mail via SMTP genérico a configurar; sem 2FA) |
 | 29 | Integrações de IA (Claude, Gemini, Manus, ElevenLabs, YouTube; roteador por capacidade) | ✅ Concluído (adaptadores testados com transporte HTTP simulado no formato oficial; nenhuma chave real neste ambiente; NotebookLM pendente por falta de API de consulta) |
+| 30 | Arquivos e armazenamento (gerenciador, validação real, segurança, versões, compartilhamento, espaço) | ✅ Concluído (disco local; S3 e OCR pendentes; antivírus ClamAV opcional por `CLAMAV_HOST`) |
 
 **Testes:** 193 testes automatizados + 23 suítes E2E (Admin Panel, Plans & Credits com Stripe simulado, Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI, Marketing AI, Desktop Automation com app desktop pela linha de comando e extensão no Chromium, app Electron), todos passando após o Bloco 25. No Bloco 26: 193 testes, typecheck de 30 pacotes e as suítes Admin Panel, Marketing AI, Plans & Credits, Telegram, Projects & AI Workspace, Agent Core, SpySEO e Idea Studio passando.
 
 No Bloco 28: 221 testes automatizados (módulo de segurança 18, API 24 incluindo 10 de segurança com contas reais), typecheck de 31 pacotes, a nova suíte E2E de segurança (login por senha real) e a regressão de 23 suítes E2E passando (Analytics, Automação, Marketing AI, Telegram e Workspace ajustadas para confirmar o novo diálogo de aprovação; a do app Electron não foi executada neste bloco).
 
 No Bloco 29: 237 testes automatizados em 27 pacotes (IA 20 com os adaptadores Gemini/Manus e o roteador; Agent Core 9 incluindo 3 com os adaptadores reais sobre HTTP simulado), typecheck de 31 pacotes, a suíte E2E do Admin Panel (modelos e capacidades, NotebookLM pendente, Manus sem chave, desativar/reativar o Gemini com auditoria) e a regressão de Plans & Credits, Agent Core, Studio, Sigma, Visual Studio e Sentence Sync.
+
+No Bloco 30: 251 testes automatizados em 29 pacotes (motor de arquivos 9 com arquivos reais de cada formato, disfarces e segurança; API 26 incluindo 2 do fluxo completo de arquivos; módulo de arquivos 3), typecheck de 33 pacotes, a nova suíte E2E de Arquivos (16 etapas: envio em partes de 20 MB, arquivo disfarçado recusado, pré-visualizações reais, versões, compartilhamento entre contas, link com aprovação, lixeira e espaço) e a regressão de Projects & AI Workspace, Knowledge Studio e Telegram AI (que passaram a usar o mesmo motor de arquivos).
 
 **Atenção:**
 - **Login por senha é o padrão** (`AUTH_MODE=password`): cadastro em `/cadastro`, login em `/entrar`. `AUTH_MODE=dev` (usuários de demonstração) só em desenvolvimento — a API recusa em produção.
@@ -52,12 +55,28 @@ No Bloco 29: 237 testes automatizados em 27 pacotes (IA 20 com os adaptadores Ge
 - **Telegram (bot):** opcional, `TELEGRAM_BOT_TOKEN` (@BotFather), `TELEGRAM_MODE=webhook`, `TELEGRAM_WEBHOOK_URL` (HTTPS), `TELEGRAM_WEBHOOK_SECRET` e `APP_PUBLIC_URL`. Sem token, a página Telegram AI mostra "pendente de configuração".
 - **Pagamentos (Stripe):** `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` e `APP_PUBLIC_URL`; webhook em `/api/plans/webhook/stripe` (eventos em `docs/modules/PLANS-CREDITS.md`). Sem as chaves, a compra aparece como indisponível. Conta do proprietário: `PLATFORM_OWNER_USER_ID` (UUID) + dono em `PLATFORM_ADMIN_EMAILS`.
 - **Administradores da plataforma:** variável `PLATFORM_ADMIN_EMAILS` (e-mails separados por vírgula) define os donos do Admin Panel e do Marketing AI. Sem ela, ninguém acessa essas áreas. Outros níveis (administrador, operador, analista) só pela linha de comando do servidor: `pnpm --filter @seo-master/api admin:grant <e-mail> <nível>`; o proprietário ajusta permissões ou remove acesso no Admin Panel.
+- **Arquivos:** pré-visualização usa `pdftoppm`/`pdftotext` (poppler), LibreOffice (`soffice`) e `ffmpeg`/`ffprobe` no servidor. Antivírus opcional: `CLAMAV_HOST`/`CLAMAV_PORT` (clamd); sem ele, só a verificação estrutural. Conteúdo em `DATA_DIR/uploads`.
 - **Processamento de vídeo** usa `ffmpeg`/`ffprobe` (com libx264, aac, libass) e fontes Inter instalados no servidor — requisito de produção.
 - **Código no GitHub:** `paiefilhomidias-ops/seo-master`, branch `claude/kind-ritchie-pljtam` (ainda sem pull request para `main`).
 
 ---
 
 ## O que já foi feito
+### Bloco 30 — Arquivos e armazenamento (`packages/files`, `modules/files`, rotas `/arquivos` e `/compartilhado/[token]`) — `docs/FILES-STORAGE.md`
+- **Motor único** (`@seo-master/files`, `FileCore`): todos os módulos (Projetos, Conversas, Tarefas, Knowledge Studio, Telegram, Automação, Agent Core) gravam e leem arquivos por ele; o banco guarda só metadados.
+- **Tipo real conferido** (assinatura e estrutura, não a extensão) para PDF, DOC/DOCX, RTF, TXT, MD, XLS/XLSX, CSV, PPT/PPTX, PNG, JPG, WEBP, GIF, SVG, MP3, WAV, M4A, AAC, OGG, MP4, MOV, WEBM, ZIP e JSON; arquivos disfarçados são recusados com o motivo.
+- **Segurança em camadas:** macros, PDF ativo, SVG ativo, ZIP perigoso (bomba, caminhos, executáveis, criptografia), EICAR e ClamAV opcional; arquivo bloqueado não abre, não baixa e não chega aos agentes. Conteúdo servido só pela API com `sandbox`/`nosniff`.
+- **Envio** múltiplo com progresso, cancelamento e nova tentativa; acima de 16 MB em partes de 8 MB com retomada; duplicados detectados (SHA-256 no navegador e no servidor) e gravados uma vez; processamento assíncrono.
+- **Pré-visualizações reais** (só com status Pronto): páginas renderizadas com zoom (PDF, Word, PowerPoint), tabelas (Excel/CSV), imagens com zoom, players de áudio/vídeo, texto/Markdown, lista de ZIP.
+- **Organização:** pastas e subpastas, pastas de projeto, etiquetas, favoritos, busca (inclusive no texto), filtros, ordenação, lista/grade, recentes, compartilhados comigo.
+- **Versões** com histórico, restauração (nova versão, nada sobrescrito) e comparação por texto; Knowledge Studio reindexa na nova versão e remove o índice na exclusão.
+- **Compartilhamento** privado por padrão: concessão por conta (ver/baixar/editar dados, com validade; por pasta), links temporários (até 30 dias, com aprovação, revogáveis, contador de acessos).
+- **Lixeira** (30 dias), restauração, exclusão definitiva e esvaziar com confirmação e aprovação (`file.purge`); retenção automática.
+- **Espaço:** uso por plano (`storageMb`), conta do proprietário sem limite nem créditos (custos reais no Admin), capacidade física do servidor respeitada; painel com distribuição, maiores arquivos e histórico.
+- **Agentes:** acesso dos agentes por arquivo e restrição a agentes específicos; conteúdo tratado como dado.
+
+**Arquivos criados (Bloco 30):** `packages/files/` (`src/{zip,detect,scan,extract,process,diff,local,core,index}.ts`, `test/{fixtures,intake.test,core.test}.ts`), `modules/files/` (`src/{service,routes,index}.ts`, `src/ui/{api.ts,FileViewer.tsx,FileDetail.tsx,FilesHome.tsx,SharedLinkPage.tsx,index.ts}`), `packages/contracts/src/files.ts`, `packages/db/migrations/0051_file_storage.sql`, `0052_file_storage_rls.sql`, `apps/api/test/files.test.ts`, `apps/web/app/(platform)/arquivos/page.tsx`, `apps/web/app/compartilhado/[token]/page.tsx`, `apps/web/components/FilesRoutes.tsx`, `e2e/files.cjs`, `docs/FILES-STORAGE.md`.
+
 ### Bloco 29 — Integrações de IA (`packages/ai`, `packages/agent-core`, Admin › Integrações) — `docs/AI-INTEGRATIONS.md`
 - **Catálogo com capacidades** (`packages/ai/src/models.ts`): cada modelo declara provedor, capacidades (texto, raciocínio, visão, PDF, pesquisa na web, saída estruturada), qualidade, velocidade e preço. Claude Opus/Sonnet/Haiku 5.5, Gemini 3.8 Flash e 3.1 Flash-Lite, Manus (longa duração). O Gemini de imagens fica separado e só ele aparece como "gera imagens".
 - **Adaptadores reais** pelas APIs oficiais: `GeminiProvider` (REST `generateContent`, JSON Schema na resposta, nível de raciocínio, bloqueios de segurança tratados como recusa), `ManusProvider` (API v2: `task.create` com esquema de saída, acompanhamento por `task.detail`, resultado em `task.listMessages`, parada em `task.stop`; consumo em créditos do provedor registrado).
@@ -478,6 +497,14 @@ OAuth do Google para o YouTube Analytics (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUT
 `GOOGLE_OAUTH_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`), com um canal real de usuário de teste. Depois: publicação e
 agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot do Telegram com token real (Bloco 22).
 
+### Pendências do Bloco 30
+- [ ] Adaptador de armazenamento compatível com S3 (hoje disco local em `DATA_DIR/uploads`; necessário para vários servidores).
+- [ ] OCR para documentos digitalizados (hoje: aviso de "sem texto selecionável").
+- [ ] Configurar o ClamAV em produção (`CLAMAV_HOST`); sem ele a verificação é só estrutural.
+- [ ] Novas versões enviadas por contas convidadas com permissão "editar" (hoje só o dono).
+- [ ] Restaurar da lixeira recolocando o arquivo como fonte do Knowledge Studio (hoje é preciso associar de novo).
+- [ ] Links compartilhados para pastas inteiras (hoje: por arquivo).
+
 ### Pendências do Bloco 29
 - [ ] Validar cada provedor com chave real (Anthropic, Gemini, Manus, ElevenLabs): todos verificados só com respostas simuladas no formato oficial.
 - [ ] Respostas do Claude em streaming na interface (hoje a resposta chega completa).
@@ -489,7 +516,7 @@ agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot 
 - [ ] Configurar um SMTP real e validar a entrega (verificado com caixa de saída só de teste).
 - [ ] Autenticação em dois fatores (TOTP) e login social (Google) — não fazem parte deste bloco.
 - [ ] Limites e sessões em cache por servidor: com vários servidores, usar Redis para o cache de sessão e o monitor de abuso.
-- [ ] Varredura de malware nos arquivos enviados (hoje: tipo, tamanho e acesso autenticado).
+- [x] Varredura de arquivos enviados: tipo real, verificação estrutural e ClamAV opcional (Bloco 30).
 - [ ] Papéis por pessoa dentro de workspaces compartilhados (hoje: um workspace de cliente por usuário).
 - [ ] Revisão de segurança externa (pentest) antes do lançamento.
 

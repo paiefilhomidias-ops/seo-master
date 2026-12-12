@@ -127,6 +127,14 @@ export function registerFilesRoutes(
       return fail(reply, e);
     }
   });
+  app.get(`${F}/item/:id/text`, async (req, reply) => {
+    try {
+      const text = await s.previewText(getActor(req), id(req));
+      return safeHeaders(reply).header("content-type", "text/plain; charset=utf-8").send(text);
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
   app.get(`${F}/item/:id/preview/:what`, async (req, reply) => {
     try {
       const p = z.object({ id: z.uuid(), what: z.string().regex(/^(thumb|data|page-\d{1,3})$/) }).parse(req.params);
@@ -168,6 +176,15 @@ export function registerSharedLinkRoutes(app: FastifyInstance, deps: { service: 
     try {
       const download = z.object({ download: z.literal("1").optional() }).parse(req.query ?? {}).download === "1";
       return sendFile(req, reply, await s.linkContent(T.parse(req.params).token, { kind: "file", download }), download);
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+  app.get("/shared/:token/text", async (req, reply) => {
+    if (!(await guard(req, reply))) return reply;
+    try {
+      const text = await s.linkText(T.parse(req.params).token);
+      return safeHeaders(reply).header("content-type", "text/plain; charset=utf-8").send(text);
     } catch (e) {
       return fail(reply, e);
     }

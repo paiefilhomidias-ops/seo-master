@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import {
-  AudioLines, BarChart3, Megaphone, Monitor, ShieldCheck, Bot, Brain, LayoutGrid, Sigma, Clapperboard, FolderKanban, Image, Lightbulb, MessageSquare, Network, Radar, Send, Users, Wallet, Workflow, Receipt,
+  AudioLines, BarChart3, Folder, Megaphone, Monitor, ShieldCheck, Bot, Brain, LayoutGrid, Sigma, Clapperboard, FolderKanban, Image, Lightbulb, MessageSquare, Network, Radar, Send, Users, Wallet, Workflow, Receipt,
 } from "@seo-master/ui/icons";
 
 /**
@@ -34,6 +34,7 @@ export const modules: PlatformModule[] = [
   { slug: "metricas", label: "YouTube Analytics", description: "Desempenho oficial dos seus canais conectados: indicadores, vídeos, Shorts, comparações, histórico e relatórios.", icon: BarChart3, section: "Crescer", ready: true },
   { slug: "spyseo", label: "SpySEO", description: "Inteligência competitiva com dados públicos do YouTube: concorrentes, comparação, monitoramento e relatórios.", icon: Radar, section: "Crescer", ready: true },
   { slug: "workspace", label: "Workspace", description: "Central de produtividade: tarefas (lista, Kanban, calendário, linha do tempo), agenda, calendário editorial dos canais, agentes executando tarefas e notificações.", icon: LayoutGrid, section: "Negócio", ready: true },
+  { slug: "arquivos", label: "Arquivos", description: "Documentos, planilhas, apresentações, imagens, áudios e vídeos: pastas, versões, pré-visualização, compartilhamento controlado e uso do espaço.", icon: Folder, section: "Negócio", ready: true },
   { slug: "automacao", label: "Automação", description: "Agentes operando no seu computador e navegador com permissão: aplicativo desktop, extensão, aprovações e histórico.", icon: Monitor, section: "Negócio", ready: true },
   { slug: "telegram", label: "Telegram AI", description: "Bot oficial: converse com o Sigma e os agentes, acompanhe projetos e tarefas, envie arquivos, aprove ações e receba notificações.", icon: Send, section: "Negócio", ready: true },
   { slug: "planos", label: "Planos e créditos", description: "Planos, carteira de créditos, compra de pacotes, histórico de consumo, pagamentos e faturas.", icon: Wallet, section: "Negócio", ready: true },
