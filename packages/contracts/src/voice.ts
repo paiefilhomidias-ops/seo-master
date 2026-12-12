@@ -62,7 +62,7 @@ export const Assembly = z.object({
 });
 export type Assembly = z.infer<typeof Assembly>;
 
-export const VOICE_SOURCES = ["manual", "script_agent", "shorts", "document", "workspace"] as const;
+export const VOICE_SOURCES = ["manual", "script_agent", "shorts", "document", "workspace", "voicescript"] as const;
 export const VoiceProjectInput = z.object({
   name: z.string().trim().min(1).max(120),
   script: z.string().max(100_000).default(""),

@@ -37,7 +37,7 @@ const B = 'http://localhost:3100';
     await d.getByLabel('Nome').fill('Episódio 1');
     await d.getByLabel('Roteiro', { exact: true }).fill(SCRIPT);
     await d.getByRole('button', { name: 'Importar roteiro' }).click();
-    await d.getByText(/O VoiceScript Architect ainda não existe/).waitFor();
+    await d.getByText(/Roteiros preparados no VoiceScript Architect/).waitFor();
     await d.getByRole('button', { name: 'Criar e dividir em frases' }).click();
     await p.waitForURL(/\/narracao\/[0-9a-f-]{36}$/);
     url = p.url();

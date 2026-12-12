@@ -442,3 +442,37 @@ describe("API do ElevenLabs Sentence Sync", () => {
     await app.close();
   });
 });
+
+describe("API do VoiceScript Architect", () => {
+  it("cria, adapta pelo Agent Core, aplica o aceito, envia à narração com as pausas e isola por workspace", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sm-api-vs-"));
+    const ai = new FakeProvider().on("voicescript.adapt", () => ({
+      analysis: [], edits: [{ from: "s2", to: "s2", text: "Tudo certo por aí?", kind: "naturalidade", reason: "Mais falado." }],
+      pauses: [{ after: "s1", ms: 600, reason: "Respiro." }], emphasis: [], intonation: [], pronunciation: [], notes: "",
+    }));
+    const app = await buildApp(loadConfig({ NODE_ENV: "test", AUTH_MODE: "dev", DATA_DIR: dir }), { ai, db: { kind: "pglite" }, background: false });
+    const A = { cookie: "sm_dev_user=demo-a" };
+    const B = { cookie: "sm_dev_user=demo-b" };
+    const s = (await app.inject({ method: "POST", url: "/api/voicescript/scripts", headers: A, payload: { name: "Ep. 1", text: "Olá. Tudo bem? Vamos começar.", style: "conversacional" } })).json();
+    expect(s.current).toMatchObject({ number: 1, kind: "original" });
+    expect((await app.inject({ method: "GET", url: `/api/voicescript/scripts/${s.id}`, headers: B })).statusCode).toBe(404);
+    expect((await app.inject({ method: "POST", url: `/api/voicescript/scripts/${s.id}/adapt`, headers: B, payload: {} })).statusCode).toBe(404);
+    const bad = await app.inject({ method: "POST", url: `/api/voicescript/scripts/${s.id}/adapt`, headers: A, payload: { style: "rap" } });
+    expect(bad.statusCode).toBe(400);
+    const ad = (await app.inject({ method: "POST", url: `/api/voicescript/scripts/${s.id}/adapt`, headers: A, payload: {} })).json();
+    const prop = ad.script.proposal;
+    expect(prop.edits[0]).toMatchObject({ from: 2, text: "Tudo certo por aí?", decision: "pending" });
+    await app.inject({ method: "POST", url: `/api/voicescript/proposals/${prop.id}/decide`, headers: A, payload: { decisions: { e1: "accepted", p1: "accepted" } } });
+    const ap = (await app.inject({ method: "POST", url: `/api/voicescript/proposals/${prop.id}/apply`, headers: A })).json();
+    expect(ap.script.current.text).toBe("Olá. Tudo certo por aí? Vamos começar.");
+    expect(ap.script.originalText).toBe("Olá. Tudo bem? Vamos começar.");
+    const sent = (await app.inject({ method: "POST", url: `/api/voicescript/scripts/${s.id}/voice`, headers: A, payload: {} })).json();
+    expect(sent).toMatchObject({ created: true, segments: 3, pausesApplied: 1 });
+    const v = (await app.inject({ method: "GET", url: `/api/voice/projects/${sent.voiceProjectId}`, headers: A })).json();
+    expect(v.segments.map((x: { pauseAfterMs: number | null }) => x.pauseAfterMs)).toEqual([600, null, null]);
+    expect((await app.inject({ method: "GET", url: "/api/voicescript/scripts", headers: B })).json()).toEqual([]);
+    const runs = (await app.inject({ method: "GET", url: "/api/core/runs?module=voice", headers: A })).json();
+    expect(JSON.stringify(runs)).toContain("voicescript-architect");
+    await app.close();
+  });
+});

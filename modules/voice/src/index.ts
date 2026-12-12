@@ -4,3 +4,6 @@ export * from "./service";
 export * from "./voiceover";
 export * from "./fake";
 export * from "./routes";
+export * from "./scriptdoc";
+export * from "./voicescript";
+export * from "./voicescript-routes";

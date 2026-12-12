@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import {
-  AudioLines, BarChart3, Bot, Brain, Clapperboard, Folder, FolderKanban, Image, LayoutDashboard, LayoutGrid, Lightbulb, Megaphone, MessageSquare, Monitor, Network, Radar, Receipt, Send, ShieldCheck, Sigma, Store, Users, Wallet, Wand2, Workflow,
+  AudioLines, BarChart3, Bot, Brain, Clapperboard, Folder, FolderKanban, Image, LayoutDashboard, LayoutGrid, Lightbulb, Megaphone, MessageSquare, Monitor, Network, Radar, Receipt, ScrollText, Send, ShieldCheck, Sigma, Store, Users, Wallet, Wand2, Workflow,
 } from "@seo-master/ui/icons";
 
 /**
@@ -43,6 +43,7 @@ export const modules: PlatformModule[] = [
   { slug: "ideias", href: "/ideias", label: "Idea Studio", description: "Transforme ideias em briefings e projetos.", icon: Lightbulb, group: "criar", ready: true, keywords: "ideias briefing" },
   { slug: "canais", href: "/canais", label: "Channel Architect", description: "Crie ou reformule canais: identidade, estratégia e diretrizes.", icon: Network, group: "criar", ready: true, keywords: "canal identidade estrategia" },
   { slug: "visual", href: "/visual", label: "Visual Production Studio", description: "Cenas, elementos, composições em camadas, vídeos com animações, transições e áudio, e direção visual.", icon: Image, group: "criar", ready: true, keywords: "imagens cenas composicao video" },
+  { slug: "voicescript", href: "/voicescript", label: "VoiceScript Architect", description: "Prepara roteiros para narração: ritmo, clareza, pausas, ênfases e pronúncia, com aceite por alteração, versões e envio ao Voiceover.", icon: ScrollText, group: "criar", ready: true, keywords: "roteiro narracao voz adaptar pausas voicescript" },
   { slug: "narracao", href: "/narracao", label: "Voiceover Studio", description: "Narrações com ElevenLabs: adaptação para a fala, vozes, Sentence Sync, versões e exportação.", icon: AudioLines, group: "criar", ready: true, keywords: "narracao voz audio elevenlabs" },
   { slug: "shorts", href: "/shorts", label: "Shorts Architect", description: "Ideias, roteiros, cortes, montagem vertical, legendas e SEO de Shorts.", icon: Clapperboard, group: "criar", ready: true, keywords: "shorts cortes vertical legendas" },
 

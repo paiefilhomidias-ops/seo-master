@@ -285,6 +285,25 @@ ai.on("voice.adapt", async (r) => {
   const adapted = src.replace(/Sr\./g, "senhor").replace(/R\$ 2\.500,00/g, "dois mil e quinhentos reais").replace(/\b3 meses/g, "três meses");
   return { adapted, changes: [{ original: "Sr.", adapted: "senhor", kind: "pronúncia", reason: "[teste] Abreviação por extenso" }, { original: "R$ 2.500,00", adapted: "dois mil e quinhentos reais", kind: "pronúncia", reason: "[teste] Valor por extenso" }], notes: "" };
 });
+// VoiceScript Architect: proposta determinística sobre as frases editáveis recebidas (s1…sN), no formato real do agente.
+ai.on("voicescript.adapt", async (r) => {
+  await wait(300);
+  const content = String(r.messages.at(-1)!.content);
+  const units = [...content.matchAll(/^s(\d+): (.*)$/gm)].map((m) => ({ id: `s${m[1]}`, text: m[2]! }));
+  const [a, b] = units;
+  const edits = [];
+  if (a) edits.push({ from: a.id, to: a.id, text: a.text.replace(/Sr\./g, "senhor").replace(/\b3 meses/g, "três meses"), kind: "pronúncia", reason: "[teste] Abreviação e número por extenso" });
+  if (b) edits.push({ from: b.id, to: b.id, text: `E tem mais: ${b.text.charAt(0).toLowerCase()}${b.text.slice(1)}`, kind: "transição", reason: "[teste] Transição falada entre as ideias" });
+  return {
+    analysis: a ? [{ unit: a.id, aspect: "pronúncia", note: "[teste] Abreviação lida de forma ambígua" }] : [],
+    edits: edits.filter((e) => e.text !== units.find((u) => u.id === e.from)!.text),
+    pauses: a ? [{ after: a.id, ms: 600, reason: "[teste] Respiro depois da abertura" }] : [],
+    emphasis: a ? [{ unit: a.id, words: a.text.split(" ")[0]!.replace(/[.,!?]/g, ""), reason: "[teste] Abertura" }] : [],
+    intonation: b ? [{ unit: b.id, tone: "curiosidade", reason: "[teste] Gancho" }] : [],
+    pronunciation: [{ term: "SEO", spoken: "ésse-é-ó", reason: "[teste] Sigla soletrada" }],
+    notes: "",
+  };
+});
 // SEO Knowledge Studio: respostas determinísticas que citam o 1º trecho recuperado; páginas públicas simuladas (sem rede).
 ai.on("knowledge.chat", async (r) => {
   await wait(300);

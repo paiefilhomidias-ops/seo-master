@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { VOICE_TABS, VoiceEditor, VoiceHome, type LinkComp } from "@seo-master/module-voice/ui";
+import { VOICE_TABS, VS_TABS, VoiceEditor, VoiceHome, VoiceScriptEditor, VoiceScriptHome, type LinkComp } from "@seo-master/module-voice/ui";
 
 const L = Link as unknown as LinkComp;
 const useNav = () => {
@@ -14,4 +14,14 @@ export function VoiceEditorRoute() {
   const { id } = useParams<{ id: string }>();
   const t = useSearchParams().get("tab");
   return <VoiceEditor key={id} voiceId={id} tab={(VOICE_TABS.find((x) => x === t) ?? "roteiro") as (typeof VOICE_TABS)[number]} Link={L} onNavigate={useNav()} />;
+}
+
+export const VoiceScriptHomeRoute = () => {
+  const p = useSearchParams().get("projectId") ?? undefined;
+  return <VoiceScriptHome Link={L} onNavigate={useNav()} projectId={p} />;
+};
+export function VoiceScriptEditorRoute() {
+  const { id } = useParams<{ id: string }>();
+  const t = useSearchParams().get("tab");
+  return <VoiceScriptEditor key={id} scriptId={id} tab={(VS_TABS.find((x) => x === t) ?? "adaptacao") as (typeof VS_TABS)[number]} Link={L} onNavigate={useNav()} />;
 }

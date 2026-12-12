@@ -1767,6 +1767,85 @@ export const voicePresets = pgTable(
   (t) => [index("voice_presets_ws_idx").on(t.workspaceId, t.updatedAt)],
 );
 
+/* ---------------- VoiceScript Architect (Bloco 12) ---------------- */
+
+/** Roteiro preparado para narração. O texto original nunca é sobrescrito (fica aqui e na versão 1). */
+export const voiceScripts = pgTable(
+  "voice_scripts",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    /** Nome do vídeo. */
+    name: text("name").notNull(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    channelId: uuid("channel_id").references(() => channels.id, { onDelete: "set null" }),
+    ideaId: uuid("idea_id").references(() => ideas.id, { onDelete: "set null" }),
+    language: text("language").notNull().default("pt"),
+    style: text("style").notNull().default("documental"),
+    /** Intensidade, expressividade, público, duração desejada, instruções e notas de revisão. */
+    settings: jsonb("settings").notNull().default(sql`'{}'::jsonb`),
+    /** manual | document | script_agent | shorts | workspace | sigma | idea | voiceover */
+    source: text("source").notNull().default("manual"),
+    sourceRef: text("source_ref"),
+    originalText: text("original_text").notNull(),
+    currentVersion: integer("current_version").notNull().default(1),
+    /** Última narração (Voiceover Architect / Sentence Sync) criada a partir deste roteiro. */
+    voiceProjectId: uuid("voice_project_id").references(() => voiceProjects.id, { onDelete: "set null" }),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("voice_scripts_ws_idx").on(t.workspaceId, t.updatedAt), index("voice_scripts_project_idx").on(t.projectId)],
+);
+
+/** Versões imutáveis do roteiro (documento estruturado em parágrafos e frases, com pausas e ênfases). */
+export const voiceScriptVersions = pgTable(
+  "voice_script_versions",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    scriptId: uuid("script_id").notNull().references(() => voiceScripts.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    /** original | adaptation | manual | restore | voiceover */
+    kind: text("kind").notNull(),
+    label: text("label").notNull().default(""),
+    doc: jsonb("doc").notNull(),
+    text: text("text").notNull(),
+    style: text("style"),
+    proposalId: uuid("proposal_id"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("voice_script_versions_uq").on(t.scriptId, t.number)],
+);
+
+/** Proposta de adaptação do agente: alterações e indicações aceitas ou rejeitadas uma a uma. */
+export const voiceScriptProposals = pgTable(
+  "voice_script_proposals",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    scriptId: uuid("script_id").notNull().references(() => voiceScripts.id, { onDelete: "cascade" }),
+    baseVersion: integer("base_version").notNull(),
+    /** { kind: "full" } | { kind: "paragraphs", indexes: number[] } */
+    scope: jsonb("scope").notNull(),
+    style: text("style").notNull(),
+    /** Configurações e contexto usados nesta adaptação (registro). */
+    settings: jsonb("settings").notNull().default(sql`'{}'::jsonb`),
+    analysis: jsonb("analysis").notNull().default(sql`'[]'::jsonb`),
+    edits: jsonb("edits").notNull().default(sql`'[]'::jsonb`),
+    annotations: jsonb("annotations").notNull().default(sql`'{}'::jsonb`),
+    warnings: jsonb("warnings").notNull().default(sql`'[]'::jsonb`),
+    notes: text("notes").notNull().default(""),
+    status: text("status", { enum: ["proposed", "applied", "discarded"] }).notNull().default("proposed"),
+    resultVersion: integer("result_version"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("voice_script_proposals_script_idx").on(t.scriptId, t.createdAt)],
+);
+
 /* ---------------- SEO Knowledge Studio (Bloco 17) ---------------- */
 
 /** Vetor de busca textual do Postgres (português com radicais + palavras exatas, sem acentos). */

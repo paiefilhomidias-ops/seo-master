@@ -54,4 +54,5 @@ export {
   ArrowUpDown,
   BookOpen,
   Video,
+  ScrollText,
 } from "lucide-react";

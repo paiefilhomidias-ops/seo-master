@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 12/12/2026 (Bloco 31 — UX e navegação global concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 12/12/2026 (Bloco 12 — VoiceScript Architect concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -20,6 +20,7 @@
 | 20 | Projects & AI Workspace | ✅ Concluído (canais sem conexão com o YouTube) |
 | 16 | Channel Architect (canais) | ✅ Concluído (YouTube Data API pronta para chave; Gemini/Analytics pendentes) |
 | 11 | Visual Production Studio | ✅ Concluído: imagem (Fase 1) e vídeo (Fase 2); Gemini pronto para chave |
+| 12 | VoiceScript Architect | ✅ Concluído (adaptação pelo Agent Core com aceite por alteração; pausas reais no Sentence Sync) |
 | 14 | ElevenLabs Sentence Sync | ✅ Concluído (API oficial pronta para chave `ELEVENLABS_API_KEY`) |
 | 13 | Voiceover Architect | ✅ Concluído (incorpora o Sentence Sync; mesma chave ElevenLabs) |
 | 17 | SEO Knowledge Studio | ✅ Concluído (nativo, sem NotebookLM; recuperação pelo Agent Core) |
@@ -65,6 +66,17 @@ No Bloco 31: 258 testes automatizados em 29 pacotes (API 4 novos de navegação:
 ---
 
 ## O que já foi feito
+### Bloco 12 — VoiceScript Architect (`modules/voice`, rotas `/voicescript`, `/voicescript/:id`) — `docs/modules/VOICESCRIPT-ARCHITECT.md`
+- **Roteiros para narração** criados a partir de texto colado, documento (TXT, MD, SRT/VTT, DOCX) ou importados do Script Agent, Shorts Architect, AI Workspace, Sigma e Idea Studio; idioma (6), estilo (8: Cinematográfico, Documental, Conversacional, Dramático, Educativo, Épico, Jornalístico, Narrativo — cada um com orientação de contenção), intensidade e expressividade.
+- **Adaptação pelo Agent Core** (agente de sistema `voicescript-architect`): análise por frase (ritmo, fluidez, transições, comprimento, clareza, repetições, pausas, ênfase, suspense, naturalidade, pronúncia) e alterações por trecho com tipo e motivo; o servidor valida escopo, sobreposição e parágrafos e remove marcações. Contexto automático: ideia, projeto, canal e diretrizes do Channel Architect, público, duração, instruções e pontos da revisão da narração.
+- **Controle do usuário**: aceitar ou rejeitar cada alteração, pausa, ênfase, entonação e pronúncia; prévia; aplicar cria versão nova (o original é a v1 e nunca muda); pedir nova versão; adaptar só parágrafos escolhidos; ajustar pausa/ênfase/entonação por frase; edição manual; comparar quaisquer duas versões; restaurar; histórico de versões e adaptações.
+- **Pausas só no formato que a voz suporta**: viram `pauseAfterMs` das frases no Sentence Sync; ênfase, entonação e pronúncia ficam como orientação e no "roteiro do narrador" — nada de SSML ou marcação no texto enviado à ElevenLabs.
+- **Saídas**: copiar, baixar .txt/.md/roteiro do narrador, salvar nos arquivos do projeto, entregar ao Sigma (nota `voicescript_ready`), enviar ao Voiceover Architect ou gerar por frases (nova narração ou atualizar a vinculada). No editor de narração, "Revisar roteiro (VoiceScript)" traz de volta o texto editado e os pontos da revisão.
+- Banco: `voice_scripts`, `voice_script_versions`, `voice_script_proposals` com RLS e chaves compostas por workspace — migrações `0055`, `0056`.
+
+**Arquivos criados (Bloco 12):** `packages/contracts/src/voicescript.ts`, `packages/db/migrations/0055_voicescript_architect.sql`, `0056_voicescript_architect_rls.sql`, `modules/voice/src/{scriptdoc,voicescript,voicescript-routes}.ts`, `modules/voice/src/ui/{voicescript-api.ts,VoiceScriptHome.tsx,VoiceScriptEditor.tsx}`, `modules/voice/test/voicescript.test.ts`, `apps/web/app/(platform)/voicescript/{page,[id]/page}.tsx`, `e2e/voicescript.cjs`, `docs/modules/VOICESCRIPT-ARCHITECT.md`.
+**Arquivos modificados:** `packages/db/src/schema.ts`, `packages/contracts/src/{index,voice}.ts`, `packages/agents/src/system.ts`, `packages/agent-core/src/execute.ts`, `packages/ui/src/icons.ts`, `modules/voice/src/{index,split}.ts`, `modules/voice/src/ui/{index.ts,shared.tsx,VoiceEditor.tsx}`, `apps/api/src/app.ts`, `apps/api/test/{api.test,e2e-server}.ts`, `apps/web/{lib/modules.ts,components/VoiceRoutes.tsx}`, `e2e/{voice.cjs,README.md}`, `docs/modules/{VOICEOVER-ARCHITECT,SENTENCE-SYNC,AGENT-CORE}.md`.
+
 ### Bloco 31 — UX e navegação global (`apps/web` shell, `apps/api/src/navigation.ts`, rotas `/painel`, `/busca`, `/conta?aba=preferencias`) — `docs/UX-NAVIGATION.md`
 - **Barra lateral por categorias** (Início, Criação, Agentes e IA, Crescimento, Operação, Administração) com os 17 módulos pedidos, Favoritos, Projetos recentes, Chats recentes, página atual destacada, avisos reais por módulo e categorias recolhíveis salvas no servidor. Administração só para administradores (e validada na API); módulos desligados no Admin Panel somem.
 - **Cabeçalho global**: título ou trilha da página, favorito, pesquisa (Ctrl/⌘+K), atividades em andamento, notificações, configurações e perfil (créditos ou "acesso ilimitado" do proprietário).
@@ -513,6 +525,12 @@ OAuth do Google para o YouTube Analytics (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUT
 `GOOGLE_OAUTH_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`), com um canal real de usuário de teste. Depois: publicação e
 agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot do Telegram com token real (Bloco 22).
 
+### Pendências do Bloco 12
+- [ ] Validar a qualidade das adaptações com o modelo real (verificadas com o provedor de teste no formato real da saída).
+- [ ] Ênfase e entonação não são enviadas à voz sintética (sem controle por palavra compatível nos modelos ElevenLabs usados); ficam como orientação.
+- [ ] O Sigma não dispara adaptações sozinho: entrega resultados que o usuário importa e recebe o roteiro pronto.
+- [ ] Voiceover Review (Bloco 15) ainda não existe; a volta da narração usa a revisão do Sentence Sync.
+
 ### Pendências do Bloco 31
 - [ ] Busca sem distinção de acentos também no banco (extensão `unaccent` ou coluna normalizada); hoje só a pontuação ignora acentos.
 - [ ] Trilhas nas demais telas de detalhe (Sigma, canais, bibliotecas, vídeos) — hoje no espaço do projeto.
@@ -618,13 +636,13 @@ agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot 
 
 ### Pendências do Bloco 13
 - [ ] Testar com a API real da ElevenLabs e com o Claude real (adaptação verificada com respostas de teste).
-- [ ] VoiceScript Architect e Voiceover Review como módulos próprios não existem (as funções equivalentes estão no Voiceover Architect).
+- [ ] Voiceover Review como módulo próprio não existe (a revisão está no Voiceover Architect). VoiceScript Architect: feito no Bloco 12.
 - [ ] O Sigma ainda não dispara narrações; a integração é por importação do roteiro e envio do resultado.
 - [ ] Excluir uma narração remove os registros, mas os arquivos de áudio continuam no armazenamento (podem estar em uso em projetos, vídeos ou Shorts).
 
 ### Pendências do Bloco 14
 - [ ] Testar com a API real da ElevenLabs (tudo foi verificado com um provedor de voz de teste e com o formato oficial das requisições).
-- [ ] VoiceScript Architect e Voiceover Architect não existem; a revisão de narração vive dentro do Sentence Sync.
+- [x] VoiceScript Architect (Bloco 12) e Voiceover Architect (Bloco 13) existem; o Voiceover Review próprio (Bloco 15) ainda não.
 - [ ] Naturalidade, entonação e fluidez não são avaliadas (sem provedor de análise perceptiva).
 - [ ] Sigma: as tarefas do Sigma ainda não disparam a geração de narração automaticamente (importação manual do roteiro).
 - [ ] Usar o Speech-to-Text no Shorts Architect para transcrição automática dos vídeos enviados.

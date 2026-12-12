@@ -39,7 +39,7 @@ export function cleanScript(raw: string, opts: Pick<Segmentation, "stripMarkdown
   return s;
 }
 
-function paragraphs(s: string) {
+export function paragraphs(s: string) {
   const out: string[] = [];
   for (const block of s.split(/\n\s*\n/)) {
     let cur: string[] = [];

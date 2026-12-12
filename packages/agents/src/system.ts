@@ -109,6 +109,17 @@ export const SYSTEM_AGENTS: (AgentDefinition & { icon: string; module: string })
   },
   {
     ...base,
+    slug: "voicescript-architect",
+    name: "VoiceScript Architect",
+    icon: "ScrollText",
+    module: "voice",
+    role: "Prepara roteiros escritos para a narração por voz",
+    description: "Analisa ritmo, fluidez, transições, clareza, repetições e pronúncia; propõe alterações por trecho (aceitas uma a uma), pausas, ênfases e entonação, preservando o significado do roteiro.",
+    capabilities: ["Roteiro para narração", "Pausas, ênfase e entonação", "Pronúncia de nomes, números e siglas", "8 estilos de narração"],
+    instructions: "Você é o VoiceScript Architect do SEO Master, especialista em preparar roteiros para a narração.",
+  },
+  {
+    ...base,
     slug: "scene-architect",
     name: "Scene Architect",
     icon: "LayoutTemplate",

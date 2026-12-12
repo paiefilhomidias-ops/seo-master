@@ -63,8 +63,9 @@ voz sem permissão, limite de requisições — este com novas tentativas autom�
   antes de enfileirar. Preço de referência: US$ 0,30/mil caracteres (Multilingual), US$ 0,15/mil (Flash/Turbo),
   US$ 0,40/hora (STT). A fatura real é a da conta ElevenLabs.
 - **Agent Core**: o provedor aparece no painel de provedores (configurado ou não). Não há agente LLM no fluxo.
-- **Não existem na plataforma**: VoiceScript Architect, Voiceover Architect e o módulo separado Voiceover Review —
-  a revisão foi implementada dentro do Sentence Sync; a interface informa a ausência do VoiceScript Architect.
+- **VoiceScript Architect** (Bloco 12) envia roteiros já preparados com as pausas como `pauseAfterMs` das frases;
+  **Voiceover Architect** (Bloco 13) é o mesmo módulo. O módulo separado Voiceover Review (Bloco 15) ainda não
+  existe — a revisão vive dentro do Sentence Sync.
 
 ## Trabalhos
 Fila própria (concorrência 3), estados na fila/gerando/erro por frase, cancelar, tentar de novo, retomada ao reiniciar,

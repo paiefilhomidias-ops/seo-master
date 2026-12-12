@@ -20,7 +20,7 @@ Comunicação, Tarefas; aceita `?tab=`). API: `/api/core/*`.
 | Rotas | `packages/agent-core/src/routes.ts` | `/api/core/*` (permissões checadas no servidor; RLS por workspace). |
 | Registro de provedores | `packages/ai/src/registry.ts` | Provedores, capacidades, situação honesta e `ProviderHealth` (disjuntor). |
 | Contexto | `packages/agents/src/context.ts` | Montagem com prioridades e orçamento, deduplicação e neutralização de conteúdo externo. |
-| Agentes de sistema | `packages/agents/src/system.ts` | `sigma`, `idea-studio`, `studio-assistant`. |
+| Agentes de sistema | `packages/agents/src/system.ts` | `sigma`, `idea-studio`, `studio-assistant`, `assistant`, `channel-architect`, `analytics-analyst`, `spyseo-analyst`, `knowledge-studio`, `voiceover-architect`, `voicescript-architect`, `scene-architect`, `visual-director`, `asset-creator`, `marketing-ai`. |
 | Interface | `modules/agents/src/ui/core/` | Painel `/agentes/core`. |
 
 ## Pipeline de execução (`AgentCore.execute`)

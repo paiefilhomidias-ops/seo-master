@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import Fastify, { type FastifyRequest } from "fastify";
 import cookie from "@fastify/cookie";
 import multipart from "@fastify/multipart";
@@ -18,7 +19,7 @@ import { AgentCoreService, registerCoreRoutes } from "@seo-master/agent-core";
 import { WorkspaceService, registerWorkspaceRoutes } from "@seo-master/module-workspace";
 import { ChannelService, YouTubeDataClient, registerChannelRoutes } from "@seo-master/module-channels";
 import { VideoStudioService, registerVisualRoutes } from "@seo-master/module-visual";
-import { VoiceoverService, registerVoiceRoutes } from "@seo-master/module-voice";
+import { VoiceScriptService, VoiceoverService, registerVoiceRoutes, registerVoiceScriptRoutes } from "@seo-master/module-voice";
 import { KnowledgeService, registerKnowledgeRoutes, type SafeFetchDeps } from "@seo-master/module-knowledge";
 import { SpyService, YouTubePublicClient, registerSpyRoutes } from "@seo-master/module-spyseo";
 import { AnalyticsQueries, AnalyticsReports, AnalyticsService, registerAnalyticsRoutes, type GoogleConfig } from "@seo-master/module-analytics";
@@ -202,6 +203,10 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const voice = new VoiceoverService({
     db: handle.db, tts, credits, storage: media, log: app.log, core: agentCoreService,
     integrations: { addToVideo: (a, videoId, fileId) => visual.addAudioFile(a, videoId, fileId, "narration"), addToShort: (a, shortId, fileId) => shorts.addGeneratedAudio(a, shortId, fileId) },
+  });
+  const voiceScripts = new VoiceScriptService({
+    db: handle.db, core: agentCoreService, voice, storage: media, sigma,
+    saveFile: async (a, f) => ({ fileId: (await fileService.upload(a, { stream: Readable.from(f.buf), name: f.name, mimeType: f.mimeType }, { folderId: null, projectId: f.projectId })).id }),
   });
   const analytics = new AnalyticsService({
     db: handle.db, core: agentCoreService, storage: media, log: app.log, workDir: join(config.DATA_DIR, "work"),
@@ -600,6 +605,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerChannelRoutes(api, { service: channelsService, getActor: getSession });
       registerVisualRoutes(api, { service: visual, getActor: getSession });
       registerVoiceRoutes(api, { service: voice, getActor: getSession });
+      registerVoiceScriptRoutes(api, { service: voiceScripts, getActor: getSession });
       registerKnowledgeRoutes(api, { service: knowledge, getActor: getSession });
       registerSpyRoutes(api, { service: spy, getActor: getSession });
       registerAnalyticsRoutes(api, { service: analytics, queries: analyticsQueries, reports: analyticsReports, getActor: getSession });

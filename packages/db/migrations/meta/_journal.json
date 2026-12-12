@@ -386,6 +386,20 @@
       "when": 1797112771882,
       "tag": "0054_ux_preferences_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797116749954,
+      "tag": "0055_voicescript_architect",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797116754333,
+      "tag": "0056_voicescript_architect_rls",
+      "breakpoints": true
     }
   ]
 }

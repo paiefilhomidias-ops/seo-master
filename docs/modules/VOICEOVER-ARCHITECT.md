@@ -45,8 +45,10 @@ nenhum endpoint de criação/clonagem é chamado; só vozes já disponíveis na 
 ## Integrações
 Agent Core (adaptação, créditos de IA, painel de provedores), ElevenLabs, Sentence Sync, Script Agent, Shorts Architect
 (importa roteiro; recebe narração), Visual Production Studio (faixa de narração do vídeo), Projects & AI Workspace
-(importa chats e arquivos; salva narração e SRT). **Não existem na plataforma**: VoiceScript Architect (a adaptação
-para a fala está aqui) e um módulo separado de Voiceover Review (a revisão está aqui). O Sigma não dispara narrações.
+(importa chats e arquivos; salva narração e SRT). **VoiceScript Architect** (Bloco 12, `docs/modules/VOICESCRIPT-ARCHITECT.md`) prepara o roteiro antes
+(alterações aceitas uma a uma, versões, pausas enviadas como `pauseAfterMs`) e recebe de volta o texto editado e os
+pontos da revisão pelo botão "Revisar roteiro (VoiceScript)"; a adaptação rápida daqui continua disponível. Ainda não
+existe um módulo separado de Voiceover Review (a revisão está aqui). O Sigma não dispara narrações.
 
 ## Banco
 `voice_full_takes`, `voice_adaptations`, `voice_presets`; `voice_projects` ganhou `current_full_take_id`,

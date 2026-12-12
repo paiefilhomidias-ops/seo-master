@@ -1,9 +1,11 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { Badge, Button, Card, ConfirmDialog, Dialog, ErrorState, Field, GenerationIndicator, IconButton, InlineAlert, Input, LoadingState, Spinner, TabPanel, Tabs, Textarea, cn, errorMessage } from "@seo-master/ui";
 import { ChevronDown, ChevronUp, Download, History, Pencil, Plus, RotateCw, Scissors, Trash2, Wand2, X } from "@seo-master/ui/icons";
 import { NARRATION_STYLES, VoiceConfig, type AssemblyResult, type SegmentDTO, type SegmentStatus, type VoiceJobDTO, type VoiceProjectDTO } from "@seo-master/contracts";
 import { splitScript } from "../split";
+import { vsApi } from "./voicescript-api";
 import { useModels, useRefs, useReview, useTakes, useVoiceJobs, useVoiceMutation, useVoiceProject, useVoiceStatus, useVoices, voiceApi } from "./api";
 import { PlayButton, ScriptInput, Sel, fmtMs, usePlayer, type LinkComp } from "./shared";
 import { AdaptPanel, BudgetControl, CompareVoicesDialog, FullTab, PresetsCard, ReviewExportTab, useCostGuard } from "./VoiceoverParts";
@@ -392,6 +394,7 @@ export function VoiceEditor({ voiceId, tab, Link, onNavigate }: { voiceId: strin
   const archive = useVoiceMutation(() => voiceApi.update(voiceId, { archived: true }));
   const cancel = useVoiceMutation((id: string) => voiceApi.cancelJob(id));
   const retry = useVoiceMutation((id: string) => voiceApi.retryJob(id));
+  const toScript = useMutation({ mutationFn: () => vsApi.fromVoice(voiceId), onSuccess: (r) => onNavigate(`/voicescript/${r.scriptId}${r.newVersion ? "?tab=comparar" : ""}`) });
   if (q.isLoading) return <LoadingState />;
   if (q.isError) return <div className="p-8"><ErrorState title="Narração não encontrada" description={errorMessage(q.error)} onRetry={() => onNavigate("/narracao")} /></div>;
   const v = q.data!;
@@ -406,8 +409,10 @@ export function VoiceEditor({ voiceId, tab, Link, onNavigate }: { voiceId: strin
         <Input aria-label="Nome da narração" className="h-9 max-w-xs font-medium" defaultValue={v.name} key={v.name} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== v.name && rename.mutate(e.target.value.trim())} />
         <Badge tone={available ? "success" : "warning"}>{status.data?.provider ?? "ElevenLabs"}: {available ? "conectada" : "não configurada"}</Badge>
         <span className="flex-1" />
+        <Button size="sm" variant="secondary" loading={toScript.isPending} title="Leva o texto atual das frases e os pontos da revisão para o VoiceScript Architect" onClick={() => toScript.mutate()}>Revisar roteiro (VoiceScript)</Button>
         <Button size="sm" variant="ghost" loading={archive.isPending} onClick={() => archive.mutate(undefined, { onSuccess: () => onNavigate("/narracao") })}>Arquivar</Button>
       </div>
+      {toScript.isError && <InlineAlert className="mt-2">{errorMessage(toScript.error)}</InlineAlert>}
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm" data-testid="voice-totals">
         <span>{v.totals.segments} frases</span>
         <span className="text-success">{v.totals.ready} prontas</span>
