@@ -65,6 +65,15 @@ const Env = z.object({
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
   SEO_MASTER_AI_MODEL: z.string().default("claude-opus-5-5"),
   MAX_UPLOAD_MB: z.coerce.number().default(25),
+  /** Consultas acima deste tempo entram no registro de consultas lentas (Admin → Desempenho). */
+  SLOW_QUERY_MS: z.coerce.number().int().positive().default(200),
+  /** Requisições acima deste tempo entram no registro de requisições lentas. */
+  SLOW_REQUEST_MS: z.coerce.number().int().positive().default(1000),
+  /** Conexões máximas do pool do Postgres (ignorado no banco embarcado). */
+  DB_POOL_MAX: z.coerce.number().int().positive().max(200).default(10),
+  /** Limite antiabuso por sessão (requisições por minuto e escritas por minuto). */
+  ABUSE_REQUESTS_PER_MINUTE: z.coerce.number().int().positive().default(600),
+  ABUSE_WRITES_PER_MINUTE: z.coerce.number().int().positive().default(150),
   /** Antivírus opcional (ClamAV/clamd, protocolo INSTREAM). Sem ele, a verificação estrutural do SEO Master continua ativa. */
   CLAMAV_HOST: z.string().optional(),
   CLAMAV_PORT: z.coerce.number().int().default(3310),

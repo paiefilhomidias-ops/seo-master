@@ -297,13 +297,13 @@ export class NavigationService {
       this.d.credits(a).catch(() => null),
       this.d.isOwner(a.userId).catch(() => false),
     ]);
-    const projects = await ws.projects.list(a, {});
+    const projectCount = await ws.projects.count(a);
     const h = Number(new Intl.DateTimeFormat("pt-BR", { hour: "numeric", hour12: false, timeZone: "America/Sao_Paulo" }).format(new Date()));
     const first = a.name.trim().split(/\s+/)[0] ?? "";
     return {
       greeting: `${h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"}${first ? `, ${first}` : ""}`,
       counts: {
-        projects: projects.length, openTasks: ov.counts.pending + ov.counts.inProgress, overdueTasks: ov.counts.overdue, agents: hires.filter((x) => x.status === "active").length,
+        projects: projectCount, openTasks: ov.counts.pending + ov.counts.inProgress, overdueTasks: ov.counts.overdue, agents: hires.filter((x) => x.status === "active").length,
         teams: teams.length, files: fileList.total, unreadNotifications: home.unreadNotifications,
       },
       recentProjects: home.recentProjects.map((p) => ({ id: p.id, name: p.name, updatedAt: p.updatedAt, openTasks: p.counts.openTasks })),

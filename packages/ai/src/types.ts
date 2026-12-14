@@ -30,6 +30,13 @@ export type StructuredRequest<T> = {
   fallbackModel?: string | null;
   /** Cancelamento (interromper a execução). */
   signal?: AbortSignal;
+  /**
+   * Transmissão progressiva (Bloco 32): quando o provedor suporta streaming, `onText` recebe o
+   * valor PARCIAL do campo de texto `field` da saída estruturada à medida que o modelo escreve.
+   * O resultado final continua sendo o objeto validado pelo schema. Provedores sem streaming
+   * simplesmente não chamam `onText` (nada é simulado).
+   */
+  stream?: { field: string; onText: (partial: string) => void };
 };
 
 export type AIUsage = {

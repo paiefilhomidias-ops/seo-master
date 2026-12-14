@@ -10,6 +10,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 import * as schema from "./schema";
+import { QueryMonitor, instrumentQueryable } from "./monitor";
 
 export type Schema = typeof schema;
 export type Database = PgDatabase<PgQueryResultHKT, Schema>;
@@ -31,14 +32,23 @@ export type DbHandle = {
   dump?: () => Promise<Uint8Array>;
   /** Origem da restauração aplicada nesta inicialização, se houve. */
   restoredFrom?: string | null;
+  /** Tempo real de cada consulta (agregado) e consultas lentas recentes — sem valores de parâmetros. */
+  monitor: QueryMonitor;
+  /** Conexões do pool (Postgres) — ausente no PGlite, que tem uma única conexão. */
+  pool?: () => { total: number; idle: number; waiting: number; max: number };
 };
 
-export async function createDb(config: DbConfig): Promise<DbHandle> {
+export async function createDb(config: DbConfig, opts: { slowQueryMs?: number; poolMax?: number } = {}): Promise<DbHandle> {
+  const monitor = new QueryMonitor(opts.slowQueryMs ?? 200);
   if (config.kind === "postgres") {
-    const pool = new pg.Pool({ connectionString: config.url, max: 10 });
+    const max = opts.poolMax ?? 10;
+    const pool = new pg.Pool({ connectionString: config.url, max });
+    instrumentQueryable(pool, monitor);
+    // Transações usam um cliente dedicado do pool: cada cliente é instrumentado ao conectar.
+    pool.on("connect", (client) => void instrumentQueryable(client, monitor));
     const db = drizzlePg(pool, { schema }) as unknown as Database;
     await migratePg(db as never, { migrationsFolder });
-    return { db, close: () => pool.end() };
+    return { db, close: () => pool.end(), monitor, pool: () => ({ total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount, max }) };
   }
   if (config.dataDir) mkdirSync(config.dataDir, { recursive: true });
   let loadDataDir: Blob | undefined;
@@ -51,6 +61,10 @@ export async function createDb(config: DbConfig): Promise<DbHandle> {
     restoredFrom = config.restoreFrom;
   }
   const client = new PGlite(config.dataDir, loadDataDir ? { loadDataDir } : undefined);
+  instrumentQueryable(client, monitor);
+  // O objeto de transação do PGlite é outro: instrumentado a cada transação.
+  const origTransaction = client.transaction.bind(client);
+  (client as { transaction: unknown }).transaction = <T>(fn: (tx: object) => Promise<T>) => origTransaction((tx) => fn(instrumentQueryable(tx, monitor)));
   const db = drizzlePglite(client, { schema }) as unknown as Database;
   await migratePglite(db as never, { migrationsFolder });
   return {
@@ -58,6 +72,7 @@ export async function createDb(config: DbConfig): Promise<DbHandle> {
     close: () => client.close(),
     dump: async () => new Uint8Array(await (await client.dumpDataDir("gzip")).arrayBuffer()),
     restoredFrom,
+    monitor,
   };
 }
 

@@ -75,3 +75,36 @@ describe("AnthropicProvider — modelos", () => {
     await expect(ai.generateStructured({ purpose: "t", system: "s", messages: [{ role: "user", content: "x" }], schema: z.object({}), model: "gemini-3.8-flash" })).rejects.toMatchObject({ code: "unavailable" });
   });
 });
+
+describe("AnthropicProvider — streaming da saída estruturada", () => {
+  it("entrega o texto parcial do campo e devolve o objeto final validado", async () => {
+    const json = JSON.stringify({ reply: "Olá! Esta é uma resposta transmitida em partes.", extra: 1 });
+    const chunks = [json.slice(0, 8), json.slice(8, 20), json.slice(20, 35), json.slice(35)];
+    const ev = (type: string, data: unknown) => `event: ${type}\ndata: ${JSON.stringify({ type, ...(data as object) })}\n\n`;
+    const sse = [
+      ev("message_start", { message: { id: "msg_s", type: "message", role: "assistant", model: "claude-opus-5-5", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 12, output_tokens: 1 } } }),
+      ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } }),
+      ...chunks.map((c) => ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: c } })),
+      ev("content_block_stop", { index: 0 }),
+      ev("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 30 } }),
+      ev("message_stop", {}),
+    ].join("");
+    const bodies: Record<string, unknown>[] = [];
+    const fn = (async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return new Response(sse, { status: 200, headers: { "content-type": "text/event-stream", "request-id": "req_s" } });
+    }) as unknown as typeof fetch;
+    const ai = new AnthropicProvider({ apiKey: "k", fetch: fn, maxRetries: 0 });
+    const parts: string[] = [];
+    const r = await ai.generateStructured({
+      purpose: "t", system: "s", messages: [{ role: "user", content: "x" }],
+      schema: z.object({ reply: z.string(), extra: z.number() }),
+      stream: { field: "reply", onText: (p) => parts.push(p) },
+    });
+    expect(bodies[0]!.stream).toBe(true);
+    expect(r.data).toEqual({ reply: "Olá! Esta é uma resposta transmitida em partes.", extra: 1 });
+    expect(r.usage.outputTokens).toBe(30);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts[parts.length - 1]).toBe("Olá! Esta é uma resposta transmitida em partes.");
+  });
+});

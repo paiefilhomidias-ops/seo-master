@@ -76,6 +76,11 @@ export class ProjectService extends WorkspaceBase {
     }));
   }
 
+  /** Quantidade de projetos ativos (sem carregar a lista com contagens). */
+  async count(actor: Actor) {
+    return this.tx(actor, async (tx) => Number((await tx.select({ n: sql<number>`count(*)::int` }).from(projects).where(and(eq(projects.workspaceId, actor.workspaceId), isNull(projects.archivedAt))))[0]?.n ?? 0));
+  }
+
   async list(actor: Actor, f: { q?: string; channelId?: string; category?: string; tag?: string; agentSlug?: string; archived?: "only" | "include" | "exclude"; sort?: "updated" | "recent" | "name" | "due"; limit?: number } = {}) {
     return this.tx(actor, async (tx) => {
       const conds = [eq(projects.workspaceId, actor.workspaceId)];

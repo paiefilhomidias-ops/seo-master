@@ -618,31 +618,49 @@ export class WorkTaskService extends WorkspaceBase {
       .filter((x) => x.at <= now && now.getTime() - x.at.getTime() < 2 * 86_400_000);
   }
 
-  /** Visão geral para o painel (contagens por categoria e próximos prazos). */
+  /**
+   * Visão geral para o painel (contagens por categoria e próximos prazos). Agregada no banco
+   * (Bloco 32): antes carregava TODAS as tarefas do workspace para contar em memória.
+   */
   async overview(actor: Actor) {
     return this.tx(actor, async (tx) => {
       await this.statuses(tx, actor.workspaceId);
       const t0 = await this.today(tx, actor.workspaceId);
-      const rows = await tx.select().from(workTasks).where(and(eq(workTasks.workspaceId, actor.workspaceId), isNull(workTasks.parentId)));
-      const statuses = await tx.select().from(workStatuses).where(eq(workStatuses.workspaceId, actor.workspaceId));
-      const cat = (t: Row) => statuses.find((s) => s.id === t.statusId)?.category ?? (t.status as StatusCategory);
-      const isOpen = (t: Row) => OPEN(cat(t));
-      const upcomingRows = rows.filter((t) => isOpen(t) && t.dueDate && t.dueDate >= t0 && t.dueDate <= addDays(t0, 7)).sort((a, b) => (a.dueDate! + (a.dueTime ?? "")).localeCompare(b.dueDate! + (b.dueTime ?? ""))).slice(0, 10);
-      const overdueRows = rows.filter((t) => isOpen(t) && t.dueDate && t.dueDate < t0).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!)).slice(0, 10);
+      const cat = sql<string>`coalesce(${workStatuses.category}, ${workTasks.status})`;
+      const open = sql`${cat} not in ('done', 'cancelled')`;
+      const root = and(eq(workTasks.workspaceId, actor.workspaceId), isNull(workTasks.parentId));
+      const agg = await tx
+        .select({ cat, projectId: workTasks.projectId, n: sql<number>`count(*)::int`, overdue: sql<number>`(count(*) filter (where ${workTasks.dueDate} < ${t0}))::int` })
+        .from(workTasks)
+        .leftJoin(workStatuses, eq(workStatuses.id, workTasks.statusId))
+        .where(root)
+        .groupBy(cat, workTasks.projectId);
+      const sum = (pred: (c: string) => boolean, field: "n" | "overdue" = "n") => agg.filter((r) => pred(r.cat)).reduce((a, r) => a + Number(r[field]), 0);
+      const isOpen = (c: string) => OPEN(c as StatusCategory);
+      const pick = (where: SQL, order: SQL[]) =>
+        tx.select({ t: workTasks }).from(workTasks).leftJoin(workStatuses, eq(workStatuses.id, workTasks.statusId)).where(and(root, open, where)).orderBy(...order).limit(10).then((r) => r.map((x) => x.t));
+      const upcomingRows = await pick(and(gte(workTasks.dueDate, t0), lte(workTasks.dueDate, addDays(t0, 7)))!, [sql`${workTasks.dueDate} asc`, sql`${workTasks.dueTime} asc nulls first`]);
+      const overdueRows = await pick(sql`${workTasks.dueDate} < ${t0}`, [asc(workTasks.dueDate)]);
+      const byProject = new Map<string, { total: number; done: number }>();
+      for (const r of agg) {
+        if (!r.projectId) continue;
+        const m = byProject.get(r.projectId) ?? { total: 0, done: 0 };
+        if (r.cat !== "cancelled") m.total += Number(r.n);
+        if (r.cat === "done") m.done += Number(r.n);
+        byProject.set(r.projectId, m);
+      }
       return {
         today: t0,
-        counts: { pending: rows.filter((t) => ["todo", "planning"].includes(cat(t))).length, inProgress: rows.filter((t) => ["in_progress", "review", "approval"].includes(cat(t))).length, done: rows.filter((t) => cat(t) === "done").length, overdue: rows.filter((t) => isOpen(t) && t.dueDate && t.dueDate < t0).length, awaitingApproval: rows.filter((t) => cat(t) === "approval").length },
+        counts: {
+          pending: sum((c) => ["todo", "planning"].includes(c)),
+          inProgress: sum((c) => ["in_progress", "review", "approval"].includes(c)),
+          done: sum((c) => c === "done"),
+          overdue: sum(isOpen, "overdue"),
+          awaitingApproval: sum((c) => c === "approval"),
+        },
         upcoming: await this.dtos(tx, actor, upcomingRows),
         overdue: await this.dtos(tx, actor, overdueRows),
-        byProject: Object.entries(
-          rows.filter((t) => t.projectId).reduce<Record<string, { total: number; done: number }>>((m, t) => {
-            const k = t.projectId!;
-            m[k] = m[k] ?? { total: 0, done: 0 };
-            if (cat(t) !== "cancelled") m[k].total++;
-            if (cat(t) === "done") m[k].done++;
-            return m;
-          }, {}),
-        ).map(([projectId, v]) => ({ projectId, ...v })),
+        byProject: [...byProject.entries()].map(([projectId, v]) => ({ projectId, ...v })),
       };
     });
   }

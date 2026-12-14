@@ -47,6 +47,8 @@ export type ExecuteRequest<T> = {
   /** Recurso cobrado (padrão: "research" com pesquisa na internet, senão "text"). */
   resource?: BillingResource;
   signal?: AbortSignal;
+  /** Texto parcial de um campo da saída enquanto o provedor transmite (quando suportado). */
+  stream?: StructuredRequest<T>["stream"];
 };
 
 export type ExecuteResult<T> = StructuredResult<T> & { runId: string | null; credits: number; model: string; fallbackUsed: boolean; durationMs: number; attempts: number; reused: boolean };
@@ -292,6 +294,7 @@ export class AgentCore {
           maxTokens: Math.min(req.maxTokens ?? opts?.maxTokens ?? 16_000, opts?.maxTokens ?? Number.MAX_SAFE_INTEGER),
           webResearch: req.webResearch === false ? undefined : (req.webResearch ?? opts?.webResearch),
           signal: req.signal,
+          stream: req.stream,
         });
         this.health.success(providerId(model));
         return await this.finish(actor, req, runId, res, { holdId, resource, started, attempts, fallbackUsed: fallbackUsed || (res.usage.model !== "fake" && Boolean(models.fallback) && res.usage.model.startsWith(models.fallback!)), requested: models.primary });

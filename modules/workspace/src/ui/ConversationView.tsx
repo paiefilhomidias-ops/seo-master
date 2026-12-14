@@ -390,8 +390,19 @@ function Message({ m, isLast, onRetry, onContinue, busy }: { m: MessageDTO; isLa
         {m.content || undefined}
       </ChatMessage>
     );
-  if (m.status === "generating") return <Generating m={m} />;
   const author = { name: m.agentName ?? "Agente", kind: m.agentSlug === "sigma" ? ("sigma" as const) : ("agent" as const), detail: m.model ? `${m.model}${m.credits ? ` · ${m.credits} créditos` : ""}` : undefined };
+  if (m.status === "generating") {
+    // Texto parcial real, recebido por streaming do provedor e salvo no servidor durante a geração.
+    if (!m.content) return <Generating m={m} />;
+    return (
+      <>
+        <ChatMessage role="assistant" author={author}>
+          <Markdown>{m.content}</Markdown>
+        </ChatMessage>
+        <Generating m={m} />
+      </>
+    );
+  }
   if (m.status === "error" || m.status === "stopped")
     return <ChatMessage role="assistant" author={author} status="error" errorMessage={m.error ?? "A geração foi interrompida."} onRetry={isLast ? onRetry : undefined} />;
   return (

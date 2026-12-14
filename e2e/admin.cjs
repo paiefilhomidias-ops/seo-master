@@ -66,7 +66,7 @@ const as = (user, path, init = {}) => fetch(API + path, { ...init, headers: { ..
     await users.waitFor();
     if (!/\d/.test(await users.innerText())) throw new Error('total de usuários sem número');
     await p.getByTestId('stat-incidents').waitFor();
-    if (await p.getByRole('tab').count() !== 9) throw new Error('proprietário deveria ver as 9 seções');
+    if (await p.getByRole('tab').count() !== 10) throw new Error('proprietário deveria ver as 10 seções');
   });
 
   await step('usuários: detalhe sem conteúdo privado, suspensão e reativação com motivo', async () => {
@@ -244,6 +244,24 @@ const as = (user, path, init = {}) => fetch(API + path, { ...init, headers: { ..
     const dl = await as('demo-a', `/api/admin/backups/${id}/download`);
     if (dl.status !== 200 || (await dl.arrayBuffer()).byteLength !== rec.backups.items[0].sizeBytes) throw new Error('download da cópia falhou');
     if ((await as('demo-b', `/api/admin/backups/${id}/download`)).status !== 403) throw new Error('usuário comum baixou a cópia do banco');
+  });
+
+  await step('desempenho: métricas medidas, filas reais e 403 para usuário comum', async () => {
+    await tab('Desempenho');
+    await p.getByTestId('admin-performance').waitFor();
+    if (!/MB/.test(await p.getByTestId('perf-rss').innerText())) throw new Error('memória sem valor medido');
+    if (!/\d/.test(await p.getByTestId('perf-requests').innerText())) throw new Error('total de requisições sem número');
+    await p.locator('[data-queue="agent_tasks"]').waitFor();
+    const perf = await (await as('demo-a', '/api/admin/performance')).json();
+    if (!(perf.process.memory.rssMb > 0) || !(perf.requests.total > 0) || !(perf.database.total > 0)) throw new Error('painel sem medições reais');
+    if (JSON.stringify(perf.database).includes('demo-a@')) throw new Error('valores de parâmetros vazaram no monitor de consultas');
+    if ((await as('demo-b', '/api/admin/performance')).status !== 403) throw new Error('usuário comum viu o desempenho');
+    if ((await as('demo-b', '/api/admin/performance/reset', { method: 'POST', body: '{}' })).status !== 403) throw new Error('usuário comum zerou estatísticas');
+    await p.getByTestId('perf-reset').click();
+    await p.getByTestId('confirm-action').click();
+    await p.getByRole('dialog').waitFor({ state: 'detached' });
+    const audit = await (await as('demo-a', '/api/admin/logs/audit?action=performance.reset')).json();
+    if (!JSON.stringify(audit).includes('performance.reset')) throw new Error('zerar estatísticas não foi auditado');
   });
 
   if (errors.length) {

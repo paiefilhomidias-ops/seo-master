@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { modelSpec } from "./models";
+import { partialJsonString } from "./partial-json";
 import { AIError, type AIContentPart, type AIMessage, type AIProvider, type StructuredRequest, type StructuredResult } from "./types";
 
 export type AnthropicProviderConfig = {
@@ -11,8 +12,13 @@ export type AnthropicProviderConfig = {
   baseURL?: string;
   /** Somente testes: substitui o transporte HTTP. */
   fetch?: typeof fetch;
-  /** Novas tentativas automáticas do SDK (padrão 2). */
+  /**
+   * Novas tentativas automáticas do SDK (Bloco 32: padrão 1). O Agent Core já repete falhas
+   * transitórias com espera crescente; somar as duas camadas multiplicava chamadas (e custo).
+   */
   maxRetries?: number;
+  /** Tempo máximo por requisição HTTP (padrão 10 min, o do SDK). */
+  timeoutMs?: number;
 };
 
 const RESEARCH_NOTE = `
@@ -52,7 +58,7 @@ export class AnthropicProvider implements AIProvider {
     this.model = config.model ?? "claude-opus-5-5";
     this.available = Boolean(config.apiKey);
     this.client = config.apiKey
-      ? new Anthropic({ apiKey: config.apiKey, baseURL: config.baseURL ?? "https://api.anthropic.com", ...(config.fetch ? { fetch: config.fetch } : {}), ...(config.maxRetries != null ? { maxRetries: config.maxRetries } : {}) })
+      ? new Anthropic({ apiKey: config.apiKey, baseURL: config.baseURL ?? "https://api.anthropic.com", ...(config.fetch ? { fetch: config.fetch } : {}), maxRetries: config.maxRetries ?? 1, timeout: config.timeoutMs ?? 600_000 })
       : null;
   }
 
@@ -171,17 +177,37 @@ export class AnthropicProvider implements AIProvider {
       content: toBlocks(m.content),
     }));
 
+    const params = {
+      model: req.model ?? this.model,
+      max_tokens: req.maxTokens ?? 16_000,
+      system: req.system,
+      messages,
+      output_config: { effort: req.effort ?? "medium", format: betaZodOutputFormat(req.schema as never) },
+      // Em recusa por política, a API refaz a requisição no modelo de reserva padrão (quando suportado).
+      ...this.serverFallback(req.model ?? this.model),
+    };
     let response;
     try {
-      response = await this.client!.beta.messages.parse({
-        model: req.model ?? this.model,
-        max_tokens: req.maxTokens ?? 16_000,
-        system: req.system,
-        messages,
-        output_config: { effort: req.effort ?? "medium", format: betaZodOutputFormat(req.schema as never) },
-        // Em recusa por política, a API refaz a requisição no modelo de reserva padrão (quando suportado).
-        ...this.serverFallback(req.model ?? this.model),
-      }, { signal: req.signal });
+      if (req.stream) {
+        // Streaming oficial do SDK: o texto parcial do campo pedido é entregue conforme chega;
+        // o resultado final é a mesma mensagem validada pelo schema.
+        const stream = req.stream;
+        const s = this.client!.beta.messages.stream(params as never, { signal: req.signal });
+        let last = "";
+        s.on("text", (_delta: string, snapshot: string) => {
+          const v = partialJsonString(snapshot, stream.field);
+          if (v === null || v === last) return;
+          last = v;
+          try {
+            stream.onText(v);
+          } catch {
+            /* quem consome o parcial não pode derrubar a geração */
+          }
+        });
+        response = (await s.finalMessage()) as Awaited<ReturnType<Anthropic["beta"]["messages"]["parse"]>>;
+      } else {
+        response = await this.client!.beta.messages.parse(params as never, { signal: req.signal });
+      }
     } catch (error) {
       throw this.mapError(error);
     }

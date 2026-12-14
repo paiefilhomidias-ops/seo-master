@@ -6,6 +6,7 @@ import { Lock, ShieldCheck } from "@seo-master/ui/icons";
 import { adminApi, useAdmin, useSession } from "./api";
 import { FinanceSection, OverviewSection, PlansSection, UsersSection } from "./SectionsA";
 import { AgentsSection, IntegrationsSection, LogsSection, MarketingSection, SettingsSection } from "./SectionsB";
+import { PerformanceSection } from "./SectionPerformance";
 
 type LinkC = (p: { href: string; className?: string; children: React.ReactNode }) => React.ReactElement;
 
@@ -19,6 +20,7 @@ const SECTIONS: { id: string; label: string; perm: MktPermission | MktPermission
   { id: "integracoes", label: "Integrações", perm: "integrations" },
   { id: "marketing", label: "Marketing AI", perm: null },
   { id: "logs", label: "Logs e segurança", perm: ["security", "recovery"] },
+  { id: "desempenho", label: "Desempenho", perm: "recovery" },
   { id: "configuracoes", label: "Configurações", perm: "settings" },
 ];
 
@@ -70,6 +72,7 @@ export function AdminHome({ Link, initialTab, onTabChange }: { Link: LinkC; init
         {tab === "integracoes" && <IntegrationsSection />}
         {tab === "marketing" && <MarketingSection Link={Link} levels={lv} />}
         {tab === "logs" && <LogsSection levels={lv} />}
+        {tab === "desempenho" && <PerformanceSection />}
         {tab === "configuracoes" && <SettingsSection />}
       </main>
     </div>

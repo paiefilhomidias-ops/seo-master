@@ -47,6 +47,7 @@ export class PlatformAdmins {
    * O id em PLATFORM_OWNER_USER_ID continua reconhecido diretamente.
    */
   setRequireVerified(v: boolean) {
+    this.invalidate();
     this.requireVerified = v;
   }
   private ownerMatch(u: { id: string; email: string; emailVerifiedAt: Date | null; deletedAt: Date | null }) {
@@ -68,6 +69,15 @@ export class PlatformAdmins {
 
   /** Sincroniza donos da configuração (inclusive remoções) e a participação no workspace interno. */
   async sync() {
+    this.invalidate();
+    try {
+      return await this.syncNow();
+    } finally {
+      this.invalidate();
+    }
+  }
+
+  private async syncNow() {
     await asSystem(this.db, async (tx) => {
       const found = this.ownerEmails.size ? await tx.select({ id: users.id, email: users.email, emailVerifiedAt: users.emailVerifiedAt, deletedAt: users.deletedAt }).from(users).where(inArray(sql`lower(${users.email})`, [...this.ownerEmails])) : [];
       const owners = found.filter((u) => this.ownerMatch(u));
@@ -109,19 +119,45 @@ export class PlatformAdmins {
     if (stale.length) await tx.delete(workspaceMembers).where(and(eq(workspaceMembers.workspaceId, wsId), inArray(workspaceMembers.userId, stale)));
   }
 
+  /**
+   * Cache curto (Bloco 32): /session e a verificação de admin consultavam o banco (com escrita)
+   * em toda requisição. Mudanças feitas por esta classe (conceder, alterar, revogar, sincronizar)
+   * limpam o cache na hora; em várias instâncias, uma revogação feita em outra leva no máximo
+   * ADMIN_CACHE_MS para valer aqui.
+   */
+  private cache = new Map<string, { at: number; v: Promise<VerifiedAdmin | null> }>();
+  static readonly ADMIN_CACHE_MS = 10_000;
+  invalidate(userId?: string) {
+    if (userId) this.cache.delete(userId);
+    else this.cache.clear();
+  }
+
   /** Administrador da sessão, ou null. Donos configurados depois do início são reconhecidos aqui. */
   async of(userId: string): Promise<VerifiedAdmin | null> {
+    const hit = this.cache.get(userId);
+    if (hit && Date.now() - hit.at < PlatformAdmins.ADMIN_CACHE_MS) return hit.v;
+    if (this.cache.size > 5_000) this.cache.clear();
+    const loaded = this.load(userId);
+    const v = loaded.then((r) => r.admin);
+    this.cache.set(userId, { at: Date.now(), v });
+    // Falha, ou dono ainda sem e-mail confirmado (muda fora desta classe), não fica em cache.
+    loaded.then((r) => r.cacheable || this.cache.delete(userId), () => this.cache.delete(userId));
+    return v;
+  }
+
+  private async load(userId: string): Promise<{ admin: VerifiedAdmin | null; cacheable: boolean }> {
     return asSystem(this.db, async (tx) => {
       let [row] = await tx.select().from(mktAdmins).where(eq(mktAdmins.userId, userId));
       if (!row || row.revokedAt) {
         const [u] = await tx.select({ id: users.id, email: users.email, emailVerifiedAt: users.emailVerifiedAt, deletedAt: users.deletedAt }).from(users).where(eq(users.id, userId));
-        if (!u || !this.ownerMatch(u)) return null;
+        if (!u) return { admin: null, cacheable: true };
+        if (!this.ownerMatch(u)) return { admin: null, cacheable: !this.ownerEmails.has(u.email.toLowerCase()) };
         await this.upsertOwner(tx, userId);
         [row] = await tx.select().from(mktAdmins).where(eq(mktAdmins.userId, userId));
       }
       const workspaceId = await this.ensureWorkspace(tx, userId);
       await tx.insert(workspaceMembers).values({ workspaceId, userId, role: "admin" }).onConflictDoNothing();
-      return { userId, workspaceId, role: row!.role, permissions: effectivePermissions(row!.role, row!.permissions), principal: this.isPrincipal(userId, row!.role, row!.source) };
+      return { admin: { userId, workspaceId, role: row!.role, permissions: effectivePermissions(row!.role, row!.permissions), principal: this.isPrincipal(userId, row!.role, row!.source) }, cacheable: true };
     });
   }
 
@@ -165,6 +201,15 @@ export class PlatformAdmins {
    * nem botão na interface para isso. Donos continuam vindo de PLATFORM_ADMIN_EMAILS.
    */
   async grantFromServer(email: string, role: Exclude<AdminRole, "owner">, permissions: Partial<Record<MktPermission, boolean>> = {}) {
+    this.invalidate();
+    try {
+      return await this.grantFromServerNow(email, role, permissions);
+    } finally {
+      this.invalidate();
+    }
+  }
+
+  private async grantFromServerNow(email: string, role: Exclude<AdminRole, "owner">, permissions: Partial<Record<MktPermission, boolean>> = {}) {
     if (!ADMIN_LEVELS[role] || role === ("owner" as AdminRole)) throw new MktError("validation_error", "Nível inválido. Donos são definidos em PLATFORM_ADMIN_EMAILS.");
     const res = await asSystem(this.db, async (tx) => {
       const [u] = await tx.select().from(users).where(eq(sql`lower(${users.email})`, email.trim().toLowerCase()));
@@ -182,6 +227,15 @@ export class PlatformAdmins {
 
   /** Alterar nível/permissões de quem JÁ é administrador (só o dono; nunca de outro dono). */
   async updateAccess(owner: VerifiedAdmin, userId: string, role: Exclude<AdminRole, "owner">, permissions: Partial<Record<MktPermission, boolean>>, reason: string) {
+    this.invalidate();
+    try {
+      return await this.updateAccessNow(owner, userId, role, permissions, reason);
+    } finally {
+      this.invalidate();
+    }
+  }
+
+  private async updateAccessNow(owner: VerifiedAdmin, userId: string, role: Exclude<AdminRole, "owner">, permissions: Partial<Record<MktPermission, boolean>>, reason: string) {
     if (owner.role !== "owner") throw new MktError("forbidden", "Só o proprietário altera permissões administrativas.");
     if (owner.userId === userId) throw new MktError("forbidden", "Você não pode alterar o próprio acesso.");
     if (!["admin", "operator", "analyst"].includes(role)) throw new MktError("validation_error", "Nível inválido.");
@@ -200,6 +254,15 @@ export class PlatformAdmins {
   }
 
   async revoke(owner: VerifiedAdmin, userId: string) {
+    this.invalidate();
+    try {
+      return await this.revokeNow(owner, userId);
+    } finally {
+      this.invalidate();
+    }
+  }
+
+  private async revokeNow(owner: VerifiedAdmin, userId: string) {
     if (owner.role !== "owner") throw new MktError("forbidden", "Só um dono pode remover administradores.");
     if (owner.userId === userId) throw new MktError("forbidden", "Você não pode remover o próprio acesso.");
     await asSystem(this.db, async (tx) => {

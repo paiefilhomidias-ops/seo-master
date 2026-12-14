@@ -1,0 +1,1006 @@
+{
+  "at": "2026-12-14T23:42:58.626Z",
+  "node": "v22.23.5",
+  "sizes": {
+    "projects": 200,
+    "tasks": 3000,
+    "conversations": 300,
+    "longChat": 5000,
+    "notifications": 2000
+  },
+  "rounds": 200,
+  "concurrency": 16,
+  "seedMs": 1500,
+  "latency": {
+    "session": {
+      "p50": 62.3,
+      "p95": 167.6,
+      "p99": 272.9,
+      "rps": 227,
+      "errors": 0,
+      "bytes": 474
+    },
+    "nav.dashboard": {
+      "p50": 853.4,
+      "p95": 908.6,
+      "p99": 2626,
+      "rps": 18,
+      "errors": 0,
+      "bytes": 1920
+    },
+    "nav.search": {
+      "p50": 1463.9,
+      "p95": 1559.6,
+      "p99": 1560.6,
+      "rps": 11,
+      "errors": 0,
+      "bytes": 2036
+    },
+    "workspace.hub": {
+      "p50": 343,
+      "p95": 363.9,
+      "p99": 366,
+      "rps": 46,
+      "errors": 0,
+      "bytes": 2678
+    },
+    "projects.list": {
+      "p50": 275.5,
+      "p95": 290.9,
+      "p99": 291,
+      "rps": 57,
+      "errors": 0,
+      "bytes": 64291
+    },
+    "conversations.list": {
+      "p50": 122.9,
+      "p95": 128.8,
+      "p99": 129.2,
+      "rps": 130,
+      "errors": 0,
+      "bytes": 21601
+    },
+    "chat.lastPage": {
+      "p50": 166.2,
+      "p95": 194.6,
+      "p99": 195.4,
+      "rps": 96,
+      "errors": 0,
+      "bytes": 49811
+    },
+    "chat.olderPage": {
+      "p50": 156.7,
+      "p95": 163,
+      "p99": 163.4,
+      "rps": 102,
+      "errors": 0,
+      "bytes": 49811
+    },
+    "tasks.page": {
+      "p50": 407.1,
+      "p95": 437.8,
+      "p99": 447.6,
+      "rps": 39,
+      "errors": 0,
+      "bytes": 172427
+    },
+    "files.list": {
+      "p50": 54.9,
+      "p95": 63.1,
+      "p99": 63.4,
+      "rps": 289,
+      "errors": 0,
+      "bytes": 51
+    },
+    "notifications.count": {
+      "p50": 76,
+      "p95": 84.4,
+      "p99": 86.8,
+      "rps": 206,
+      "errors": 0,
+      "bytes": 15
+    },
+    "notifications.list": {
+      "p50": 124.5,
+      "p95": 134.6,
+      "p99": 134.8,
+      "rps": 128,
+      "errors": 0,
+      "bytes": 8601
+    }
+  },
+  "chatConcurrency": {
+    "createStatus": [
+      200
+    ],
+    "bodyKeys": [
+      "id",
+      "title",
+      "origin",
+      "project",
+      "agent",
+      "model",
+      "archived",
+      "generating"
+    ],
+    "conversations": 24,
+    "accepted": 24,
+    "acceptAllMs": 866,
+    "completed": 24,
+    "p50DoneMs": 1194.7,
+    "maxDoneMs": 1341,
+    "aiDelayMs": 150
+  },
+  "missingFkIndexes": {
+    "count": 98,
+    "excludingAuthorship": 0,
+    "sample": [
+      "agent_comms.created_by",
+      "agent_conversations.created_by",
+      "agent_hires.hired_by",
+      "agent_tasks.created_by",
+      "agent_team_events.actor_id",
+      "agent_teams.created_by",
+      "agent_test_runs.created_by",
+      "billing_audit.actor_user_id",
+      "billing_settings.updated_by",
+      "canvas_layouts.updated_by",
+      "caption_styles.created_by",
+      "channel_assets.created_by",
+      "channel_links.added_by",
+      "channel_sessions.created_by",
+      "channel_versions.approved_by",
+      "channel_versions.created_by",
+      "channels.created_by",
+      "credit_ledger.created_by",
+      "custom_agent_versions.created_by",
+      "custom_agents.created_by",
+      "editorial_items.created_by",
+      "execution_plans.created_by",
+      "file_folders.created_by",
+      "file_grants.created_by",
+      "file_links.created_by",
+      "files.deleted_by",
+      "files.updated_by",
+      "files.uploaded_by",
+      "flow_templates.created_by",
+      "idea_briefings.created_by",
+      "idea_messages.created_by",
+      "ideas.created_by",
+      "kb_access.created_by",
+      "kb_conversations.created_by",
+      "kb_events.actor_id",
+      "kb_jobs.created_by",
+      "kb_libraries.created_by",
+      "kb_notes.created_by",
+      "kb_source_versions.created_by",
+      "kb_sources.created_by",
+      "memory_entries.created_by",
+      "mkt_actions.decided_by",
+      "mkt_actions.requested_by",
+      "mkt_admins.granted_by",
+      "mkt_analyses.created_by",
+      "mkt_campaign_results.created_by",
+      "mkt_campaign_versions.created_by",
+      "mkt_campaigns.created_by",
+      "mkt_competitor_analyses.created_by",
+      "mkt_competitors.created_by",
+      "mkt_costs.created_by",
+      "mkt_recommendations.decided_by",
+      "mkt_reports.created_by",
+      "mkt_settings.updated_by",
+      "project_agents.added_by",
+      "project_contexts.created_by",
+      "project_files.added_by",
+      "project_teams.added_by",
+      "projects.created_by",
+      "provider_cost_entries.created_by",
+      "shorts_events.actor_id",
+      "shorts_jobs.created_by",
+      "shorts_media.created_by",
+      "shorts_projects.created_by",
+      "shorts_research.created_by",
+      "shorts_versions.created_by",
+      "sigma_messages.created_by",
+      "spy_channels.created_by",
+      "spy_jobs.created_by",
+      "spy_reports.created_by",
+      "visual_asset_versions.created_by",
+      "visual_assets.created_by",
+      "visual_composition_versions.created_by",
+      "visual_compositions.created_by",
+      "visual_jobs.created_by",
+      "visual_reports.created_by",
+      "visual_video_versions.created_by",
+      "visual_videos.created_by",
+      "voice_adaptations.created_by",
+      "voice_full_takes.created_by",
+      "voice_jobs.created_by",
+      "voice_presets.created_by",
+      "voice_projects.created_by",
+      "voice_reviews.created_by",
+      "voice_script_proposals.created_by",
+      "voice_script_versions.created_by",
+      "voice_scripts.created_by",
+      "voice_takes.created_by",
+      "work_events.created_by",
+      "work_task_comments.author_id",
+      "work_task_history.actor_id",
+      "work_tasks.created_by",
+      "workflow_runs.created_by",
+      "workflows.created_by",
+      "workspaces.created_by",
+      "yta_connections.connected_by",
+      "yta_jobs.created_by",
+      "yta_reports.created_by"
+    ]
+  },
+  "memoryMb": 864,
+  "performanceEndpoint": {
+    "nonAdmin": 403,
+    "admin": 200
+  },
+  "panel": {
+    "process": {
+      "uptimeSec": 62,
+      "memory": {
+        "rssMb": 863.7,
+        "heapUsedMb": 215.8,
+        "heapTotalMb": 292.2,
+        "externalMb": 216.5,
+        "arrayBuffersMb": 21.6
+      },
+      "cpuPercent": 108.1,
+      "eventLoop": {
+        "meanMs": 226.1,
+        "p50Ms": 124.2,
+        "p99Ms": 1507.9,
+        "maxMs": 1558.2
+      },
+      "inFlight": 1,
+      "node": "v22.23.5"
+    },
+    "queues": {
+      "slowAfterSec": 900,
+      "queues": [
+        {
+          "key": "agent_tasks",
+          "label": "Tarefas do Agent Core (Sigma e agentes)",
+          "counts": {
+            "waiting": 0,
+            "queued": 0,
+            "running": 0,
+            "done": 0,
+            "failed": 0,
+            "cancelled": 0
+          },
+          "oldestActiveSec": 0,
+          "slow": 0
+        },
+        {
+          "key": "chat",
+          "label": "Respostas de chat em geração",
+          "counts": {
+            "waiting": 0,
+            "queued": 0,
+            "running": 0,
+            "done": 24,
+            "failed": 0,
+            "cancelled": 0
+          },
+          "oldestActiveSec": 0,
+          "slow": 0
+        },
+        {
+          "key": "visual",
+          "label": "Imagens e vídeo (Visual Studio)",
+          "counts": {
+            "waiting": 0,
+            "queued": 0,
+            "running": 0,
+            "done": 0,
+            "failed": 0,
+            "cancelled": 0
+          },
+          "oldestActiveSec": 0,
+          "slow": 0
+        },
+        {
+          "key": "shorts",
+          "label": "Shorts (análise e renderização)",
+          "counts": {
+            "waiting": 0,
+            "queued": 0,
+            "running": 0,
+            "done": 0,
+            "failed": 0,
+            "cancelled": 0
+          },
+          "oldestActiveSec": 0,
+          "slow": 0
+        },
+        {
+          "key": "voice",
+          "label": "Narração (geração, montagem, transcrição)",
+          "counts": {
+            "waiting": 0,
+            "queued": 0,
+            "running": 0,
+            "done": 0,
+            "failed": 0,
+            "cancelled": 0
+          },
+          "oldestActiveSec": 0,
+          "slow": 0
+        },
+        {
+          "key": "voice_review",
+          "label": "Revisão de narração (análise de áudio)",
+          "counts": {
+            "waiting": 0,
+            "queued": 0,
+            "running": 0,
+            "done": 0,
+            "failed": 0,
+            "cancelled": 0
+          },
+          "oldestActiveSec": 0,
+          "slow": 0
+        },
+        {
+          "key": "knowledge",
+          "label": "Documentos (Knowledge Studio)",
+          "counts": {
+            "waiting": 0,
+            "queued": 0,
+            "running": 0,
+            "done": 0,
+            "failed": 0,
+            "cancelled": 0
+          },
+          "oldestActiveSec": 0,
+          "slow": 0
+        },
+        {
+          "key": "files",
+          "label": "Processamento de arquivos enviados",
+          "counts": {
+            "waiting": 0,
+            "queued": 0,
+            "running": 0,
+            "done": 0,
+            "failed": 0,
+            "cancelled": 0
+          },
+          "oldestActiveSec": 0,
+          "slow": 0
+        },
+        {
+          "key": "spyseo",
+          "label": "Coletas do SpySEO",
+          "counts": {
+            "waiting": 0,
+            "queued": 0,
+            "running": 0,
+            "done": 0,
+            "failed": 0,
+            "cancelled": 0
+          },
+          "oldestActiveSec": 0,
+          "slow": 0
+        },
+        {
+          "key": "analytics",
+          "label": "Sincronização de dados (YouTube Analytics)",
+          "counts": {
+            "waiting": 0,
+            "queued": 0,
+            "running": 0,
+            "done": 0,
+            "failed": 0,
+            "cancelled": 0
+          },
+          "oldestActiveSec": 0,
+          "slow": 0
+        },
+        {
+          "key": "automation",
+          "label": "Automações",
+          "counts": {
+            "waiting": 0,
+            "queued": 0,
+            "running": 0,
+            "done": 0,
+            "failed": 0,
+            "cancelled": 0
+          },
+          "oldestActiveSec": 0,
+          "slow": 0
+        },
+        {
+          "key": "telegram",
+          "label": "Envios do Telegram",
+          "counts": {
+            "waiting": 0,
+            "queued": 0,
+            "running": 0,
+            "done": 0,
+            "failed": 0,
+            "cancelled": 0
+          },
+          "oldestActiveSec": 0,
+          "slow": 0
+        }
+      ],
+      "outbox": {
+        "pending": 0,
+        "oldestSec": 0
+      }
+    },
+    "storage": {
+      "dataDir": {
+        "disk": {
+          "totalGb": 270.6,
+          "freeGb": 32.9,
+          "usedPercent": 87.9
+        }
+      },
+      "database": {
+        "kind": "embarcado (PGlite)",
+        "sizeMb": 28.1,
+        "largestTables": [
+          {
+            "name": "agent_messages",
+            "sizeMb": 4.1
+          },
+          {
+            "name": "work_tasks",
+            "sizeMb": 2.2
+          },
+          {
+            "name": "notifications",
+            "sizeMb": 0.5
+          },
+          {
+            "name": "agent_conversations",
+            "sizeMb": 0.2
+          },
+          {
+            "name": "projects",
+            "sizeMb": 0.2
+          },
+          {
+            "name": "agent_runs",
+            "sizeMb": 0.1
+          },
+          {
+            "name": "usage_events",
+            "sizeMb": 0.1
+          },
+          {
+            "name": "auto_executions",
+            "sizeMb": 0.1
+          }
+        ]
+      },
+      "files": {
+        "count": 0,
+        "sizeMb": 0,
+        "inTrash": 0,
+        "inTrashMb": 0
+      }
+    },
+    "requestsSlowest": [
+      {
+        "route": "GET /api/nav/search",
+        "count": 205,
+        "errors": 0,
+        "clientErrors": 0,
+        "avgMs": 90.9,
+        "p50Ms": 89.2,
+        "p95Ms": 102.7,
+        "p99Ms": 111.2,
+        "maxMs": 120
+      },
+      {
+        "route": "GET /api/nav/dashboard",
+        "count": 205,
+        "errors": 0,
+        "clientErrors": 0,
+        "avgMs": 54.2,
+        "p50Ms": 52.9,
+        "p95Ms": 59.3,
+        "p99Ms": 67.6,
+        "maxMs": 198
+      },
+      {
+        "route": "POST /api/workspace/conversations",
+        "count": 24,
+        "errors": 0,
+        "clientErrors": 0,
+        "avgMs": 35.5,
+        "p50Ms": 34.7,
+        "p95Ms": 38.7,
+        "p99Ms": 49.9,
+        "maxMs": 50
+      },
+      {
+        "route": "GET /api/workspace/tasks-page",
+        "count": 205,
+        "errors": 0,
+        "clientErrors": 0,
+        "avgMs": 24.7,
+        "p50Ms": 23.9,
+        "p95Ms": 29.6,
+        "p99Ms": 32.8,
+        "maxMs": 36
+      },
+      {
+        "route": "GET /api/workspace/hub",
+        "count": 205,
+        "errors": 0,
+        "clientErrors": 0,
+        "avgMs": 21.3,
+        "p50Ms": 20.8,
+        "p95Ms": 24.4,
+        "p99Ms": 26.5,
+        "maxMs": 30
+      },
+      {
+        "route": "GET /api/workspace/projects",
+        "count": 205,
+        "errors": 0,
+        "clientErrors": 0,
+        "avgMs": 17,
+        "p50Ms": 16.2,
+        "p95Ms": 20.6,
+        "p99Ms": 24.6,
+        "maxMs": 27
+      },
+      {
+        "route": "GET /api/workspace/conversations/:id",
+        "count": 436,
+        "errors": 0,
+        "clientErrors": 0,
+        "avgMs": 9.5,
+        "p50Ms": 8.9,
+        "p95Ms": 12.8,
+        "p99Ms": 14.6,
+        "maxMs": 17
+      },
+      {
+        "route": "GET /api/workspace/notifications",
+        "count": 205,
+        "errors": 0,
+        "clientErrors": 0,
+        "avgMs": 7.5,
+        "p50Ms": 7,
+        "p95Ms": 10.2,
+        "p99Ms": 10.7,
+        "maxMs": 11
+      }
+    ]
+  },
+  "queries": {
+    "thresholdMs": 200,
+    "since": "2026-12-14T23:41:58.119Z",
+    "total": 54262,
+    "totalMs": 46555,
+    "slow": 2,
+    "errors": 0,
+    "buckets": [
+      {
+        "le": 1,
+        "count": 46291
+      },
+      {
+        "le": 5,
+        "count": 7390
+      },
+      {
+        "le": 10,
+        "count": 331
+      },
+      {
+        "le": 25,
+        "count": 27
+      },
+      {
+        "le": 50,
+        "count": 215
+      },
+      {
+        "le": 100,
+        "count": 4
+      },
+      {
+        "le": 250,
+        "count": 2
+      },
+      {
+        "le": 500,
+        "count": 1
+      },
+      {
+        "le": 1000,
+        "count": 0
+      },
+      {
+        "le": 2500,
+        "count": 1
+      },
+      {
+        "le": -1,
+        "count": 0
+      }
+    ],
+    "recentSlow": [
+      {
+        "sql": "analyze",
+        "ms": 267.3,
+        "rows": 0,
+        "at": "2026-12-14T23:42:03.788Z"
+      },
+      {
+        "sql": "CREATE SCHEMA IF NOT EXISTS \"drizzle\"",
+        "ms": 1708.4,
+        "rows": 0,
+        "at": "2026-12-14T23:41:59.835Z"
+      }
+    ],
+    "topByTotal": [
+      {
+        "sql": "select \"id\", \"workspace_id\", \"hire_id\", \"title\", \"origin\", \"project_id\", \"agent_slug\", \"model\", \"visibility\", \"participants\", \"archived_at\", \"created_by\", \"created_at\", \"updated_at\" from \"agent_conversations\" where (\"agent_conversations\".\"workspace_id\" = $1 and (\"agent_conversations\".\"title\" ilike $2 or exists (select 1 from \"agent_messages\" m where m.conversation_id = \"agent_conversations\".\"id\" a",
+        "count": 205,
+        "totalMs": 7606,
+        "maxMs": 49.7,
+        "slow": 0
+      },
+      {
+        "sql": "select \"id\", \"workspace_id\", \"project_id\", \"title\", \"description\", \"status\", \"priority\", \"due_date\", \"due_time\", \"progress\", \"agent_slug\", \"core_task_id\", \"conversation_id\", \"file_ids\", \"status_id\", \"channel_id\", \"assignee_id\", \"team_id\", \"parent_id\", \"content_id\", \"kind\", \"start_date\", \"recurrence\", \"series_id\", \"reminder_minutes\", \"position\", \"execution\", \"created_by\", \"completed_at\", \"created_a",
+        "count": 1640,
+        "totalMs": 3379,
+        "maxMs": 13.1,
+        "slow": 0
+      },
+      {
+        "sql": "CREATE SCHEMA IF NOT EXISTS \"drizzle\"",
+        "count": 1,
+        "totalMs": 1708,
+        "maxMs": 1708.4,
+        "slow": 1
+      },
+      {
+        "sql": "select coalesce(\"work_statuses\".\"category\", \"work_tasks\".\"status\"), \"work_tasks\".\"project_id\", count(*)::int, (count(*) filter (where \"work_tasks\".\"due_date\" < $1))::int from \"work_tasks\" left join \"work_statuses\" on \"work_statuses\".\"id\" = \"work_tasks\".\"status_id\" where (\"work_tasks\".\"workspace_id\" = $2 and \"work_tasks\".\"parent_id\" is null) group by coalesce(\"work_statuses\".\"category\", \"work_tasks",
+        "count": 410,
+        "totalMs": 1484,
+        "maxMs": 9.1,
+        "slow": 0
+      },
+      {
+        "sql": "select \"id\", \"workspace_id\", \"channel_id\", \"name\", \"status\", \"settings\", \"source_idea_id\", \"description\", \"objectives\", \"category\", \"tags\", \"due_date\", \"preferences\", \"archived_at\", \"last_opened_at\", \"created_by\", \"created_at\", \"updated_at\" from \"projects\" where (\"projects\".\"workspace_id\" = $1 and \"projects\".\"archived_at\" is null) order by \"projects\".\"updated_at\" desc",
+        "count": 410,
+        "totalMs": 1450,
+        "maxMs": 7.1,
+        "slow": 0
+      },
+      {
+        "sql": "select \"id\", \"workspace_id\", \"name\", \"role\", \"description\", \"instructions\", \"capabilities\", \"limitations\", \"context_scopes\", \"icon\", \"visibility\", \"review_notes\", \"config\", \"category\", \"current_version\", \"avatar_file_id\", \"deleted_at\", \"created_by\", \"created_at\", \"updated_at\" from \"custom_agents\" where (\"custom_agents\".\"workspace_id\" = $1 and \"custom_agents\".\"deleted_at\" is null)",
+        "count": 2305,
+        "totalMs": 1192,
+        "maxMs": 4.1,
+        "slow": 0
+      },
+      {
+        "sql": "select \"id\", \"workspace_id\", \"channel_id\", \"name\", \"status\", \"settings\", \"source_idea_id\", \"description\", \"objectives\", \"category\", \"tags\", \"due_date\", \"preferences\", \"archived_at\", \"last_opened_at\", \"created_by\", \"created_at\", \"updated_at\" from \"projects\" where (\"projects\".\"workspace_id\" = $1 and \"projects\".\"archived_at\" is null) order by \"projects\".\"updated_at\" desc limit $2",
+        "count": 410,
+        "totalMs": 892,
+        "maxMs": 12.2,
+        "slow": 0
+      },
+      {
+        "sql": "select count(*) from \"work_tasks\" where (\"work_tasks\".\"workspace_id\" = $1 and (\"work_tasks\".\"title\" ilike $2 or \"work_tasks\".\"description\" ilike $3))",
+        "count": 205,
+        "totalMs": 857,
+        "maxMs": 7.8,
+        "slow": 0
+      },
+      {
+        "sql": "select \"id\", \"workspace_id\", \"agent_slug\", \"custom_agent_id\", \"status\", \"settings\", \"hired_by\", \"created_at\", \"updated_at\" from \"agent_hires\" where \"agent_hires\".\"workspace_id\" = $1",
+        "count": 1895,
+        "totalMs": 847,
+        "maxMs": 3.6,
+        "slow": 0
+      },
+      {
+        "sql": "select \"work_tasks\".\"id\", \"work_tasks\".\"workspace_id\", \"work_tasks\".\"project_id\", \"work_tasks\".\"title\", \"work_tasks\".\"description\", \"work_tasks\".\"status\", \"work_tasks\".\"priority\", \"work_tasks\".\"due_date\", \"work_tasks\".\"due_time\", \"work_tasks\".\"progress\", \"work_tasks\".\"agent_slug\", \"work_tasks\".\"core_task_id\", \"work_tasks\".\"conversation_id\", \"work_tasks\".\"file_ids\", \"work_tasks\".\"status_id\", \"work_",
+        "count": 820,
+        "totalMs": 795,
+        "maxMs": 5.3,
+        "slow": 0
+      },
+      {
+        "sql": "select \"id\", \"workspace_id\", \"label\", \"category\", \"color\", \"position\", \"archived_at\", \"created_at\" from \"work_statuses\" where (\"work_statuses\".\"workspace_id\" = $1 and \"work_statuses\".\"archived_at\" is null) order by \"work_statuses\".\"position\" asc",
+        "count": 1025,
+        "totalMs": 742,
+        "maxMs": 3.2,
+        "slow": 0
+      },
+      {
+        "sql": "select \"workspace_id\", \"timezone\", \"week_start\", \"updated_at\" from \"work_settings\" where \"work_settings\".\"workspace_id\" = $1",
+        "count": 1845,
+        "totalMs": 708,
+        "maxMs": 3.7,
+        "slow": 0
+      },
+      {
+        "sql": "select \"project_id\", count(*)::int from \"work_tasks\" where (\"work_tasks\".\"project_id\" in ($n…) and \"work_tasks\".\"status\" not in ($201, $202)) group by \"work_tasks\".\"project_id\"",
+        "count": 205,
+        "totalMs": 689,
+        "maxMs": 6.9,
+        "slow": 0
+      },
+      {
+        "sql": "select \"id\", \"workspace_id\", \"agent_slug\", \"custom_agent_id\", \"status\", \"settings\", \"hired_by\", \"created_at\", \"updated_at\" from \"agent_hires\" where (\"agent_hires\".\"workspace_id\" = $1 and \"agent_hires\".\"status\" = $2)",
+        "count": 1378,
+        "totalMs": 685,
+        "maxMs": 4.1,
+        "slow": 0
+      },
+      {
+        "sql": "select \"id\", \"workspace_id\", \"uploaded_by\", \"name\", \"mime_type\", \"size\", \"storage_key\", \"sha256\", \"text_excerpt\", \"previous_version_id\", \"version\", \"created_at\", \"deleted_at\", \"purged_at\", \"folder_id\", \"origin\", \"extension\", \"status\", \"processing_error\", \"scan\", \"preview\", \"description\", \"tags\", \"starred\", \"ai_access\", \"agent_slugs\", \"superseded_at\", \"updated_at\", \"updated_by\", \"deleted_by\" from \"",
+        "count": 615,
+        "totalMs": 559,
+        "maxMs": 2.6,
+        "slow": 0
+      },
+      {
+        "sql": "select distinct on (\"agent_messages\".\"conversation_id\") \"conversation_id\", \"content\", \"status\" from \"agent_messages\" where (\"agent_messages\".\"conversation_id\" in ($n…) and \"agent_messages\".\"kind\" <> 'event') order by \"agent_messages\".\"conversation_id\", \"agent_messages\".\"seq\" desc",
+        "count": 410,
+        "totalMs": 553,
+        "maxMs": 3.8,
+        "slow": 0
+      },
+      {
+        "sql": "select \"project_id\", count(*)::int from \"agent_conversations\" where (\"agent_conversations\".\"project_id\" in ($n…) and \"agent_conversations\".\"archived_at\" is null) group by \"agent_conversations\".\"project_id\"",
+        "count": 615,
+        "totalMs": 531,
+        "maxMs": 3.3,
+        "slow": 0
+      },
+      {
+        "sql": "select \"project_id\", max(\"version\") filter (where \"status\" = 'approved') from \"execution_plans\" where \"execution_plans\".\"project_id\" in ($n…) group by \"execution_plans\".\"project_id\"",
+        "count": 410,
+        "totalMs": 492,
+        "maxMs": 2.8,
+        "slow": 0
+      },
+      {
+        "sql": "select \"id\", \"workspace_id\", \"hire_id\", \"title\", \"origin\", \"project_id\", \"agent_slug\", \"model\", \"visibility\", \"participants\", \"archived_at\", \"created_by\", \"created_at\", \"updated_at\" from \"agent_conversations\" where (\"agent_conversations\".\"workspace_id\" = $1 and \"agent_conversations\".\"archived_at\" is null) order by \"agent_conversations\".\"updated_at\" desc limit $2",
+        "count": 410,
+        "totalMs": 488,
+        "maxMs": 3.5,
+        "slow": 0
+      },
+      {
+        "sql": "select \"id\", \"seq\", \"workspace_id\", \"conversation_id\", \"role\", \"kind\", \"content\", \"attachment_ids\", \"agent_slug\", \"status\", \"error\", \"metadata\", \"created_at\", \"updated_at\" from \"agent_messages\" where \"agent_messages\".\"conversation_id\" = $1 order by \"agent_messages\".\"seq\" desc limit $2",
+        "count": 255,
+        "totalMs": 476,
+        "maxMs": 5,
+        "slow": 0
+      },
+      {
+        "sql": "select \"id\", \"workspace_id\", \"plan_id\", \"status\", \"period_start\", \"period_end\", \"cancel_at_period_end\", \"pending_plan_id\", \"provider\", \"provider_customer_id\", \"provider_subscription_id\", \"created_at\", \"updated_at\", \"canceled_at\" from \"billing_subscriptions\" where \"billing_subscriptions\".\"workspace_id\" = $1",
+        "count": 872,
+        "totalMs": 462,
+        "maxMs": 5.4,
+        "slow": 0
+      },
+      {
+        "sql": "select \"project_id\", \"plan_version\", \"status\", count(*)::int from \"project_tasks\" where \"project_tasks\".\"project_id\" in ($n…) group by \"project_tasks\".\"project_id\", \"project_tasks\".\"plan_version\", \"project_tasks\".\"status\"",
+        "count": 410,
+        "totalMs": 460,
+        "maxMs": 3.8,
+        "slow": 0
+      },
+      {
+        "sql": "select count(*)::int from \"notifications\" where (\"notifications\".\"user_id\" = $1 and \"notifications\".\"workspace_id\" = $2 and \"notifications\".\"read_at\" is null)",
+        "count": 410,
+        "totalMs": 455,
+        "maxMs": 3.9,
+        "slow": 0
+      },
+      {
+        "sql": "select \"project_id\", count(*)::int from \"project_files\" where \"project_files\".\"project_id\" in ($n…) group by \"project_files\".\"project_id\"",
+        "count": 615,
+        "totalMs": 425,
+        "maxMs": 4.1,
+        "slow": 0
+      },
+      {
+        "sql": "select \"id\", \"seq\", \"workspace_id\", \"conversation_id\", \"role\", \"kind\", \"content\", \"attachment_ids\", \"agent_slug\", \"status\", \"error\", \"metadata\", \"created_at\", \"updated_at\" from \"agent_messages\" where (\"agent_messages\".\"conversation_id\" = $1 and \"agent_messages\".\"seq\" < $2) order by \"agent_messages\".\"seq\" desc limit $3",
+        "count": 229,
+        "totalMs": 421,
+        "maxMs": 3.7,
+        "slow": 0
+      }
+    ],
+    "topByMax": [
+      {
+        "sql": "CREATE SCHEMA IF NOT EXISTS \"drizzle\"",
+        "count": 1,
+        "totalMs": 1708,
+        "maxMs": 1708.4,
+        "slow": 1
+      },
+      {
+        "sql": "analyze",
+        "count": 1,
+        "totalMs": 267,
+        "maxMs": 267.3,
+        "slow": 1
+      },
+      {
+        "sql": "DO $$ DECLARE p record; q text; c text; stmt text; BEGIN FOR p IN SELECT schemaname, tablename, policyname, qual, with_check FROM pg_policies WHERE schemaname = 'public' -- workspace_members fica como está: as próprias funções consultam essa tabela (evita recursão). AND tablename <> 'workspace_members' AND (coalesce(qual, '') ~ 'app\\.(is_member|can_write)\\([a-z_.]+\\)' OR coalesce(with_check, '') ~",
+        "count": 1,
+        "totalMs": 120,
+        "maxMs": 120.1,
+        "slow": 0
+      },
+      {
+        "sql": "update \"work_tasks\" set \"status_id\" = $1 where (\"work_tasks\".\"workspace_id\" = $2 and \"work_tasks\".\"status\" = $3 and \"work_tasks\".\"status_id\" is null)",
+        "count": 4,
+        "totalMs": 111,
+        "maxMs": 108.1,
+        "slow": 0
+      },
+      {
+        "sql": "select relname as name, pg_total_relation_size(c.oid)::bigint as b from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' order by pg_total_relation_size(c.oid) desc limit 8",
+        "count": 1,
+        "totalMs": 89,
+        "maxMs": 89.4,
+        "slow": 0
+      },
+      {
+        "sql": "insert into \"work_tasks\" (\"id\", \"workspace_id\", \"project_id\", \"title\", \"description\", \"status\", \"priority\", \"due_date\", \"due_time\", \"progress\", \"agent_slug\", \"core_task_id\", \"conversation_id\", \"file_ids\", \"status_id\", \"channel_id\", \"assignee_id\", \"team_id\", \"parent_id\", \"content_id\", \"kind\", \"start_date\", \"recurrence\", \"series_id\", \"reminder_minutes\", \"position\", \"execution\", \"created_by\", \"comple",
+        "count": 6,
+        "totalMs": 318,
+        "maxMs": 61.3,
+        "slow": 0
+      },
+      {
+        "sql": "select \"id\", \"workspace_id\", \"hire_id\", \"title\", \"origin\", \"project_id\", \"agent_slug\", \"model\", \"visibility\", \"participants\", \"archived_at\", \"created_by\", \"created_at\", \"updated_at\" from \"agent_conversations\" where (\"agent_conversations\".\"workspace_id\" = $1 and (\"agent_conversations\".\"title\" ilike $2 or exists (select 1 from \"agent_messages\" m where m.conversation_id = \"agent_conversations\".\"id\" a",
+        "count": 205,
+        "totalMs": 7606,
+        "maxMs": 49.7,
+        "slow": 0
+      },
+      {
+        "sql": "SELECT b.oid, b.typarray FROM pg_catalog.pg_type a LEFT JOIN pg_catalog.pg_type b ON b.oid = a.typelem WHERE a.typcategory = 'A' GROUP BY b.oid, b.typarray ORDER BY b.oid",
+        "count": 1,
+        "totalMs": 34,
+        "maxMs": 33.7,
+        "slow": 0
+      },
+      {
+        "sql": "insert into \"agent_messages\" (\"id\", \"seq\", \"workspace_id\", \"conversation_id\", \"role\", \"kind\", \"content\", \"attachment_ids\", \"agent_slug\", \"status\", \"error\", \"metadata\", \"created_at\", \"updated_at\") values (default, default, $1, $2, $3, default, $4, default, default, $5, default, default, default, default), (default, default, $6, $7, $8, default, $9, default, default, $10, default, default, default, ",
+        "count": 10,
+        "totalMs": 267,
+        "maxMs": 30.9,
+        "slow": 0
+      },
+      {
+        "sql": "insert into \"projects\" (\"id\", \"workspace_id\", \"channel_id\", \"name\", \"status\", \"settings\", \"source_idea_id\", \"description\", \"objectives\", \"category\", \"tags\", \"due_date\", \"preferences\", \"archived_at\", \"last_opened_at\", \"created_by\", \"created_at\", \"updated_at\") values (default, $1, default, $2, default, default, default, default, default, default, default, default, default, default, default, $3, defa",
+        "count": 1,
+        "totalMs": 19,
+        "maxMs": 19.1,
+        "slow": 0
+      },
+      {
+        "sql": "insert into \"notifications\" (\"id\", \"workspace_id\", \"user_id\", \"kind\", \"title\", \"body\", \"href\", \"project_id\", \"dedupe_key\", \"ref\", \"read_at\", \"created_at\") values (default, $1, $2, $3, $4, default, default, default, default, default, default, default), (default, $5, $6, $7, $8, default, default, default, default, default, default, default), (default, $9, $10, $11, $12, default, default, default, de",
+        "count": 4,
+        "totalMs": 68,
+        "maxMs": 17.4,
+        "slow": 0
+      },
+      {
+        "sql": "insert into \"agent_messages\" (\"id\", \"seq\", \"workspace_id\", \"conversation_id\", \"role\", \"kind\", \"content\", \"attachment_ids\", \"agent_slug\", \"status\", \"error\", \"metadata\", \"created_at\", \"updated_at\") values (default, default, $1, $2, $3, default, $4, default, default, default, default, default, default, default), (default, default, $5, $6, $7, default, $8, default, default, default, default, default, ",
+        "count": 1,
+        "totalMs": 15,
+        "maxMs": 15.1,
+        "slow": 0
+      },
+      {
+        "sql": "insert into \"agent_conversations\" (\"id\", \"workspace_id\", \"hire_id\", \"title\", \"origin\", \"project_id\", \"agent_slug\", \"model\", \"visibility\", \"participants\", \"archived_at\", \"created_by\", \"created_at\", \"updated_at\") values (default, $1, default, $2, default, default, default, default, default, default, default, $3, default, default), (default, $4, default, $5, default, default, default, default, defaul",
+        "count": 1,
+        "totalMs": 14,
+        "maxMs": 14,
+        "slow": 0
+      },
+      {
+        "sql": "select pg_database_size(current_database())::bigint as b",
+        "count": 1,
+        "totalMs": 13,
+        "maxMs": 13.3,
+        "slow": 0
+      },
+      {
+        "sql": "select \"id\", \"workspace_id\", \"project_id\", \"title\", \"description\", \"status\", \"priority\", \"due_date\", \"due_time\", \"progress\", \"agent_slug\", \"core_task_id\", \"conversation_id\", \"file_ids\", \"status_id\", \"channel_id\", \"assignee_id\", \"team_id\", \"parent_id\", \"content_id\", \"kind\", \"start_date\", \"recurrence\", \"series_id\", \"reminder_minutes\", \"position\", \"execution\", \"created_by\", \"completed_at\", \"created_a",
+        "count": 1640,
+        "totalMs": 3379,
+        "maxMs": 13.1,
+        "slow": 0
+      },
+      {
+        "sql": "-- Telegram AI: cada usuário só vê e altera o próprio vínculo, códigos, sessão, histórico, aprovações, trabalhos e registro. GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_user;",
+        "count": 1,
+        "totalMs": 12,
+        "maxMs": 12.4,
+        "slow": 0
+      },
+      {
+        "sql": "select \"id\", \"workspace_id\", \"channel_id\", \"name\", \"status\", \"settings\", \"source_idea_id\", \"description\", \"objectives\", \"category\", \"tags\", \"due_date\", \"preferences\", \"archived_at\", \"last_opened_at\", \"created_by\", \"created_at\", \"updated_at\" from \"projects\" where (\"projects\".\"workspace_id\" = $1 and \"projects\".\"archived_at\" is null) order by \"projects\".\"updated_at\" desc limit $2",
+        "count": 410,
+        "totalMs": 892,
+        "maxMs": 12.2,
+        "slow": 0
+      },
+      {
+        "sql": "DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['sigma_messages', 'execution_plans', 'project_tasks', 'task_results', 'project_deliveries', 'memory_entries', 'project_activity'] LOOP EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I FOREIGN KEY (project_id, workspace_id) REFERENCES projects (id, workspace_id) ON DELETE CASCADE', t, t || '_project_ws_fk'); EXECUTE format('ALTER TABLE %I ENABLE ",
+        "count": 1,
+        "totalMs": 12,
+        "maxMs": 12,
+        "slow": 0
+      },
+      {
+        "sql": "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN CREATE ROLE app_user NOLOGIN; END IF; END $$;",
+        "count": 1,
+        "totalMs": 11,
+        "maxMs": 11.4,
+        "slow": 0
+      },
+      {
+        "sql": "CREATE TABLE \"voice_reviews\" ( \"id\" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL, \"workspace_id\" uuid NOT NULL, \"name\" text NOT NULL, \"project_id\" uuid, \"status\" text DEFAULT 'queued' NOT NULL, \"stage\" text DEFAULT '' NOT NULL, \"error\" text, \"source_kind\" text NOT NULL, \"source_label\" text DEFAULT '' NOT NULL, \"file_id\" uuid NOT NULL, \"play_file_id\" uuid, \"voice_project_id\" uuid, \"segment_m",
+        "count": 1,
+        "totalMs": 10,
+        "maxMs": 10.4,
+        "slow": 0
+      },
+      {
+        "sql": "select \"task_id\", count(*) from \"work_task_comments\" where \"work_task_comments\".\"task_id\" in ($n…) group by \"work_task_comments\".\"task_id\"",
+        "count": 205,
+        "totalMs": 219,
+        "maxMs": 9.7,
+        "slow": 0
+      },
+      {
+        "sql": "-- Arquivos já enviados ao Sigma passam a constar nos arquivos do projeto. INSERT INTO project_files (workspace_id, project_id, file_id, category, source, added_by) SELECT DISTINCT ON (m.project_id, f.id) m.workspace_id, m.project_id, f.id, 'Documentos', 'sigma', f.uploaded_by FROM sigma_messages m CROSS JOIN LATERAL unnest(m.attachment_ids) AS a(id) JOIN files f ON f.id = a.id AND f.deleted_at IS",
+        "count": 1,
+        "totalMs": 10,
+        "maxMs": 9.6,
+        "slow": 0
+      },
+      {
+        "sql": "-- SEO Master Workspace: isolamento por workspace e integridade entre tabelas. GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_user;",
+        "count": 1,
+        "totalMs": 10,
+        "maxMs": 9.5,
+        "slow": 0
+      },
+      {
+        "sql": "-- YouTube Analytics: isolamento por workspace e integridade entre tabelas. GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_user;",
+        "count": 1,
+        "totalMs": 9,
+        "maxMs": 9.3,
+        "slow": 0
+      },
+      {
+        "sql": "CREATE TABLE \"domain_events\" ( \"id\" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL, \"workspace_id\" uuid NOT NULL, \"type\" text NOT NULL, \"aggregate_type\" text NOT NULL, \"aggregate_id\" uuid NOT NULL, \"payload\" jsonb NOT NULL, \"created_at\" timestamp with time zone DEFAULT now() NOT NULL, \"published_at\" timestamp with time zone );",
+        "count": 1,
+        "totalMs": 9,
+        "maxMs": 9.1,
+        "slow": 0
+      }
+    ]
+  }
+}

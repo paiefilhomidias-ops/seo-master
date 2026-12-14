@@ -1,10 +1,12 @@
 import { Readable } from "node:stream";
 import Fastify, { type FastifyRequest } from "fastify";
+import { RuntimeMetrics, instrumentApp } from "./perf";
+import { PerformanceService, registerPerformanceRoutes } from "./performance";
 import cookie from "@fastify/cookie";
 import multipart from "@fastify/multipart";
 import { join } from "node:path";
 import { AnthropicProvider, GeminiProvider, ManusProvider, ProviderRouter, type AIProvider, type ProviderAvailability } from "@seo-master/ai";
-import { asSystem, createDb, users, withUser, workspaces, type DbConfig, type DbHandle } from "@seo-master/db";
+import { asSystem, createDb, users, withUser, workspaces, type DbConfig, type DbHandle, type QueryMonitor } from "@seo-master/db";
 import { and, eq, isNotNull, isNull, lt } from "drizzle-orm";
 import { IdeaService, registerIdeaRoutes } from "@seo-master/module-ideas";
 import { SigmaService, registerSigmaRoutes, registerSigmaSubscribers } from "@seo-master/module-sigma";
@@ -52,6 +54,7 @@ declare module "fastify" {
     session?: Session;
   }
   interface FastifyInstance {
+    perf: { metrics: RuntimeMetrics; db: QueryMonitor; pool: (() => { total: number; idle: number; waiting: number; max: number }) | null };
     sigma: SigmaService;
     voiceReview: VoiceReviewService;
     events: OutboxDispatcher;
@@ -76,7 +79,11 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
 
   const dbConfig: DbConfig =
     overrides.db ?? (config.DATABASE_URL ? { kind: "postgres", url: config.DATABASE_URL } : { kind: "pglite", dataDir: join(config.DATA_DIR, "pg"), restoreFrom: config.DB_RESTORE_FILE || undefined });
-  const handle: DbHandle = await createDb(dbConfig);
+  const handle: DbHandle = await createDb(dbConfig, { slowQueryMs: config.SLOW_QUERY_MS, poolMax: config.DB_POOL_MAX });
+  // Bloco 32: métricas reais do processo (rotas, memória, CPU, event loop) e consultas lentas.
+  const runtimeMetrics = new RuntimeMetrics(config.SLOW_REQUEST_MS);
+  instrumentApp(app, runtimeMetrics);
+  app.decorate("perf", { metrics: runtimeMetrics, db: handle.monitor, pool: handle.pool ?? null });
   if (handle.restoredFrom) app.log.warn({ file: handle.restoredFrom }, "banco restaurado a partir da cópia de segurança");
 
   // Admin Panel (Bloco 26): configurações globais, suspensões, incidentes e política por requisição.
@@ -351,6 +358,10 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   });
   const adminService = new AdminService({ db: handle.db, admins: platformAdmins, audit: adminAudit, incidents, security: securityLog, settings: platformSettings, suspensions, integrations, recovery, plans, ownerUserId, startedAt: bootAt });
   app.decorate("admin", adminService);
+  const performance = new PerformanceService({
+    db: handle.db, metrics: runtimeMetrics, queries: handle.monitor, pool: handle.pool ?? null, dataDir: config.DATA_DIR,
+    embeddedDb: dbConfig.kind === "pglite", integrations, admins: platformAdmins, audit: adminAudit,
+  });
   const privacy = new PrivacyService({
     db: handle.db, storage: media, activity: accountActivity, sessions: sessionStore, log: app.log,
     onEvent: async (e) => {
@@ -523,7 +534,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
 
   // Monitor de abuso: limite por sessão e pausa temporária para varredura de IDs (403/404 em série).
   const abuse = new AbuseMonitor({
-    perMinute: 600, writesPerMinute: 150, denialThreshold: 40, denialWindowMs: 5 * 60_000, coolDownMs: 5 * 60_000,
+    perMinute: config.ABUSE_REQUESTS_PER_MINUTE, writesPerMinute: config.ABUSE_WRITES_PER_MINUTE, denialThreshold: 40, denialWindowMs: 5 * 60_000, coolDownMs: 5 * 60_000,
     onEvent: (e) => {
       void securityLog.record({ kind: e.kind, severity: "warning", userId: e.userId, method: e.method, path: e.path, status: e.status, ipHash: e.ipHash, detail: e.detail }).catch(() => undefined);
       if (e.userId) void accountActivity.record(e.userId, "suspicious_activity", e.detail, { ipHash: e.ipHash }).catch(() => undefined);
@@ -626,6 +637,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerMarketingRoutes(api, { service: marketing, admins: platformAdmins, getUserId: (req) => getSession(req).userId });
       registerPlansRoutes(api, { service: plans, getActor: getSession, requireAdmin: (userId) => platformAdmins.require(userId, "billing"), ownerUserId });
       registerAdminRoutes(api, { service: adminService, getUserId: (req) => getSession(req).userId, ipHash: reqIp });
+      // Admin → Desempenho (Bloco 32): métricas reais do processo, banco, filas, armazenamento e custos.
+      registerPerformanceRoutes(api, { service: performance, admins: platformAdmins, audit: adminAudit, getUserId: (req) => getSession(req).userId });
     },
     { prefix: "/api" },
   );

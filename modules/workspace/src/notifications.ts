@@ -156,7 +156,8 @@ export class NotificationService extends WorkspaceBase {
 
   async unreadCount(actor: Actor) {
     await this.checkDue(actor);
-    return this.tx(actor, async (tx) => (await tx.select({ id: notifications.id }).from(notifications).where(and(eq(notifications.userId, actor.userId), eq(notifications.workspaceId, actor.workspaceId), isNull(notifications.readAt)))).length);
+    // Contagem no banco (índice parcial de não lidas), sem transferir os IDs.
+    return this.tx(actor, async (tx) => Number((await tx.select({ n: sql<number>`count(*)::int` }).from(notifications).where(and(eq(notifications.userId, actor.userId), eq(notifications.workspaceId, actor.workspaceId), isNull(notifications.readAt))))[0]?.n ?? 0));
   }
 
   async markRead(actor: Actor, ids: string[] | "all") {

@@ -56,6 +56,24 @@ export const adminApi = {
   runRecovery: () => apiRequest<RecoveryRunDTO>("/admin/recovery/run", { method: "POST" }),
   backup: () => apiRequest<BackupDTO>("/admin/backups", { method: "POST" }),
   backupUrl: (id: string) => `/api/admin/backups/${id}/download`,
+  performance: () => apiRequest<PerformanceDTO>("/admin/performance"),
+  resetPerformance: () => apiRequest<{ ok: true }>("/admin/performance/reset", { method: "POST", ...j({}) }),
+};
+
+type RouteStat = { route: string; count: number; errors: number; clientErrors: number; avgMs: number; p50Ms: number; p95Ms: number; p99Ms: number; maxMs: number };
+type QueryStat = { sql: string; count: number; totalMs: number; maxMs: number; slow: number };
+export type QueueStateKey = "waiting" | "queued" | "running" | "done" | "failed" | "cancelled";
+/** Admin → Desempenho: tudo medido no servidor (processo, rotas, banco, filas, disco, custos registrados). */
+export type PerformanceDTO = {
+  at: string;
+  startedAt: string;
+  process: { uptimeSec: number; memory: { rssMb: number; heapUsedMb: number; heapTotalMb: number; externalMb: number; arrayBuffersMb: number }; cpuPercent: number; eventLoop: { meanMs: number; p50Ms: number; p99Ms: number; maxMs: number }; inFlight: number; node: string };
+  requests: { total: number; errors: number; errorRate: number; slowest: RouteStat[]; busiest: RouteStat[]; failing: RouteStat[]; perMinute: { at: string; count: number; errors: number; avgMs: number }[]; recentSlow: { method: string; route: string; status: number; ms: number; at: string }[]; slowRequestMs: number };
+  database: { thresholdMs: number; since: string; total: number; totalMs: number; slow: number; errors: number; buckets: { le: number; count: number }[]; recentSlow: { sql: string; ms: number; rows: number | null; at: string }[]; topByTotal: QueryStat[]; topByMax: QueryStat[]; pool: { total: number; idle: number; waiting: number; max: number } | null };
+  queues: { slowAfterSec: number; queues: { key: string; label: string; counts: Record<QueueStateKey, number>; oldestActiveSec: number; slow: number }[]; outbox: { pending: number; oldestSec: number } };
+  storage: { dataDir: { disk: { totalGb: number; freeGb: number; usedPercent: number } | null }; database: { kind: string; sizeMb: number; largestTables: { name: string; sizeMb: number }[] }; files: { count: number; sizeMb: number; inTrash: number; inTrashMb: number } };
+  costs: { byProvider: { provider: string; usd24h: number; usd30d: number; ownerUsd30d: number; calls24h: number; calls30d: number }[]; agentRuns: { running: number; last24h: number; failed24h: number; p95Ms24h: number }; failures24h: { provider: string; code: string; count: number }[] };
+  integrations: { id: string; name: string; state: IntegrationDTO["state"]; lastCheckAt: string | null; latencyMs: number | null; recentErrors: number; lastError: string | null; circuit: { state: string; consecutiveFailures: number } | null }[];
 };
 
 /** Mudança crítica recusada pelo servidor até ser confirmada: lista do que vai mudar. */

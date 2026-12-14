@@ -33,6 +33,16 @@ export class FakeProvider implements AIProvider {
     if (!responder) throw new Error(`FakeProvider: nenhuma resposta registrada para "${req.purpose}"`);
     if (req.signal?.aborted) throw new AIError("Execução cancelada.", "cancelled");
     const data = req.schema.parse(await responder(req as StructuredRequest<unknown>));
+    // Streaming do provedor de teste: entrega o texto do campo pedido em partes crescentes.
+    const text = req.stream ? (data as Record<string, unknown>)?.[req.stream.field] : undefined;
+    if (req.stream && typeof text === "string" && text.length) {
+      const step = Math.max(1, Math.ceil(text.length / 4));
+      for (let n = step; n < text.length + step; n += step) {
+        if (req.signal?.aborted) break;
+        req.stream.onText(text.slice(0, n));
+        await new Promise((r) => setImmediate(r));
+      }
+    }
     if (req.signal?.aborted) throw new AIError("Execução cancelada.", "cancelled");
     return { data, usage: { provider: "fake", model: "fake", ...this.usagePerCall } };
   }

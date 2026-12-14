@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 14/12/2026 (Bloco 15 — Voiceover Review concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 14/12/2026 (Bloco 32 — Desempenho e escalabilidade concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -37,6 +37,7 @@
 | 29 | Integrações de IA (Claude, Gemini, Manus, ElevenLabs, YouTube; roteador por capacidade) | ✅ Concluído (adaptadores testados com transporte HTTP simulado no formato oficial; nenhuma chave real neste ambiente; NotebookLM pendente por falta de API de consulta) |
 | 30 | Arquivos e armazenamento (gerenciador, validação real, segurança, versões, compartilhamento, espaço) | ✅ Concluído (disco local; S3 e OCR pendentes; antivírus ClamAV opcional por `CLAMAV_HOST`) |
 | 31 | UX e navegação global (barra lateral, cabeçalho, pesquisa global, notificações, Dashboard, preferências) | ✅ Concluído (preferências e avisos salvos no servidor; busca no banco sensível a acentos) |
+| 32 | Desempenho e escalabilidade | ✅ Concluído (medido antes/depois; RLS em conjunto, índices, streaming do chat, Admin › Desempenho; sem afirmação de capacidade em usuários) |
 
 **Testes:** 193 testes automatizados + 23 suítes E2E (Admin Panel, Plans & Credits com Stripe simulado, Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI, Marketing AI, Desktop Automation com app desktop pela linha de comando e extensão no Chromium, app Electron), todos passando após o Bloco 25. No Bloco 26: 193 testes, typecheck de 30 pacotes e as suítes Admin Panel, Marketing AI, Plans & Credits, Telegram, Projects & AI Workspace, Agent Core, SpySEO e Idea Studio passando.
 
@@ -67,6 +68,19 @@ No Bloco 31: 258 testes automatizados em 29 pacotes (API 4 novos de navegação:
 ---
 
 ## O que já foi feito
+### Bloco 32 — Desempenho e escalabilidade (`apps/api/src/{perf,performance}.ts`, `packages/db/src/monitor.ts`, Admin › Desempenho) — `docs/PERFORMANCE.md`
+- **Medição reproduzível** (`apps/api/test/perf/bench.ts`): 200 projetos, 3.000 tarefas, chat com 5.000 mensagens, 16 requisições simultâneas; resultados em `docs/perf/baseline-{before,after}.json`. Ex.: dashboard p50 3,8 s → 0,85 s; chat longo 1,49 s → 0,17 s; painel do workspace 2,1 s → 0,34 s; não lidas 449 → 76 ms.
+- **RLS em conjunto** (`0060`): políticas avaliam a lista de workspaces do usuário uma vez por consulta, com a mesma regra de acesso.
+- **Índices** (`0059`): 174 chaves estrangeiras usadas em filtros e índices parciais (não lidas, anexos, gerando, tarefas); restam só colunas de autoria.
+- **Consultas**: painel de tarefas agregado no SQL, contagens sem carregar listas, anexos sem ler o chat inteiro.
+- **Chat**: streaming oficial do Claude com texto parcial salvo a cada 400 ms (sem sobreposição) e exibido com o indicador real; SDK com 1 retentativa (sem multiplicar as do Agent Core) e tempo limite.
+- **Cache** só do nível de administrador (10 s, por usuário, invalidado nas alterações).
+- **Admin › Desempenho**: rotas (p50/p95/p99, 5xx, volume/min), memória, CPU, event loop, consultas lentas (sem valores), pool, filas com estados reais e itens lentos, disco, banco, arquivos/lixeira, custos externos por provedor (proprietário separado), falhas e disponibilidade das integrações; zerar estatísticas auditado.
+- **Proprietário**: continua isento de planos/créditos só pelo servidor; custo do provedor registrado; limites técnicos valem para todos.
+
+**Arquivos criados (Bloco 32):** `apps/api/src/{perf,performance}.ts`, `apps/api/test/perf/bench.ts`, `packages/db/src/monitor.ts`, `packages/db/migrations/0059_perf_indexes.sql`, `0060_rls_set_based.sql`, `packages/ai/src/partial-json.ts`, `packages/ai/test/partial-json.test.ts`, `modules/admin/src/ui/SectionPerformance.tsx`, `docs/PERFORMANCE.md`, `docs/perf/baseline-{before,after}.json`.
+**Arquivos modificados:** `apps/api/src/{app,config,navigation}.ts`, `apps/api/.env.example`, `packages/db/src/{client,index}.ts`, `packages/ai/src/{types,anthropic,fake}.ts`, `packages/ai/test/anthropic.test.ts`, `packages/agent-core/src/execute.ts`, `modules/workspace/src/{conversations,tasks,notifications,projects}.ts`, `modules/workspace/src/ui/ConversationView.tsx`, `modules/marketing/src/admins.ts`, `modules/admin/src/ui/{AdminHome,api}.ts*`, `e2e/admin.cjs`.
+
 ### Bloco 15 — Voiceover Review (`modules/voice`, rotas `/revisao-narracao`, `/revisao-narracao/:id`) — `docs/modules/VOICEOVER-REVIEW.md`
 - **Análise real** de narrações do Voiceover Architect/Sentence Sync ou de arquivos enviados (MP3, WAV, M4A/AAC, OGG/Opus, WebM, FLAC; até 30 min/200 MB, validados com ffprobe): loudness EBU R128, pico, saturação, ruído, silêncios e pausas, silêncio digital (cortes), F0 (entonação e variação), envelope, palavras/min e articulação; transcrição pela ElevenLabs (STT oficial) alinhada ao roteiro (palavras trocadas e faltando por frase).
 - **12 critérios** com estado ok/atenção/problema/**não avaliado** e a base de cada conclusão; naturalidade sempre "não avaliado" (sem modelo perceptivo); sem transcrição, pronúncia/articulação/ritmo por frase ficam "não avaliados" com o motivo. Notas apresentadas como não científicas nem absolutas.
@@ -720,6 +734,12 @@ agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot 
 - [ ] Pausar/cancelar por agente (hoje: pausa do projeto e cancelamento por tarefa).
 - [ ] Desfazer/refazer na edição do fluxo; edição de nomes de etapas existentes.
 - [ ] Avaliar a experiência com IA real (sem chave neste ambiente).
+
+### Pendências do Bloco 32
+- [ ] Postgres em produção (PGlite bloqueia o event loop sob carga).
+- [ ] Busca de texto completo nas mensagens (hoje linear).
+- [ ] Dashboard/busca global com menos consultas por requisição; página de tarefas mais enxuta.
+- [ ] Teste de carga em ambiente de produção antes de qualquer afirmação de capacidade.
 
 ### Pendências gerais
 - [x] Repositório no GitHub (branch de desenvolvimento enviada; falta PR para `main`).

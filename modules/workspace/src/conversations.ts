@@ -28,6 +28,8 @@ type FileRow = typeof files.$inferSelect;
 type Responder = ConversationAgentDTO & { ref: AgentRef; def: AgentDefinition | null; scopes: string[] };
 
 const SYS = (slug: string) => SYSTEM_AGENTS.find((a) => a.slug === slug)!;
+/** Intervalo mínimo entre gravações do texto parcial de uma resposta em geração. */
+const PARTIAL_MS = 400;
 const PAGE = 60;
 const MAX_IMAGE = 5 * 1024 * 1024;
 const MAX_PDF = 20 * 1024 * 1024;
@@ -242,8 +244,7 @@ export class ConversationService extends WorkspaceBase {
       const msgs = (await tx.select().from(agentMessages).where(and(...conds)).orderBy(desc(agentMessages.seq)).limit(limit + 1)).reverse();
       const hasMore = msgs.length > limit;
       if (hasMore) msgs.shift();
-      const all = await tx.select({ ids: agentMessages.attachmentIds }).from(agentMessages).where(eq(agentMessages.conversationId, id));
-      const fileIds = [...new Set(all.flatMap((m) => m.ids))];
+      const fileIds = await this.attachmentIds(tx, id);
       const fileRows = fileIds.length ? await tx.select().from(files).where(inArray(files.id, fileIds)) : [];
       const fileMap = new Map(fileRows.map((f) => [f.id, f]));
       const cands = await this.candidates(tx, actor, c.projectId, c.origin);
@@ -260,6 +261,18 @@ export class ConversationService extends WorkspaceBase {
     });
     if (accessed) await asSystem(this.d.db, (tx) => tx.insert(conversationAccessLog).values({ workspaceId: actor.workspaceId, conversationId: id, userId: actor.userId }));
     return out;
+  }
+
+  /**
+   * Anexos distintos da conversa inteira, resolvidos no banco: só as mensagens com anexo são lidas
+   * (índice parcial). Antes, abrir uma conversa lia a coluna de anexos de TODAS as mensagens.
+   */
+  private async attachmentIds(tx: Tx, conversationId: string): Promise<string[]> {
+    const r = await tx
+      .select({ id: sql<string>`distinct unnest(${agentMessages.attachmentIds})` })
+      .from(agentMessages)
+      .where(and(eq(agentMessages.conversationId, conversationId), sql`cardinality(${agentMessages.attachmentIds}) > 0`));
+    return r.map((x) => x.id);
   }
 
   /* ---------------- Escrita ---------------- */
@@ -539,6 +552,7 @@ export class ConversationService extends WorkspaceBase {
   }
 
   private async generate(actor: Actor, conversationId: string, messageId: string, responderSlug: string, signal: AbortSignal) {
+    const partial = this.partialWriter(actor, messageId);
     try {
       const prep = await this.tx(actor, async (tx) => {
         const c = await this.load(tx, actor, conversationId);
@@ -623,7 +637,10 @@ export class ConversationService extends WorkspaceBase {
         tools,
         idempotencyKey: `chat:${messageId}:${prep.attempt}`,
         signal,
+        // Streaming real do provedor: o texto parcial é salvo na mensagem enquanto ela é gerada.
+        stream: { field: "reply", onText: partial.push },
       });
+      await partial.flush();
       await this.tx(actor, async (tx) => {
         await tx
           .update(agentMessages)
@@ -633,6 +650,7 @@ export class ConversationService extends WorkspaceBase {
       });
       this.settled({ conversationId, messageId, status: "complete", content: res.data.reply, error: null, agentName: responder.name });
     } catch (e) {
+      await partial.flush();
       const err = toWorkspaceError(e) as Error;
       const aborted = signal.aborted;
       await this.tx(actor, (tx) =>
@@ -643,6 +661,39 @@ export class ConversationService extends WorkspaceBase {
       );
       this.settled({ conversationId, messageId, status: aborted ? "stopped" : "error", content: "", error: aborted ? "Geração interrompida." : err.message || "Falha ao gerar a resposta.", agentName: this.d.core.name(responderSlug) });
     }
+  }
+
+  /**
+   * Gravação do texto parcial (Bloco 32): no máximo uma escrita a cada PARTIAL_MS e nunca duas ao
+   * mesmo tempo; só altera mensagens ainda "generating" (a resposta final ou a parada prevalecem).
+   */
+  private partialWriter(actor: Actor, messageId: string) {
+    let latest: string | null = null;
+    let written: string | null = null;
+    let timer: NodeJS.Timeout | null = null;
+    let inflight: Promise<void> = Promise.resolve();
+    const write = () => {
+      timer = null;
+      const text = latest;
+      if (text === null || text === written) return;
+      inflight = inflight
+        .then(() => this.tx(actor, (tx) => tx.update(agentMessages).set({ content: text, updatedAt: new Date() }).where(and(eq(agentMessages.id, messageId), eq(agentMessages.status, "generating")))))
+        .then(() => {
+          written = text;
+        })
+        .catch(() => undefined);
+    };
+    return {
+      push: (text: string) => {
+        latest = text;
+        if (!timer) timer = setTimeout(write, PARTIAL_MS);
+      },
+      flush: async () => {
+        if (timer) clearTimeout(timer);
+        timer = null;
+        await inflight;
+      },
+    };
   }
 
   /* ---------------- Transferência de contexto ---------------- */
@@ -667,8 +718,7 @@ export class ConversationService extends WorkspaceBase {
         } else pending.push(slug);
       }
       await tx.update(agentConversations).set({ projectId: p.id, updatedAt: new Date() }).where(eq(agentConversations.id, id));
-      const all = await tx.select({ ids: agentMessages.attachmentIds }).from(agentMessages).where(eq(agentMessages.conversationId, id));
-      const nFiles = await this.linkFiles(tx, actor, p.id, id, [...new Set(all.flatMap((m) => m.ids))]);
+      const nFiles = await this.linkFiles(tx, actor, p.id, id, await this.attachmentIds(tx, id));
       const name = (s: string) => this.d.core.name(s);
       const notes = [
         `Conversa vinculada ao projeto “${p.name}”. Histórico, anexos, modelo e agentes foram mantidos.`,
