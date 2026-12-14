@@ -285,6 +285,19 @@ ai.on("voice.adapt", async (r) => {
   const adapted = src.replace(/Sr\./g, "senhor").replace(/R\$ 2\.500,00/g, "dois mil e quinhentos reais").replace(/\b3 meses/g, "três meses");
   return { adapted, changes: [{ original: "Sr.", adapted: "senhor", kind: "pronúncia", reason: "[teste] Abreviação por extenso" }, { original: "R$ 2.500,00", adapted: "dois mil e quinhentos reais", kind: "pronúncia", reason: "[teste] Valor por extenso" }], notes: "" };
 });
+// Voiceover Review: relatório no formato real do agente, só sobre os apontamentos recebidos (ids i1…).
+ai.on("voicereview.report", async (r) => {
+  await wait(300);
+  const content = String(r.messages.at(-1)!.content);
+  const issues = [...content.matchAll(/^(i\d+) \[(\w+), (\w+)[^\]]*\] ([^.]*)\.(?:.*Frase: “([^”]*)”)?/gm)].map((m) => ({ id: m[1]!, category: m[2]!, title: m[4]!, sentence: m[5] ?? null }));
+  const pron = issues.find((i) => i.category === "pronuncia");
+  return {
+    overview: `[teste] ${issues.length} ponto(s) medido(s) na narração; a prioridade é corrigir a frase com palavra trocada.`,
+    positives: [{ text: "[teste] Nível de fala estável entre as frases", basis: "nível medido por frase" }],
+    priorities: pron ? [{ text: "[teste] Regenerar a frase com a palavra trocada", issueIds: [pron.id] }] : [],
+    suggestions: issues.map((i) => ({ issueId: i.id, suggestion: `[teste] Sugestão para ${i.title.toLowerCase()}`, alternativeText: i === pron && i.sentence ? i.sentence.replace(/simples/, "bem simples") : null })),
+  };
+});
 // VoiceScript Architect: proposta determinística sobre as frases editáveis recebidas (s1…sN), no formato real do agente.
 ai.on("voicescript.adapt", async (r) => {
   await wait(300);

@@ -22,6 +22,7 @@ node e2e/visual.cjs /tmp/e2e-out        # Visual Production Studio (ffmpeg com l
 node e2e/voice.cjs /tmp/e2e-out         # ElevenLabs Sentence Sync (provedor de voz de teste; ffmpeg com libmp3lame)
 node e2e/voiceover.cjs /tmp/e2e-out     # Voiceover Architect (adaptação, narração inteira, vozes, limites, revisão/exportação, biblioteca)
 node e2e/voicescript.cjs /tmp/e2e-out   # VoiceScript Architect (adaptar, aceitar/rejeitar, versões, comparar, exportar, envio com pausas, isolamento)
+node e2e/voicereview.cjs /tmp/e2e-out   # Voiceover Review (análise da montagem, linha do tempo, tocar trecho, regenerar/aprovar frase, VoiceScript, comparação, envio de arquivo, isolamento)
 node e2e/files.cjs /tmp/e2e-out         # Arquivos (envio em partes, tipo real, pré-visualizações, versões, compartilhamento, links, lixeira, espaço; poppler, LibreOffice e ffmpeg)
 node e2e/navigation.cjs /tmp/e2e-out    # UX e navegação global (Dashboard, barra lateral, Ctrl+K, /busca, notificações reais, preferências, 404, responsivo, teclado)
 node e2e/knowledge.cjs /tmp/e2e-out     # SEO Knowledge Studio (fontes, processamento, chat com citações, estúdio, acesso, histórico)

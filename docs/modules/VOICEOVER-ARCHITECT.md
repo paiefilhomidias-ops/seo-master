@@ -47,8 +47,10 @@ Agent Core (adaptação, créditos de IA, painel de provedores), ElevenLabs, Sen
 (importa roteiro; recebe narração), Visual Production Studio (faixa de narração do vídeo), Projects & AI Workspace
 (importa chats e arquivos; salva narração e SRT). **VoiceScript Architect** (Bloco 12, `docs/modules/VOICESCRIPT-ARCHITECT.md`) prepara o roteiro antes
 (alterações aceitas uma a uma, versões, pausas enviadas como `pauseAfterMs`) e recebe de volta o texto editado e os
-pontos da revisão pelo botão "Revisar roteiro (VoiceScript)"; a adaptação rápida daqui continua disponível. Ainda não
-existe um módulo separado de Voiceover Review (a revisão está aqui). O Sigma não dispara narrações.
+pontos da revisão pelo botão "Revisar roteiro (VoiceScript)"; a adaptação rápida daqui continua disponível. O **Voiceover
+Review** (Bloco 15, `docs/modules/VOICEOVER-REVIEW.md`) faz a análise completa da narração inteira ou da montagem
+(atalho "Revisar narração (Voiceover Review)" no editor); a revisão obrigatória antes da exportação continua aqui. O
+Sigma não dispara narrações (pode pedir uma revisão de narração com `request_voice_review`).
 
 ## Banco
 `voice_full_takes`, `voice_adaptations`, `voice_presets`; `voice_projects` ganhou `current_full_take_id`,

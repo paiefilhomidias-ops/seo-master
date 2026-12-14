@@ -93,5 +93,6 @@ membros, escrita para quem pode escrever), chaves compostas com o workspace para
 ## Limitações
 - Testado com o provedor de IA de teste (formato real da saída); falta validar a qualidade com o modelo real.
 - Ênfase e entonação não são enviadas à ElevenLabs (a API não tem controle por palavra compatível com os modelos usados).
-- O Voiceover Review como módulo próprio (Bloco 15) ainda não existe; a volta usa a revisão do Sentence Sync.
+- O Voiceover Review (Bloco 15) envia trechos como proposta pendente (`proposeFromReview`): versões alternativas viram
+  alterações a aceitar; sem elas, notas da próxima adaptação.
 - O Sigma não dispara adaptações automaticamente; ele entrega resultados que o usuário importa, e recebe o roteiro pronto.

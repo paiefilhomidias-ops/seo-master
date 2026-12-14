@@ -64,8 +64,10 @@ voz sem permissão, limite de requisições — este com novas tentativas autom�
   US$ 0,40/hora (STT). A fatura real é a da conta ElevenLabs.
 - **Agent Core**: o provedor aparece no painel de provedores (configurado ou não). Não há agente LLM no fluxo.
 - **VoiceScript Architect** (Bloco 12) envia roteiros já preparados com as pausas como `pauseAfterMs` das frases;
-  **Voiceover Architect** (Bloco 13) é o mesmo módulo. O módulo separado Voiceover Review (Bloco 15) ainda não
-  existe — a revisão vive dentro do Sentence Sync.
+  **Voiceover Architect** (Bloco 13) é o mesmo módulo. O **Voiceover Review** (Bloco 15,
+  `docs/modules/VOICEOVER-REVIEW.md`) analisa a montagem frase a frase (tempo de cada frase na montagem, STT por take),
+  aponta a frase exata e pede uma versão candidata só dela; a troca acontece só com "Aprovar e substituir", sem
+  mexer nas demais frases nem apagar versões. A revisão rápida desta página continua existindo.
 
 ## Trabalhos
 Fila própria (concorrência 3), estados na fila/gerando/erro por frase, cancelar, tentar de novo, retomada ao reiniciar,

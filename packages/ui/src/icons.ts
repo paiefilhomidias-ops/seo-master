@@ -7,7 +7,7 @@ export {
   Activity, ArrowRight, ArrowUp, ArrowDown, BarChart3, Bell, Bot, Calendar, Check, ChevronDown, ChevronRight,
   Clapperboard, Copy, Eye, FileText, Film, FolderKanban, Home, Lightbulb, LayoutDashboard, Mic,
   MessageSquare, Network, Plus, Search, Send, Settings, Shield, Sparkles, Target, TrendingUp,
-  Users, Workflow, X, MonitorPlay, Briefcase, Radar, Wand2, Layers, Palette, AudioLines,
+  Users, Workflow, X, MonitorPlay, Briefcase, Radar, Wand2, Layers, Palette, AudioLines, AudioWaveform,
   PanelRight, Trash2, Circle, Minus, Paperclip, RotateCw, Pause, Play, AlertTriangle, CircleDot, Loader2, ListChecks,
   Brain, PackageCheck, SlidersHorizontal, ChevronUp, Ban, ShieldCheck, Clock, Coins, Sigma, Pencil, ExternalLink, Flag, GitBranch,
   Save, Group, Ungroup, History, LayoutTemplate, Radio, LayoutGrid, Crown, Archive, ArchiveRestore, UserPlus, Link2, Unlink,

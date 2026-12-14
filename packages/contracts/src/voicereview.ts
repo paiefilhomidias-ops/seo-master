@@ -34,6 +34,7 @@ export const ReviewStyle = z.enum(["nao_definido", ...(Object.keys(VOICESCRIPT_S
 export type ReviewStyle = z.infer<typeof ReviewStyle>;
 export const REVIEW_LANGUAGES = { pt: "Português", en: "Inglês", es: "Espanhol", fr: "Francês", de: "Alemão", it: "Italiano" } as const;
 export const ReviewLanguage = z.enum(["pt", "en", "es", "fr", "de", "it"]);
+export type ReviewLanguage = z.infer<typeof ReviewLanguage>;
 export const REVIEW_LIMITS = { maxSeconds: 30 * 60, maxBytes: 200 * 1024 * 1024, maxScriptChars: 60_000 } as const;
 export const REVIEW_AUDIO_MIME = /^(audio\/(mpeg|mp3|wav|x-wav|wave|vnd\.wave|mp4|x-m4a|m4a|aac|ogg|opus|webm|flac|x-flac))$/;
 

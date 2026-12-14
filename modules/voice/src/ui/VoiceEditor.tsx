@@ -410,6 +410,7 @@ export function VoiceEditor({ voiceId, tab, Link, onNavigate }: { voiceId: strin
         <Badge tone={available ? "success" : "warning"}>{status.data?.provider ?? "ElevenLabs"}: {available ? "conectada" : "não configurada"}</Badge>
         <span className="flex-1" />
         <Button size="sm" variant="secondary" loading={toScript.isPending} title="Leva o texto atual das frases e os pontos da revisão para o VoiceScript Architect" onClick={() => toScript.mutate()}>Revisar roteiro (VoiceScript)</Button>
+        {v.outputs.length > 0 && <Link href={`/revisao-narracao?voiceProjectId=${v.id}`} className="inline-flex h-8 items-center rounded-md border border-line-strong px-2.5 text-sm hover:border-fg-subtle focus-visible:focus-ring">Revisar narração (Voiceover Review)</Link>}
         <Button size="sm" variant="ghost" loading={archive.isPending} onClick={() => archive.mutate(undefined, { onSuccess: () => onNavigate("/narracao") })}>Arquivar</Button>
       </div>
       {toScript.isError && <InlineAlert className="mt-2">{errorMessage(toScript.error)}</InlineAlert>}

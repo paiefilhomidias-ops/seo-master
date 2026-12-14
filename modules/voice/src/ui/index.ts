@@ -5,3 +5,6 @@ export * from "./VoiceEditor";
 export * from "./voicescript-api";
 export * from "./VoiceScriptHome";
 export * from "./VoiceScriptEditor";
+export * from "./review-api";
+export * from "./ReviewHome";
+export * from "./ReviewEditor";
