@@ -7,3 +7,7 @@ export * from "./routes";
 export * from "./scriptdoc";
 export * from "./voicescript";
 export * from "./voicescript-routes";
+export * from "./review-audio";
+export * from "./review-analysis";
+export * from "./review";
+export * from "./review-routes";

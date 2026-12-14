@@ -283,6 +283,7 @@ export const SigmaChatAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("cancel_task"), taskKey: z.string() }),
   z.object({ type: z.literal("create_plan") }),
   z.object({ type: z.literal("add_agent"), agentSlug: z.string() }),
+  z.object({ type: z.literal("request_voice_review") }),
 ]);
 export type SigmaChatAction = z.infer<typeof SigmaChatAction>;
 

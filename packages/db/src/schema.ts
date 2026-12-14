@@ -1799,6 +1799,50 @@ export const voiceScripts = pgTable(
   (t) => [index("voice_scripts_ws_idx").on(t.workspaceId, t.updatedAt), index("voice_scripts_project_idx").on(t.projectId)],
 );
 
+/**
+ * Voiceover Review (Bloco 15): análise de uma narração (arquivo original preservado),
+ * com medições reais, apontamentos por trecho, relatório, comparação e ações realizadas.
+ */
+export const voiceReviews = pgTable(
+  "voice_reviews",
+  {
+    id: id(),
+    workspaceId: wsRef(),
+    name: text("name").notNull(),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    /** queued | processing | done | failed */
+    status: text("status").notNull().default("queued"),
+    stage: text("stage").notNull().default(""),
+    error: text("error"),
+    /** upload | file | voice_assembly | voice_full */
+    sourceKind: text("source_kind").notNull(),
+    sourceLabel: text("source_label").notNull().default(""),
+    /** Arquivo analisado (nunca alterado) e cópia para o reprodutor. */
+    fileId: uuid("file_id").notNull().references(() => files.id),
+    playFileId: uuid("play_file_id").references(() => files.id),
+    voiceProjectId: uuid("voice_project_id").references(() => voiceProjects.id, { onDelete: "set null" }),
+    /** Frases do Sentence Sync com tempos na montagem: [{ segmentId, number, start, end, takeId, trimLead }]. */
+    segmentMap: jsonb("segment_map"),
+    script: jsonb("script"),
+    style: text("style").notNull().default("nao_definido"),
+    language: text("language").notNull().default("pt"),
+    transcribe: boolean("transcribe").notNull().default(true),
+    /** user | sigma */
+    requestedBy: text("requested_by").notNull().default("user"),
+    result: jsonb("result"),
+    actions: jsonb("actions").notNull().default(sql`'[]'::jsonb`),
+    previousId: uuid("previous_id"),
+    reportFileId: uuid("report_file_id"),
+    credits: integer("credits").notNull().default(0),
+    attempts: integer("attempts").notNull().default(0),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("voice_reviews_ws_idx").on(t.workspaceId, t.createdAt), index("voice_reviews_project_idx").on(t.projectId), index("voice_reviews_voice_idx").on(t.voiceProjectId), index("voice_reviews_status_idx").on(t.status)],
+);
+
 /** Versões imutáveis do roteiro (documento estruturado em parágrafos e frases, com pausas e ênfases). */
 export const voiceScriptVersions = pgTable(
   "voice_script_versions",

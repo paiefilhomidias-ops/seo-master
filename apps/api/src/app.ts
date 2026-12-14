@@ -19,7 +19,7 @@ import { AgentCoreService, registerCoreRoutes } from "@seo-master/agent-core";
 import { WorkspaceService, registerWorkspaceRoutes } from "@seo-master/module-workspace";
 import { ChannelService, YouTubeDataClient, registerChannelRoutes } from "@seo-master/module-channels";
 import { VideoStudioService, registerVisualRoutes } from "@seo-master/module-visual";
-import { VoiceScriptService, VoiceoverService, registerVoiceRoutes, registerVoiceScriptRoutes } from "@seo-master/module-voice";
+import { VoiceReviewService, VoiceScriptService, VoiceoverService, registerVoiceReviewRoutes, registerVoiceRoutes, registerVoiceScriptRoutes } from "@seo-master/module-voice";
 import { KnowledgeService, registerKnowledgeRoutes, type SafeFetchDeps } from "@seo-master/module-knowledge";
 import { SpyService, YouTubePublicClient, registerSpyRoutes } from "@seo-master/module-spyseo";
 import { AnalyticsQueries, AnalyticsReports, AnalyticsService, registerAnalyticsRoutes, type GoogleConfig } from "@seo-master/module-analytics";
@@ -53,6 +53,7 @@ declare module "fastify" {
   }
   interface FastifyInstance {
     sigma: SigmaService;
+    voiceReview: VoiceReviewService;
     events: OutboxDispatcher;
     telegram: TelegramService;
     marketing: MarketingService;
@@ -208,6 +209,13 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     db: handle.db, core: agentCoreService, voice, storage: media, sigma,
     saveFile: async (a, f) => ({ fileId: (await fileService.upload(a, { stream: Readable.from(f.buf), name: f.name, mimeType: f.mimeType }, { folderId: null, projectId: f.projectId })).id }),
   });
+  // Voiceover Review (Bloco 15): análise real de narrações; envios passam pelo File Manager.
+  const voiceReview = new VoiceReviewService({
+    db: handle.db, tts, credits, storage: media, voice, scripts: voiceScripts, core: agentCoreService, sigma, log: app.log,
+    saveFile: async (a, f) => ({ fileId: (await fileService.upload(a, { stream: Readable.from(f.buf), name: f.name, mimeType: f.mimeType }, { folderId: null, projectId: f.projectId })).id }),
+    uploadFile: async (a, f, projectId) => ({ fileId: (await fileService.upload(a, f, { folderId: null, projectId })).id }),
+  });
+  sigma.setVoiceReview({ request: async (a, projectId) => { const r = await voiceReview.requestFromSigma(a, projectId); return { id: r.id, name: r.name }; } });
   const analytics = new AnalyticsService({
     db: handle.db, core: agentCoreService, storage: media, log: app.log, workDir: join(config.DATA_DIR, "work"),
     notify: pushNotice,
@@ -384,6 +392,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   const events = new OutboxDispatcher(handle.db, app.log);
   registerSigmaSubscribers(events, sigma);
   app.decorate("sigma", sigma);
+  app.decorate("voiceReview", voiceReview);
   app.decorate("events", events);
   if (overrides.background !== false) {
     app.addHook("onReady", async () => {
@@ -400,6 +409,8 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       const kbJobs = await knowledge.resumeAll();
       if (kbJobs) app.log.info({ kbJobs }, "processamento de fontes retomado");
       const voiceJobs = await voice.resumeAll();
+      const reviews = await voiceReview.resumeAll();
+      if (reviews) app.log.info({ reviews }, "revisões de narração retomadas");
       const spyJobs = await spy.resumeAll();
       if (spyJobs) app.log.info({ spyJobs }, "coletas do SpySEO retomadas");
       spy.startScheduler();
@@ -606,6 +617,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
       registerVisualRoutes(api, { service: visual, getActor: getSession });
       registerVoiceRoutes(api, { service: voice, getActor: getSession });
       registerVoiceScriptRoutes(api, { service: voiceScripts, getActor: getSession });
+      registerVoiceReviewRoutes(api, { service: voiceReview, getActor: getSession });
       registerKnowledgeRoutes(api, { service: knowledge, getActor: getSession });
       registerSpyRoutes(api, { service: spy, getActor: getSession });
       registerAnalyticsRoutes(api, { service: analytics, queries: analyticsQueries, reports: analyticsReports, getActor: getSession });

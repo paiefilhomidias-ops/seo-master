@@ -12,7 +12,7 @@ export type CoreActor = { userId: string; workspaceId: string };
 export type AgentRef =
   | { kind: "hired"; def: AgentDefinition; hireId: string; settings?: HireSettings }
   | { kind: "sandbox"; def: AgentDefinition }
-  | { kind: "system"; slug: "sigma" | "idea-studio" | "studio-assistant" | "assistant" | "channel-architect" | "scene-architect" | "visual-director" | "asset-creator" | "voiceover-architect" | "voicescript-architect" | "knowledge-studio" | "spyseo-analyst" | "analytics-analyst" | "marketing-ai" };
+  | { kind: "system"; slug: "sigma" | "idea-studio" | "studio-assistant" | "assistant" | "channel-architect" | "scene-architect" | "visual-director" | "asset-creator" | "voiceover-architect" | "voicescript-architect" | "voiceover-review" | "knowledge-studio" | "spyseo-analyst" | "analytics-analyst" | "marketing-ai" };
 
 export type CoreTool = "web_research" | "vision" | "file_reading";
 

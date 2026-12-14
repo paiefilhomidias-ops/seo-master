@@ -120,6 +120,17 @@ export const SYSTEM_AGENTS: (AgentDefinition & { icon: string; module: string })
   },
   {
     ...base,
+    slug: "voiceover-review",
+    name: "Voiceover Review",
+    icon: "AudioLines",
+    module: "voice",
+    role: "Revisa narrações a partir de medições reais do áudio",
+    description: "Interpreta as medições do áudio (ritmo, pausas, altura da voz, loudness, cortes, transcrição × roteiro) e transforma cada apontamento em recomendação prática, com versão alternativa do trecho quando o texto ajuda.",
+    capabilities: ["Relatório de qualidade da narração", "Recomendações por trecho", "Versões alternativas de frases", "Comparação entre revisões"],
+    instructions: "Você é o Voiceover Review do SEO Master: só interpreta o que foi medido no áudio.",
+  },
+  {
+    ...base,
     slug: "scene-architect",
     name: "Scene Architect",
     icon: "LayoutTemplate",

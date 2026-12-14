@@ -51,6 +51,12 @@ export class SigmaService {
     this.runner = new SigmaRunner(this.core, this.engine, log);
   }
 
+  /** Voiceover Review (injetado pela API): revisa a narração mais recente do projeto. */
+  private voiceReview: { request: (a: Actor, projectId: string) => Promise<{ id: string; name: string }> } | null = null;
+  setVoiceReview(port: { request: (a: Actor, projectId: string) => Promise<{ id: string; name: string }> }) {
+    this.voiceReview = port;
+  }
+
   private tx<T>(actor: Actor, fn: (tx: Tx) => Promise<T>) {
     return this.core.tx(actor, fn);
   }
@@ -298,6 +304,12 @@ export class SigmaService {
                 ? `${name} está desativado. Ative-o em Meus Agentes para adicioná-lo.`
                 : `${name} ainda não foi contratado. Contrate-o no Marketplace (gratuito) para adicioná-lo.`;
           await this.tx(actor, (tx) => this.core.addMessage(tx, actor, projectId, { role: "system", kind: "event", content: text }));
+          return;
+        }
+        case "request_voice_review": {
+          if (!this.voiceReview) throw new Error("Voiceover Review indisponível.");
+          const r = await this.voiceReview.request(actor, projectId);
+          await this.tx(actor, (tx) => this.core.addMessage(tx, actor, projectId, { role: "system", kind: "event", content: `Revisão da narração solicitada ao Voiceover Review (“${r.name}”). O resultado aparece na atividade do projeto quando a análise terminar e fica em Revisão de narração.` }));
           return;
         }
       }

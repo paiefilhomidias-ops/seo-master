@@ -548,6 +548,52 @@ export class VoiceScriptService {
     return { scriptId, newVersion, reviewNotes: notes.length };
   }
 
+  /**
+   * Trechos encaminhados pelo Voiceover Review. Os pontos medidos viram notas da
+   * próxima adaptação; as versões alternativas sugeridas para frases do roteiro
+   * viram uma proposta com decisão por alteração (nada muda sem aprovação).
+   * Sem alternativas e com o Agent Core disponível, pede ao agente uma adaptação
+   * só dos parágrafos envolvidos.
+   */
+  async proposeFromReview(a: Actor, scriptId: string, input: { reviewName: string; items: { sentence: string; alternative: string | null; reason: string; kind: string }[] }) {
+    const s = await this.tx(a, (tx) => this.load(tx, a, scriptId));
+    const base = await this.tx(a, (tx) => this.version(tx, scriptId, s.currentVersion));
+    const doc = ScriptDoc.parse(base.doc);
+    const units = unitsOf(doc);
+    const keyOf = (t: string) => normWords(t).join(" ");
+    const find = (t: string) => units.find((u) => keyOf(u.text) === keyOf(t)) ?? units.find((u) => keyOf(t).length > 12 && (keyOf(u.text).includes(keyOf(t)) || keyOf(t).includes(keyOf(u.text))));
+    const notes = input.items.map((i) => `${i.kind}: “${i.sentence.slice(0, 120)}” — ${i.reason}`.slice(0, 400));
+    const prev = VoiceScriptSettings.parse(s.settings ?? {}).reviewNotes;
+    await this.update(a, scriptId, { settings: { reviewNotes: [...notes, ...prev].slice(0, 30) } });
+    const edits: ProposalEdit[] = [];
+    const matched = new Set<number>();
+    for (const it of input.items) {
+      const u = find(it.sentence);
+      if (!u) continue;
+      matched.add(u.paragraph);
+      const text = it.alternative ? cleanSpoken(it.alternative) : "";
+      if (!text || keyOf(text) === keyOf(u.text) || edits.some((e) => e.from === u.n)) continue;
+      edits.push({ id: `e${edits.length + 1}`, from: u.n, to: u.n, paragraph: u.paragraph, original: u.text, text, kind: it.kind, reason: `Voiceover Review: ${it.reason}`.slice(0, 500), decision: "pending" });
+    }
+    if (edits.length) {
+      const row = await this.tx(a, async (tx) => {
+        await tx.update(voiceScriptProposals).set({ status: "discarded" }).where(and(eq(voiceScriptProposals.scriptId, scriptId), eq(voiceScriptProposals.status, "proposed")));
+        const [p] = await tx
+          .insert(voiceScriptProposals)
+          .values({ workspaceId: a.workspaceId, scriptId, baseVersion: base.number, scope: { kind: "paragraphs", indexes: [...matched].sort((x, y) => x - y) }, style: base.style ?? s.style, settings: { source: "voiceover-review", review: input.reviewName }, analysis: [], edits, annotations: { pauses: [], emphasis: [], intonation: [], pronunciation: [] }, warnings: [], notes: `Versões alternativas sugeridas pelo Voiceover Review (“${input.reviewName}”). Aceite ou rejeite cada uma.`, createdBy: a.userId })
+          .returning();
+        await tx.update(voiceScripts).set({ updatedAt: new Date() }).where(eq(voiceScripts.id, scriptId));
+        return p!;
+      });
+      return { scriptId, proposalId: row.id, edits: edits.length, notes: notes.length, matched: matched.size, adapted: false };
+    }
+    if (matched.size && this.d.core) {
+      const r = await this.adapt(a, scriptId, { scope: { kind: "paragraphs", indexes: [...matched].sort((x, y) => x - y) }, instructions: `Problemas medidos na narração destes trechos (Voiceover Review):\n${notes.join("\n")}`.slice(0, 2_000) });
+      return { scriptId, proposalId: r.proposalId, edits: 0, notes: notes.length, matched: matched.size, adapted: true };
+    }
+    return { scriptId, proposalId: null, edits: 0, notes: notes.length, matched: matched.size, adapted: false };
+  }
+
   /** Salva a versão atual como arquivo de texto nos arquivos do projeto vinculado. */
   async saveToProject(a: Actor, id: string, format: "txt" | "md") {
     const s = await this.get(a, id);
