@@ -72,6 +72,26 @@
       "regression": "estágio build"
     },
     {
+      "id": "QA-008",
+      "severity": "Médio",
+      "module": "modules/workspace",
+      "status": "corrigido",
+      "title": "Erro de hidratação do React (#418) no Novo Chat (/): o seletor de projetos hidratava com a lista já no cache (barra lateral), mas o HTML do servidor não tinha opções",
+      "found": "Estágio de interface: suítes voicereview e automation (erro no console da página inicial)",
+      "fix": "As opções do seletor só aparecem após a montagem no cliente (ConversationView.tsx). Diferença confirmada com o next dev e eliminada.",
+      "regression": "E2E voicereview, automation, workspace e navigation"
+    },
+    {
+      "id": "QA-009",
+      "severity": "Baixo",
+      "module": "e2e/automation.cjs",
+      "status": "corrigido",
+      "title": "Teste E2E instável: procurava um diálogo de confirmação que a interface não tem e disputava com a abertura do diálogo de aprovação",
+      "found": "Reexecução da suíte automation",
+      "fix": "Removida a verificação condicional obsoleta; o que é verificado (aprovação, revogação e token inválido) não mudou. Duas execuções seguidas aprovadas.",
+      "regression": "E2E automation"
+    },
+    {
       "id": "R-001",
       "severity": "Alto",
       "module": "integrações",

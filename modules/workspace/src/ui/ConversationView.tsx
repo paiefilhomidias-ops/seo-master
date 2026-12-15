@@ -338,10 +338,14 @@ export function ConversationView({ conversationId, projectId = null, onOpen, onO
 
 function ProjectPicker({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
   const projects = useProjects({ sort: "recent" });
+  // A lista pode já estar no cache (barra lateral) quando este trecho hidrata depois do HTML do
+  // servidor, que não tem projetos: só exibe as opções após montar, evitando divergência (Bloco 33).
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   return (
     <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value)} className="h-8 max-w-72">
       <option value="">Sem projeto (conversa independente)</option>
-      {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      {(mounted ? (projects.data ?? []) : []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
     </NativeSelect>
   );
 }

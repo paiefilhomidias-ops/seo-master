@@ -252,8 +252,8 @@ const site = http.createServer((req, res) => {
   await step('desconectar o desktop invalida o token', async () => {
     await p.goto(`${B}/automacao?aba=aplicacoes`, { waitUntil: 'networkidle' });
     await p.getByTestId('device').filter({ hasText: 'Notebook E2E' }).getByRole('button', { name: 'Desconectar' }).click();
-    const dlg = p.getByRole('dialog');
-    if (await dlg.count()) await dlg.getByRole('button', { name: 'Desconectar' }).click();
+    // Bloco 33: sem confirmação intermediária na interface — o único diálogo é o de aprovação.
+    // (A verificação condicional anterior disputava com a abertura desse diálogo.)
     // Bloco 28: remover dispositivo é operação sensível — o servidor descreve e pede aprovação.
     await p.getByTestId('approval-dialog').getByText(/Notebook E2E/).first().waitFor();
     await p.getByTestId('approval-confirm').click();
