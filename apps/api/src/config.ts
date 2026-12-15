@@ -86,6 +86,11 @@ const Env = z.object({
    * o backup do provedor. Só é aceito com EMBEDDED_DB_IN_PRODUCTION=allow (instalação pessoal).
    */
   EMBEDDED_DB_IN_PRODUCTION: z.enum(["allow", "deny"]).default("deny"),
+  /**
+   * Etapa da implantação (docs/LANCAMENTO.md). Em "homologacao" a interface mostra a faixa de ambiente
+   * de teste e chaves do Stripe em modo live são recusadas (nenhuma cobrança real durante a homologação).
+   */
+  DEPLOY_STAGE: z.enum(["homologacao", "producao"]).optional(),
 });
 
 export type Config = z.infer<typeof Env>;
@@ -103,6 +108,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   if (config.NODE_ENV === "production" && config.TELEGRAM_BOT_TOKEN && !config.TELEGRAM_WEBHOOK_SECRET) {
     throw new Error("TELEGRAM_WEBHOOK_SECRET é obrigatório em produção quando o Telegram AI está ativo.");
+  }
+  if (config.DEPLOY_STAGE === "homologacao" && config.STRIPE_SECRET_KEY && /^(sk|rk)_live_/.test(config.STRIPE_SECRET_KEY)) {
+    throw new Error("Homologação não aceita chave do Stripe em modo live (sk_live_/rk_live_): use a chave de teste (sk_test_).");
   }
   return config;
 }

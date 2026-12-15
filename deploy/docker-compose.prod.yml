@@ -51,7 +51,7 @@ services:
     image: caddy:2.10
     ports: ["80:80", "443:443"]
     environment:
-      SEO_MASTER_DOMAIN: ${SEO_MASTER_DOMAIN:?defina SEO_MASTER_DOMAIN (ex.: app.seudominio.com)}
+      SEO_MASTER_DOMAIN: "${SEO_MASTER_DOMAIN:?defina SEO_MASTER_DOMAIN, por exemplo app.seudominio.com}"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

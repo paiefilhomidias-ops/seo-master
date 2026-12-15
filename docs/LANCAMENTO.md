@@ -9,7 +9,7 @@ testes. Este documento lista as etapas e o que precisa estar verdadeiro em cada 
 | # | Etapa | Onde | Sai quando |
 |---|---|---|---|
 | 1 | Desenvolvimento | máquina do desenvolvedor / CI | `pnpm qa` aprovado no CI (todos os estágios) |
-| 2 | Homologação | servidor de homologação com Postgres gerenciado e **chaves reais em modo de teste** (Stripe test, bot de Telegram de teste, app OAuth em modo de teste) | todas as integrações verificadas em *Admin → Integrações*; `pnpm qa:integrations` sem pendências que bloqueiem; imagem Docker construída e rodando; backup e restauração testados nesse servidor |
+| 2 | Homologação (roteiro em `docs/HOMOLOGACAO.md`) | servidor de homologação com Postgres gerenciado e **chaves reais em modo de teste** (Stripe test, bot de Telegram de teste, app OAuth em modo de teste) | todas as integrações verificadas em *Admin → Integrações*; `pnpm qa:integrations` sem pendências que bloqueiem; imagem Docker construída e rodando; backup e restauração testados nesse servidor |
 | 3 | Validação | homologação, com o proprietário e poucos usuários convidados | os fluxos prioritários (abaixo) executados por pessoas, sem erro bloqueante; custos reais por operação conferidos em *Admin → Financeiro* |
 | 4 | Aprovação | proprietário | itens da lista "Antes de publicar" assinados pelo proprietário (preços, termos, privacidade, suporte) |
 | 5 | Publicação | produção | só depois da aprovação escrita; mesma imagem aprovada na homologação |

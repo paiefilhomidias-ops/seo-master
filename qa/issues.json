@@ -150,6 +150,16 @@
       "regression": "E2E onboarding"
     },
     {
+      "id": "QA-016",
+      "severity": "Alto",
+      "module": "deploy (docker-compose)",
+      "status": "corrigido",
+      "title": "deploy/docker-compose.prod.yml não era YAML válido: a mensagem de erro de SEO_MASTER_DOMAIN continha \": \" e o compose falharia no primeiro up",
+      "found": "Preparação da homologação: docker compose config (o arquivo nunca tinha sido lido pelo Compose)",
+      "fix": "Valores com interpolação entre aspas; compose de produção e overlay de homologação validados com docker compose config.",
+      "regression": "docker compose config nos dois arquivos (docs/HOMOLOGACAO.md)"
+    },
+    {
       "id": "R-001",
       "severity": "Alto",
       "module": "integrações",

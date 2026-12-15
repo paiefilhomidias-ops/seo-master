@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance, InjectOptions } from "fastify";
@@ -188,5 +188,23 @@ describe("Primeiro uso e operação (Bloco 34)", () => {
     expect(() => loadConfig({ ...base, DATABASE_URL: "postgres://u@db:5432/app" })).not.toThrow();
     expect(() => loadConfig({ ...base, DATABASE_URL: "postgres://u@db:5432/app", AUTH_MODE: "dev" })).toThrow(/AUTH_MODE=dev/);
     expect(() => loadConfig({ ...base, DATABASE_URL: "postgres://u@db:5432/app", APP_PUBLIC_URL: "http://app.exemplo.dev" })).toThrow(/HTTPS/);
+  });
+
+  it("homologação recusa chave live do Stripe e só ela informa a etapa no /api/health", async () => {
+    const base = { NODE_ENV: "production", AUTH_MODE: "password", APP_PUBLIC_URL: "https://h.exemplo.dev", DATABASE_URL: "postgres://u@db:5432/h" } as NodeJS.ProcessEnv;
+    for (const key of ["sk_live_abc", "rk_live_abc"]) expect(() => loadConfig({ ...base, DEPLOY_STAGE: "homologacao", STRIPE_SECRET_KEY: key })).toThrow(/modo live/);
+    expect(() => loadConfig({ ...base, DEPLOY_STAGE: "homologacao", STRIPE_SECRET_KEY: "sk_test_abc" })).not.toThrow();
+    expect(() => loadConfig({ ...base, DEPLOY_STAGE: "producao", STRIPE_SECRET_KEY: "sk_live_abc" })).not.toThrow();
+    expect(() => loadConfig({ ...base, DEPLOY_STAGE: "teste" })).toThrow();
+
+    const dir = mkdtempSync(join(tmpdir(), "nav-stage-"));
+    const app = await buildApp({ ...loadConfig({ NODE_ENV: "test" }), DATA_DIR: dir, DEPLOY_STAGE: "homologacao" }, { db: { kind: "pglite" }, background: false });
+    try {
+      const h = await app.inject({ method: "GET", url: "/api/health" });
+      expect(h.json()).toEqual({ status: "ok", stage: "homologacao" });
+    } finally {
+      await app.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

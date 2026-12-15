@@ -1,0 +1,18 @@
+# Homologação = a MESMA imagem e o mesmo compose da produção, com estas diferenças:
+#   - Caddy com senha (HTTP Basic) e noindex (deploy/Caddyfile.homologacao);
+#   - variáveis de deploy/.env.homologacao (DEPLOY_STAGE=homologacao: faixa de ambiente de teste
+#     na interface e recusa de chaves do Stripe em modo live).
+# Use um nome de projeto próprio para não misturar volumes com a produção no mesmo servidor:
+#   docker compose -p seo-master-homolog -f deploy/docker-compose.prod.yml -f deploy/docker-compose.homolog.yml \
+#     --env-file deploy/.env.homologacao up -d --build
+services:
+  api:
+    env_file: !override .env.homologacao
+  caddy:
+    environment:
+      HOMOLOG_USER: "${HOMOLOG_USER:?defina HOMOLOG_USER}"
+      HOMOLOG_PASSWORD_HASH: "${HOMOLOG_PASSWORD_HASH:?defina HOMOLOG_PASSWORD_HASH, gerado com caddy hash-password}"
+    volumes: !override
+      - ./Caddyfile.homologacao:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config

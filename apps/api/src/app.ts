@@ -572,7 +572,9 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   // Saúde e prontidão (Bloco 34): sem login e sem detalhes internos (versões, caminhos, contagens).
   // /api/health = processo vivo (reinício automático). /api/ready = banco responde e o diretório de
   // dados aceita escrita (balanceador e monitor externo). Detalhes ficam em Admin → Desempenho.
-  app.get("/api/health", async (_req, reply) => reply.header("cache-control", "no-store").send({ status: "ok" }));
+  // A etapa só é informada fora da produção (a interface mostra a faixa "ambiente de homologação").
+  const stage = config.DEPLOY_STAGE === "homologacao" ? { stage: "homologacao" as const } : {};
+  app.get("/api/health", async (_req, reply) => reply.header("cache-control", "no-store").send({ status: "ok", ...stage }));
   app.get("/api/ready", async (_req, reply) => {
     const within = <T>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 3000))]);
     const checks: Record<string, "ok" | "falhou"> = { database: "ok", storage: "ok" };

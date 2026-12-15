@@ -31,6 +31,9 @@ Internet ──HTTPS──▶ Caddy (80/443, certificado automático)
 | `deploy/Caddyfile` | HTTPS automático, compressão, limite de corpo de 200 MB, cabeçalho `X-Forwarded-Proto`, logs JSON. |
 | `deploy/.env.production.example` | Todas as variáveis, agrupadas e comentadas. Copie para `deploy/.env.production` (nunca versionado). |
 | `scripts/ops/backup.sh` / `restore.sh` | Cópia e restauração (banco + arquivos), ver `docs/OPERACAO.md`. |
+| `scripts/ops/preflight.mjs` | Confere o arquivo de variáveis antes de subir (sem imprimir valores). |
+| `scripts/ops/smoke.mjs` | Teste rápido depois de subir (saúde, Postgres, páginas, cabeçalhos, webhooks, HTTPS). |
+| `deploy/docker-compose.homolog.yml`, `deploy/Caddyfile.homologacao`, `deploy/.env.homologacao.example` | Homologação fechada (senha + noindex), ver `docs/HOMOLOGACAO.md`. |
 
 > **Não validado neste ambiente:** a construção da imagem Docker (`docker build`) — o ambiente
 > de desenvolvimento não tem o serviço do Docker. O que foi validado: as migrações, a API e a
@@ -44,7 +47,8 @@ Internet ──HTTPS──▶ Caddy (80/443, certificado automático)
    `app_user`, usado pelo RLS). Em provedores com usuário não superusuário, a migração `0061`
    concede `app_user` ao próprio dono — sem isso, o Postgres 16 recusa `SET ROLE app_user` e
    todas as requisições falham (defeito encontrado e corrigido neste bloco).
-2. **Segredos:** `cp deploy/.env.production.example deploy/.env.production` e preencha. Gere
+2. **Segredos:** `cp deploy/.env.production.example deploy/.env.production` e preencha; confira com
+   `node scripts/ops/preflight.mjs deploy/.env.production --stage=producao`. Gere
    segredos com `openssl rand -base64 32` (chave de tokens) e `openssl rand -hex 32` (webhook).
    Guarde o arquivo fora do repositório (gerenciador de segredos do provedor, se houver).
 3. **DNS:** aponte o domínio para o servidor (registros A/AAAA). Portas 80 e 443 abertas.
@@ -53,7 +57,8 @@ Internet ──HTTPS──▶ Caddy (80/443, certificado automático)
    SEO_MASTER_DOMAIN=app.seudominio.com docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.production up -d --build
    ```
    As migrações rodam na inicialização da API (idempotentes).
-5. **Conferir:** `curl https://app.seudominio.com/api/health` (processo vivo) e
+5. **Conferir:** `node scripts/ops/smoke.mjs https://app.seudominio.com --stage=producao`, ou à mão
+   `curl https://app.seudominio.com/api/health` (processo vivo) e
    `curl https://app.seudominio.com/api/ready` (banco e armazenamento). Ambos devem responder 200.
 6. **Proprietário:** crie a conta do proprietário pela tela de cadastro, confirme o e-mail e:
    ```bash

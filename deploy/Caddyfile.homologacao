@@ -1,0 +1,26 @@
+# Homologação: o mesmo proxy da produção, mas FECHADO ao público.
+# - Senha (HTTP Basic) em todo o site, exceto os caminhos que serviços externos chamam sozinhos:
+#   webhooks (Stripe, Telegram) — protegidos pela assinatura/segredo da própria API — e
+#   /api/health e /api/ready (monitor externo; não revelam dados).
+# - X-Robots-Tag: noindex — o ambiente não aparece em buscadores.
+# Usuário e hash bcrypt vêm do ambiente: gere o hash com `caddy hash-password` (ver docs/HOMOLOGACAO.md).
+{$SEO_MASTER_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 200MB
+	}
+	header X-Robots-Tag "noindex, nofollow"
+
+	@protegido not path /api/plans/webhook/* /api/telegram/webhook /api/health /api/ready
+	basic_auth @protegido {
+		{$HOMOLOG_USER} {$HOMOLOG_PASSWORD_HASH}
+	}
+
+	reverse_proxy web:3000 {
+		header_up X-Forwarded-Proto {scheme}
+	}
+	log {
+		output stdout
+		format json
+	}
+}
