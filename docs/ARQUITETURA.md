@@ -260,6 +260,7 @@ Convenções: `id uuid`, `created_at`, `updated_at`, `deleted_at` (soft delete o
 - **Cache**: Redis para respostas das APIs do YouTube (economia de cota), sessões de rate limit e resultados caros.
 - **Arquivos**: vídeos/imagens direto do cliente para o storage via URL assinada; entrega por CDN.
 - **IA**: roteamento por custo/qualidade/disponibilidade, fallback entre provedores, cache de prompts quando o provedor suporta, saídas estruturadas para reduzir retrabalho.
+- **Estado atual (Bloco 34)**: implantação de referência com **uma instância** da API (arquivos em disco local em `DATA_DIR`, filas e cache em processo); `GET /api/health` e `GET /api/ready` para o balanceador/orquestrador. Escalar horizontalmente exige o adaptador S3 e filas externas — ver `docs/IMPLANTACAO.md`.
 - **Evolução**: módulos com fronteiras e eventos permitem extrair um serviço (ex.: `media`) sem reescrita; `JobQueue` permite migrar para Temporal se os workflows de agentes crescerem em complexidade.
 
 ---

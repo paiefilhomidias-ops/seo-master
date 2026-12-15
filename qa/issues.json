@@ -102,6 +102,54 @@
       "regression": "E2E workspace-hub (nova verificação: diálogo reaberto começa com prioridade Média, sem projeto, canal ou título)"
     },
     {
+      "id": "QA-011",
+      "severity": "Crítico",
+      "module": "billing (funções de crédito)",
+      "status": "corrigido",
+      "title": "Corrida na idempotência dos créditos: pedidos paralelos na primeira sessão geravam 500 (duplicate key credit_ledger_idem_uq) em credit_grant/credit_debit",
+      "found": "E2E completo em Postgres real (Bloco 34): 8 suítes com tempo esgotado porque /api/session falhava; PGlite tem uma conexão só e escondia o defeito",
+      "fix": "Migração 0062: credit_hold/debit/grant/take conferem a chave de idempotência de novo depois de travar a carteira (FOR UPDATE) e devolvem o lançamento existente.",
+      "regression": "packages/billing/test/concurrency.pg.test.ts (16 concessões e 12 débitos paralelos → exatamente 1 lançamento); 3 rodadas de 36 pedidos paralelos sem erro"
+    },
+    {
+      "id": "QA-012",
+      "severity": "Crítico",
+      "module": "db (RLS)",
+      "status": "corrigido",
+      "title": "Dono do banco sem superusuário não conseguia SET ROLE app_user (PG16 dá ADMIN mas não SET ao criador do papel): todas as rotas autenticadas falhariam em produção gerenciada",
+      "found": "Implantação simulada com papel LOGIN CREATEROLE não-superusuário (Bloco 34)",
+      "fix": "Migração 0061: GRANT app_user TO current_user quando falta o direito SET (PG16+) ou MEMBER (anteriores).",
+      "regression": "Varredura de segurança qa-sweep executada em Postgres com dono não-superusuário (QA_DATABASE_URL)"
+    },
+    {
+      "id": "QA-013",
+      "severity": "Alto",
+      "module": "web (implantação)",
+      "status": "corrigido",
+      "title": "API_ORIGIN do Next é fixado no build (routes-manifest); definir só em tempo de execução não tinha efeito",
+      "found": "next start com API_ORIGIN diferente continuou chamando a origem do build",
+      "fix": "Dockerfile recebe ARG API_ORIGIN antes do next build; documentado em IMPLANTACAO.md e apps/web/.env.example.",
+      "regression": "Verificação manual (sem Docker no ambiente de CI local)"
+    },
+    {
+      "id": "QA-014",
+      "severity": "Médio",
+      "module": "deploy",
+      "status": "corrigido",
+      "title": "deploy/.env.production.example estava ignorado pelo padrão .env.* do .gitignore",
+      "fix": "Exceção !deploy/.env.production.example no .gitignore."
+    },
+    {
+      "id": "QA-015",
+      "severity": "Médio",
+      "module": "security (ApprovalGate)",
+      "status": "corrigido",
+      "title": "Visitante sem sessão em / ia para /entrar?next=/ em vez de /bem-vindo (corrida entre o redirecionamento 401 global e o da página)",
+      "found": "E2E onboarding em Postgres (mais lento que PGlite)",
+      "fix": "Função única signedOutDestination usada pelo ApprovalGate e por useSession.",
+      "regression": "E2E onboarding"
+    },
+    {
       "id": "R-001",
       "severity": "Alto",
       "module": "integrações",

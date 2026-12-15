@@ -69,6 +69,17 @@ No Bloco 31: 258 testes automatizados em 29 pacotes (API 4 novos de navegação:
 ---
 
 ## O que já foi feito
+### Bloco 34 — Implementação final, preparação e lançamento — `docs/IMPLANTACAO.md`, `docs/OPERACAO.md`, `docs/LANCAMENTO.md`
+**Classificação: pronto para homologação.** Não é uma autorização de publicação: a decisão é exclusiva do proprietário.
+- **Validação em Postgres real** (antes só PGlite, de conexão única): E2E completo com banco novo por suíte (`node scripts/qa/run.mjs --e2e=all --pg=<url>`), varredura de segurança com dono do banco **não-superusuário** (`QA_DATABASE_URL`) e teste de concorrência de créditos (`packages/billing/test/concurrency.pg.test.ts`, roda com `TEST_DATABASE_URL`).
+- **Defeitos reais corrigidos:** corrida na idempotência dos créditos (migração `0062`, QA-011); `SET ROLE app_user` com dono não-superusuário no PG16 (migração `0061`, QA-012); `API_ORIGIN` do Next fixado no build (QA-013); exemplo de env de produção ignorado pelo git (QA-014); redirecionamento do visitante sem sessão (QA-015).
+- **Infraestrutura:** `GET /api/health` (vivo) e `GET /api/ready` (banco + escrita em `DATA_DIR`, 503 se falhar); produção exige `DATABASE_URL` (Postgres) salvo `EMBEDDED_DB_IN_PRODUCTION=allow`; `Dockerfile`, `deploy/docker-compose.prod.yml`, `deploy/Caddyfile`, `deploy/.env.production.example`; `scripts/ops/{backup,restore}.sh` testados de ponta a ponta; `account-admin show`.
+- **Primeiro uso:** `/bem-vindo` (página pública), `/comecar` (roteiro de primeiros passos calculado com dados reais do usuário: canal, projeto, agente contratado, conversa; opcionais Analytics, Knowledge e Telegram marcados "Indisponível neste servidor" quando não configurados), `/ajuda`, `/termos` e `/privacidade` **como rascunho** (sem preços nem condições comerciais).
+- **Fluxos entre módulos:** 9 de 10 com evidência E2E/integração; Agent Studio → Core → Canvas coberto por partes (sem teste encadeado único).
+
+**Arquivos criados (Bloco 34):** `packages/db/migrations/0061_app_user_membership.sql`, `0062_credit_idempotency_race.sql`, `packages/billing/test/concurrency.pg.test.ts`, `apps/web/components/{OnboardingRoute,PublicPages}.tsx`, `apps/web/app/(platform)/comecar/page.tsx`, páginas públicas `bem-vindo`, `termos`, `privacidade`, `ajuda`, `apps/web/.env.example`, `e2e/onboarding.cjs`, `Dockerfile`, `.dockerignore`, `deploy/*`, `scripts/ops/{backup,restore}.sh`, `docs/{IMPLANTACAO,OPERACAO,LANCAMENTO}.md`.
+**Arquivos modificados:** `apps/api/src/{app,config,navigation,account-admin}.ts`, `apps/api/.env.example`, `apps/api/test/{navigation,qa-sweep}.test.ts`, `packages/contracts/src/navigation.ts`, `packages/db/migrations/meta/_journal.json`, `modules/security/src/ui/{api.ts,ApprovalGate.tsx,AuthPages.tsx,index.ts}`, `apps/web/lib/{modules,nav}.ts`, `e2e/admin.cjs`, `scripts/qa/run.mjs`, `qa/issues.json`, `.gitignore`.
+
 ### Bloco 33 — Testes, qualidade e QA (`scripts/qa/run.mjs`, `qa/`, `.github/workflows/quality.yml`) — `docs/QA.md`
 - **Pipeline em ordem** (formatação → análise estática → tipos → unitários → integração → interface E2E → segurança → build de produção → integrações externas → desempenho opcional); falha Crítica sem aprovação em `qa/waivers.json` encerra com erro e bloqueia a publicação (check obrigatório no GitHub).
 - **Relatórios** em `qa/reports/<data>-<commit>/report.{json,md}` (executados, aprovados, falhas, pendentes, severidade, módulo, cobertura v8, integrações, comparação com a execução anterior) e histórico em `qa/history.jsonl`; `node scripts/qa/run.mjs compare A B`.
@@ -569,6 +580,13 @@ Configurar as credenciais e validar com dados reais: Anthropic (IA), YouTube Dat
 OAuth do Google para o YouTube Analytics (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`,
 `GOOGLE_OAUTH_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY`), com um canal real de usuário de teste. Depois: publicação e
 agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot do Telegram com token real (Bloco 22).
+
+### Pendências do Bloco 34 (antes de publicar — lista completa em `docs/LANCAMENTO.md`)
+- [ ] Validar cada integração com credenciais reais (Anthropic, Gemini, ElevenLabs, YouTube Data API, OAuth do Google, Telegram, Stripe, SMTP).
+- [ ] Construir e subir a imagem Docker num ambiente com daemon (não validada aqui) e homologar em servidor de teste.
+- [ ] Armazenamento em disco local: uma instância só até existir adaptador S3.
+- [ ] Revisão jurídica de Termos e Privacidade; definir canal de suporte (`SUPPORT_EMAIL`), preços e condições comerciais (proprietário).
+- [ ] Teste encadeado único Agent Studio → Core → Canvas.
 
 ### Pendências do Bloco 15
 - [ ] Testar com a API real da ElevenLabs (STT) e com o Claude real (verificado com provedores de teste no formato real).
