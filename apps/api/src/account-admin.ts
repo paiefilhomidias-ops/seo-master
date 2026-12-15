@@ -6,6 +6,8 @@
  *     SMTP: com login por senha, o e-mail de PLATFORM_ADMIN_EMAILS só vale depois de confirmado.
  *   pnpm --filter @seo-master/api account revoke-sessions <e-mail>
  *     Encerra todas as sessões de uma conta (resposta a incidente).
+ *   pnpm --filter @seo-master/api account show <e-mail>
+ *     Mostra o id (UUID) da conta e se o e-mail foi confirmado — o id vai em PLATFORM_OWNER_USER_ID.
  */
 import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
@@ -17,8 +19,8 @@ try {
 } catch {}
 
 const [cmd, email] = process.argv.slice(2);
-if (!email || !["verify-email", "revoke-sessions"].includes(cmd ?? "")) {
-  console.error("Uso: account <verify-email|revoke-sessions> <e-mail>");
+if (!email || !["verify-email", "revoke-sessions", "show"].includes(cmd ?? "")) {
+  console.error("Uso: account <verify-email|revoke-sessions|show> <e-mail>");
   process.exit(2);
 }
 const config = loadConfig();
@@ -26,7 +28,9 @@ const handle = await createDb(config.DATABASE_URL ? { kind: "postgres", url: con
 try {
   const [u] = await asSystem(handle.db, (tx) => tx.select().from(users).where(eq(sql`lower(${users.email})`, email.trim().toLowerCase())));
   if (!u || u.deletedAt) throw new Error("Conta não encontrada.");
-  if (cmd === "verify-email") {
+  if (cmd === "show") {
+    console.log(`id: ${u.id}\ne-mail: ${u.email}\ne-mail confirmado: ${u.emailVerifiedAt ? "sim" : "não"}`);
+  } else if (cmd === "verify-email") {
     await asSystem(handle.db, (tx) => tx.update(users).set({ emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, now())` }).where(eq(users.id, u.id)));
     console.log(`E-mail de ${u.email} confirmado.`);
   } else {

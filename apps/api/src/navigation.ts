@@ -3,10 +3,10 @@ import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { ZodError } from "zod";
 import {
   GLOBAL_SEARCH_CATEGORIES, GlobalSearchQuery, UserPreferencesDTO, UserPreferencesPatch, VisitModuleInput,
-  type HomeDashboardDTO, type GlobalSearchCategory, type GlobalSearchDTO, type GlobalSearchHitDTO, type PlatformAdminDTO, type RunningActivityDTO, type RunningActivitiesDTO,
+  type HomeDashboardDTO, type OnboardingDTO, type GlobalSearchCategory, type GlobalSearchDTO, type GlobalSearchHitDTO, type PlatformAdminDTO, type RunningActivityDTO, type RunningActivitiesDTO,
 } from "@seo-master/contracts";
 import {
-  agentTasks, autoExecutions, files, kbJobs, kbLibraries, shortsJobs, shortsProjects, spyChannels, spyJobs, spyVideos, userPreferences, visualJobs, visualVideos, voiceJobs, voiceProjects,
+  agentConversations, agentHires, agentTasks, autoExecutions, channels, files, telegramLinks, kbJobs, kbLibraries, shortsJobs, shortsProjects, spyChannels, spyJobs, spyVideos, userPreferences, visualJobs, visualVideos, voiceJobs, voiceProjects,
   withUser, ytaConnections, ytaJobs, ytaVideos, type Database,
 } from "@seo-master/db";
 import type { WorkspaceService } from "@seo-master/module-workspace";
@@ -43,6 +43,8 @@ export type NavigationDeps = {
   /** Módulos desligados pela administração (slug da rota). */
   disabledModules: () => string[];
   agentName: (slug: string) => string;
+  /** Integrações configuradas no servidor (o passo aparece como indisponível quando não estão). */
+  configured?: { analytics: boolean; telegram: boolean };
   log?: { error: (o: unknown, m?: string) => void };
 };
 
@@ -312,6 +314,40 @@ export class NavigationService {
       credits: credits ? { balance: credits.balance, unlimited: owner } : null,
     };
   }
+
+  /* ---------------- Primeiros passos ---------------- */
+
+  async onboarding(a: Actor): Promise<OnboardingDTO> {
+    const d = this.d;
+    // Cada passo é concluído por um dado real da conta (sob RLS), nunca por um clique de "marcar feito".
+    const exists = (q: (tx: Parameters<Parameters<typeof withUser>[2]>[0]) => Promise<unknown[]>) =>
+      withUser(d.db, a.userId, async (tx) => (await q(tx)).length > 0).catch((e) => {
+        d.log?.error({ err: (e as Error).message }, "onboarding: consulta falhou");
+        return false;
+      });
+    const ws = a.workspaceId;
+    const [channel, project, agent, conversation, analytics, knowledge, telegram] = await Promise.all([
+      exists((tx) => tx.select({ id: channels.id }).from(channels).where(eq(channels.workspaceId, ws)).limit(1)),
+      d.workspace.projects.count(a).then((n) => n > 0).catch(() => false),
+      exists((tx) => tx.select({ id: agentHires.id }).from(agentHires).where(and(eq(agentHires.workspaceId, ws), eq(agentHires.status, "active"))).limit(1)),
+      exists((tx) => tx.select({ id: agentConversations.id }).from(agentConversations).where(eq(agentConversations.workspaceId, ws)).limit(1)),
+      exists((tx) => tx.select({ id: ytaConnections.id }).from(ytaConnections).where(and(eq(ytaConnections.workspaceId, ws), eq(ytaConnections.status, "active"))).limit(1)),
+      exists((tx) => tx.select({ id: kbLibraries.id }).from(kbLibraries).where(eq(kbLibraries.workspaceId, ws)).limit(1)),
+      exists((tx) => tx.select({ id: telegramLinks.id }).from(telegramLinks).where(and(eq(telegramLinks.userId, a.userId), isNull(telegramLinks.revokedAt))).limit(1)),
+    ]);
+    const cfg = d.configured ?? { analytics: false, telegram: false };
+    const steps: OnboardingDTO["steps"] = [
+      { id: "channel", done: channel, optional: false, available: true },
+      { id: "project", done: project, optional: false, available: true },
+      { id: "agent", done: agent, optional: false, available: true },
+      { id: "conversation", done: conversation, optional: false, available: true },
+      { id: "analytics", done: analytics, optional: true, available: cfg.analytics },
+      { id: "knowledge", done: knowledge, optional: true, available: true },
+      { id: "telegram", done: telegram, optional: true, available: cfg.telegram },
+    ];
+    const required = steps.filter((x) => !x.optional);
+    return { steps, completed: required.filter((x) => x.done).length, required: required.length };
+  }
 }
 
 /* ---------------- Rotas ---------------- */
@@ -331,6 +367,7 @@ export function registerNavigationRoutes(app: FastifyInstance, deps: { service: 
   app.get("/nav/search", handle((r, a) => s.search(a, GlobalSearchQuery.parse(r.query ?? {}))));
   app.get("/nav/activities", handle((_r, a) => s.activities(a)));
   app.get("/nav/dashboard", handle((_r, a) => s.dashboard(a)));
+  app.get("/nav/onboarding", handle((_r, a) => s.onboarding(a)));
   app.get("/preferences", handle((_r, a) => s.preferences(a)));
   app.put("/preferences", handle((r, a) => s.savePreferences(a, UserPreferencesPatch.parse(r.body ?? {}))));
   app.post("/preferences/visit", handle((r, a) => s.visit(a, VisitModuleInput.parse(r.body ?? {}).slug)));

@@ -1,7 +1,7 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@seo-master/ui";
-import type { GlobalSearchDTO, HomeDashboardDTO, RunningActivitiesDTO, SessionDTO, UserPreferencesDTO, UserPreferencesPatch } from "@seo-master/contracts";
+import type { GlobalSearchDTO, OnboardingDTO, HomeDashboardDTO, RunningActivitiesDTO, SessionDTO, UserPreferencesDTO, UserPreferencesPatch } from "@seo-master/contracts";
 
 /** Sessão (uma consulta para toda a interface). Sem sessão: vai para o login e volta depois. */
 export function useSession() {
@@ -10,7 +10,9 @@ export function useSession() {
     queryFn: async (): Promise<SessionDTO> => {
       const res = await fetch("/api/session");
       if (res.status === 401) {
-        window.location.assign(`/entrar?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+        // Visitante na raiz: apresentação pública; nas demais rotas, login com retorno.
+        if (window.location.pathname === "/" && !window.location.search) window.location.assign("/bem-vindo");
+        else window.location.assign(`/entrar?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
         throw new Error("Faça login.");
       }
       if (!res.ok) throw new Error("Sessão indisponível");
@@ -25,6 +27,7 @@ export const navApi = {
   search: (p: { q: string; category?: string; sort?: string; limit?: number }) => apiRequest<GlobalSearchDTO>(`/nav/search?${new URLSearchParams(Object.entries(p).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])).toString()}`),
   activities: () => apiRequest<RunningActivitiesDTO>("/nav/activities"),
   dashboard: () => apiRequest<HomeDashboardDTO>("/nav/dashboard"),
+  onboarding: () => apiRequest<OnboardingDTO>("/nav/onboarding"),
   preferences: () => apiRequest<UserPreferencesDTO>("/preferences"),
   savePreferences: (p: UserPreferencesPatch) => apiRequest<UserPreferencesDTO>("/preferences", { method: "PUT", body: json(p) }),
   visit: (slug: string) => apiRequest<UserPreferencesDTO>("/preferences/visit", { method: "POST", body: json({ slug }) }),

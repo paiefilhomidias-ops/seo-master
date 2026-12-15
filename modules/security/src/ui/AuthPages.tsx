@@ -112,7 +112,8 @@ export function RegisterPage() {
     setError(null);
     try {
       await securityApi.register({ name, email, password, acceptTerms: terms });
-      window.location.assign(safeNext(next));
+      // Conta nova sem destino definido: começa pelos primeiros passos.
+      window.location.assign(next ? safeNext(next) : "/comecar");
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -138,7 +139,7 @@ export function RegisterPage() {
           </Field>
           <label className="flex items-start gap-2 text-sm text-fg-muted">
             <input type="checkbox" className="mt-1" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
-            <span>Li e aceito os termos de uso e a política de privacidade (tratamento dos dados conforme a LGPD).</span>
+            <span>Li e aceito os <a className="text-brand underline-offset-2 hover:underline" href="/termos" target="_blank" rel="noopener">termos de uso</a> e a <a className="text-brand underline-offset-2 hover:underline" href="/privacidade" target="_blank" rel="noopener">política de privacidade</a> (tratamento dos dados conforme a LGPD).</span>
           </label>
           {error && <InlineAlert tone="danger">{error}</InlineAlert>}
           <Button type="submit" variant="primary" className="w-full" loading={busy} disabled={!terms || mismatch}>

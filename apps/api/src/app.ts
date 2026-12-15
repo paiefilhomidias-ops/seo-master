@@ -7,7 +7,8 @@ import multipart from "@fastify/multipart";
 import { join } from "node:path";
 import { AnthropicProvider, GeminiProvider, ManusProvider, ProviderRouter, type AIProvider, type ProviderAvailability } from "@seo-master/ai";
 import { asSystem, createDb, users, withUser, workspaces, type DbConfig, type DbHandle, type QueryMonitor } from "@seo-master/db";
-import { and, eq, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { IdeaService, registerIdeaRoutes } from "@seo-master/module-ideas";
 import { SigmaService, registerSigmaRoutes, registerSigmaSubscribers } from "@seo-master/module-sigma";
 import { CreditService } from "@seo-master/billing";
@@ -365,6 +366,10 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     credits: (a) => withUser(handle.db, a.userId, (tx) => marketplace.credits(tx, a)),
     disabledModules: () => platformSettings.publicDTO().disabledModules ?? [],
     agentName: (slug) => agentCoreService.name(slug),
+    configured: {
+      analytics: Boolean(overrides.google ?? (config.GOOGLE_OAUTH_CLIENT_ID && config.GOOGLE_OAUTH_CLIENT_SECRET && config.GOOGLE_OAUTH_REDIRECT_URI && config.TOKEN_ENCRYPTION_KEY)),
+      telegram: Boolean(tgToken) && (overrides.telegram?.mode ?? config.TELEGRAM_MODE) !== "off",
+    },
     log: app.log,
   });
   const adminService = new AdminService({ db: handle.db, admins: platformAdmins, audit: adminAudit, incidents, security: securityLog, settings: platformSettings, suspensions, integrations, recovery, plans, ownerUserId, startedAt: bootAt });
@@ -563,6 +568,30 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
   // Autenticação pública (cadastro, login, recuperação, verificação): fora da sessão.
   registerAuthRoutes(app, securityDeps);
   await app.register(multipart, { limits: { fileSize: config.MAX_UPLOAD_MB * 1024 * 1024, files: 1 } });
+
+  // Saúde e prontidão (Bloco 34): sem login e sem detalhes internos (versões, caminhos, contagens).
+  // /api/health = processo vivo (reinício automático). /api/ready = banco responde e o diretório de
+  // dados aceita escrita (balanceador e monitor externo). Detalhes ficam em Admin → Desempenho.
+  app.get("/api/health", async (_req, reply) => reply.header("cache-control", "no-store").send({ status: "ok" }));
+  app.get("/api/ready", async (_req, reply) => {
+    const within = <T>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 3000))]);
+    const checks: Record<string, "ok" | "falhou"> = { database: "ok", storage: "ok" };
+    try {
+      await within(handle.db.execute(sql`select 1`));
+    } catch (e) {
+      checks.database = "falhou";
+      app.log.error({ err: (e as Error).message }, "prontidão: banco indisponível");
+    }
+    try {
+      const probe = join(config.DATA_DIR, `.ready-${process.pid}`);
+      await within(mkdir(config.DATA_DIR, { recursive: true }).then(() => writeFile(probe, "ok")).then(() => rm(probe, { force: true })));
+    } catch (e) {
+      checks.storage = "falhou";
+      app.log.error({ err: (e as Error).message }, "prontidão: diretório de dados sem escrita");
+    }
+    const ok = checks.database === "ok" && checks.storage === "ok";
+    return reply.code(ok ? 200 : 503).header("cache-control", "no-store").send({ status: ok ? "ready" : "unavailable", checks, database: dbConfig.kind === "postgres" ? "postgres" : "embedded" });
+  });
 
   // Webhook do Telegram: fora da autenticação da plataforma, protegido pelo segredo do setWebhook.
   registerTelegramWebhook(app, { service: telegram });

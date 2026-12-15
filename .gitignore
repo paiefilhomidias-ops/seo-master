@@ -11,3 +11,4 @@ coverage
 dist-test
 .qa-vitest.json
 .qa-coverage
+!deploy/.env.production.example

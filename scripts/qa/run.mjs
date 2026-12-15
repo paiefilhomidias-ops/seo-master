@@ -182,10 +182,22 @@ stage("ui", "Testes de interface (E2E)", "Crítico", () => {
   const build = sh("pnpm -s --filter @seo-master/web build");
   if (build.code) return { status: "falhou", summary: "build do web falhou", log: tail(build.out) };
   const results = [];
+  // --pg=postgres://usuario@host:porta  → cada suíte roda num banco Postgres novo (o mesmo motor da produção),
+  // em vez do PGlite embarcado. O banco é criado vazio e removido ao fim da suíte.
+  const pg = flag("pg");
   const web = spawn("pnpm", ["exec", "next", "start", "-p", "3100"], { cwd: join(ROOT, "apps/web"), detached: true, stdio: "ignore" });
   try {
     for (const suite of list) {
-      const env = suite === "security" ? { AUTH_MODE: "password" } : {};
+      const env = suite === "security" || suite === "onboarding" ? { AUTH_MODE: "password" } : {};
+      const dbName = pg ? `qa_e2e_${suite.replace(/[^a-z0-9]/gi, "_")}_${process.pid}` : null;
+      if (pg) {
+        const c = sh(`psql "${pg}/postgres" -v ON_ERROR_STOP=1 -qc 'drop database if exists ${dbName}' -c 'create database ${dbName}'`);
+        if (c.code) {
+          results.push({ suite, status: "falhou", detail: `não foi possível criar o banco Postgres: ${tail(c.out, 600)}` });
+          continue;
+        }
+        env.DATABASE_URL = `${pg}/${dbName}`;
+      }
       const api = spawn("pnpm", ["exec", "tsx", "test/e2e-server.ts"], { cwd: join(ROOT, "apps/api"), detached: true, stdio: "ignore", env: { ...process.env, ...env } });
       try {
         const up = sh(`for i in $(seq 1 90); do curl -s -o /dev/null localhost:4000/api/auth/config && curl -s -o /dev/null localhost:3100 && exit 0; sleep 1; done; exit 1`);
@@ -201,6 +213,10 @@ stage("ui", "Testes de interface (E2E)", "Crítico", () => {
         results.push({ suite, status: r.code ? "falhou" : "aprovado", steps: steps.length, failedSteps: steps.filter((l) => l.startsWith("FAIL")), detail: r.code ? tail(r.out, 1200) : null });
       } finally {
         kill(api);
+        if (pg) {
+          sh("sleep 1");
+          sh(`psql "${pg}/postgres" -qc 'drop database if exists ${dbName} with (force)'`);
+        }
       }
     }
   } finally {
@@ -210,8 +226,8 @@ stage("ui", "Testes de interface (E2E)", "Crítico", () => {
   const skipped = all.filter((s) => !list.includes(s));
   return {
     status: bad.length ? "falhou" : "aprovado",
-    summary: `${results.length} suítes · ${results.reduce((n, r) => n + (r.steps ?? 0), 0)} etapas · ${bad.length} falha(s)${skipped.length ? ` · não executadas: ${skipped.join(", ")}` : ""}`,
-    suites: results, notRun: skipped,
+    summary: `${results.length} suítes · ${results.reduce((n, r) => n + (r.steps ?? 0), 0)} etapas · ${bad.length} falha(s) · banco: ${pg ? "Postgres (servidor real)" : "PGlite embarcado"}${skipped.length ? ` · não executadas: ${skipped.join(", ")}` : ""}`,
+    suites: results, notRun: skipped, database: pg ? "postgres" : "pglite",
     failures: bad.map((r) => ({ module: `e2e/${r.suite}`, title: `E2E ${r.suite}`, detail: r.detail ?? r.failedSteps?.join("\n") })),
   };
 });

@@ -146,3 +146,18 @@ export const HomeDashboardDTO = z.object({
   credits: z.object({ balance: z.number(), unlimited: z.boolean() }).nullable(),
 });
 export type HomeDashboardDTO = z.infer<typeof HomeDashboardDTO>;
+
+/* ---------------- Primeiros passos (Bloco 34) ---------------- */
+
+/**
+ * Lista de primeiros passos calculada a partir dos dados reais da conta (nada é marcado à mão).
+ * `available: false` = a função depende de uma integração que o servidor ainda não tem configurada.
+ */
+export const OnboardingStepId = z.enum(["channel", "project", "agent", "conversation", "analytics", "knowledge", "telegram"]);
+export type OnboardingStepId = z.infer<typeof OnboardingStepId>;
+export const OnboardingDTO = z.object({
+  steps: z.array(z.object({ id: OnboardingStepId, done: z.boolean(), optional: z.boolean(), available: z.boolean() })),
+  completed: z.number(),
+  required: z.number(),
+});
+export type OnboardingDTO = z.infer<typeof OnboardingDTO>;

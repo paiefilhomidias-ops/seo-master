@@ -149,3 +149,44 @@ describe("Navegação global — API", () => {
     expect(dash.credits).toMatchObject({ unlimited: false });
   });
 });
+
+describe("Primeiro uso e operação (Bloco 34)", () => {
+  it("primeiros passos refletem dados reais da conta, isolados por usuário, e exigem sessão", async () => {
+    expect((await req({ method: "GET", url: "/api/nav/onboarding" })).statusCode).toBe(401);
+    const a = await register("Onboarding A");
+    const b = await register("Onboarding B");
+    const first = (await req({ method: "GET", url: "/api/nav/onboarding", as: a })).json();
+    expect(first.steps.map((s: { id: string }) => s.id)).toEqual(["channel", "project", "agent", "conversation", "analytics", "knowledge", "telegram"]);
+    expect(first).toMatchObject({ completed: 0, required: 4 });
+    // Sem Google OAuth nem bot configurados neste servidor de teste: os passos aparecem indisponíveis.
+    expect(first.steps.find((s: { id: string }) => s.id === "analytics")).toMatchObject({ available: false, optional: true });
+    expect(first.steps.find((s: { id: string }) => s.id === "telegram")).toMatchObject({ available: false, optional: true });
+
+    expect((await req({ method: "POST", url: "/api/workspace/projects", as: a, payload: { name: "Projeto do onboarding" } })).statusCode).toBeLessThan(300);
+    const after = (await req({ method: "GET", url: "/api/nav/onboarding", as: a })).json();
+    expect(after.steps.find((s: { id: string }) => s.id === "project").done).toBe(true);
+    expect(after.completed).toBe(1);
+    // O projeto de A não conta para B.
+    const other = (await req({ method: "GET", url: "/api/nav/onboarding", as: b })).json();
+    expect(other.completed).toBe(0);
+  });
+
+  it("saúde e prontidão respondem sem login e sem detalhes internos", async () => {
+    const h = await req({ method: "GET", url: "/api/health" });
+    expect(h.statusCode).toBe(200);
+    expect(h.json()).toEqual({ status: "ok" });
+    const r = await req({ method: "GET", url: "/api/ready" });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ status: "ready", checks: { database: "ok", storage: "ok" }, database: "embedded" });
+    expect(r.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("produção recusa o banco embarcado sem autorização explícita e o modo dev", () => {
+    const base = { NODE_ENV: "production", AUTH_MODE: "password", APP_PUBLIC_URL: "https://app.exemplo.dev" } as NodeJS.ProcessEnv;
+    expect(() => loadConfig(base)).toThrow(/DATABASE_URL/);
+    expect(() => loadConfig({ ...base, EMBEDDED_DB_IN_PRODUCTION: "allow" })).not.toThrow();
+    expect(() => loadConfig({ ...base, DATABASE_URL: "postgres://u@db:5432/app" })).not.toThrow();
+    expect(() => loadConfig({ ...base, DATABASE_URL: "postgres://u@db:5432/app", AUTH_MODE: "dev" })).toThrow(/AUTH_MODE=dev/);
+    expect(() => loadConfig({ ...base, DATABASE_URL: "postgres://u@db:5432/app", APP_PUBLIC_URL: "http://app.exemplo.dev" })).toThrow(/HTTPS/);
+  });
+});

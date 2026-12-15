@@ -81,6 +81,11 @@ const Env = z.object({
   CLAMAV_PORT: z.coerce.number().int().default(3310),
   /** Restaura uma cópia de segurança do banco embarcado na inicialização (só com a pasta do banco vazia). */
   DB_RESTORE_FILE: z.string().optional(),
+  /**
+   * Produção sem DATABASE_URL usaria o banco embarcado (PGlite): um único processo, sem réplicas e sem
+   * o backup do provedor. Só é aceito com EMBEDDED_DB_IN_PRODUCTION=allow (instalação pessoal).
+   */
+  EMBEDDED_DB_IN_PRODUCTION: z.enum(["allow", "deny"]).default("deny"),
 });
 
 export type Config = z.infer<typeof Env>;
@@ -92,6 +97,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   if (config.NODE_ENV === "production" && config.APP_PUBLIC_URL && !config.APP_PUBLIC_URL.startsWith("https://")) {
     throw new Error("APP_PUBLIC_URL precisa usar HTTPS em produção (cookies de sessão seguros).");
+  }
+  if (config.NODE_ENV === "production" && !config.DATABASE_URL && config.EMBEDDED_DB_IN_PRODUCTION !== "allow") {
+    throw new Error("Produção exige DATABASE_URL (Postgres). Para uma instalação pessoal com o banco embarcado, defina EMBEDDED_DB_IN_PRODUCTION=allow.");
   }
   if (config.NODE_ENV === "production" && config.TELEGRAM_BOT_TOKEN && !config.TELEGRAM_WEBHOOK_SECRET) {
     throw new Error("TELEGRAM_WEBHOOK_SECRET é obrigatório em produção quando o Telegram AI está ativo.");

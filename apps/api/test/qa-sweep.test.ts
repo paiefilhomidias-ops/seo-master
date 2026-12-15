@@ -27,6 +27,8 @@ const PUBLIC = new Set([
   "GET /api/auth/config", "POST /api/auth/register", "POST /api/auth/login", "POST /api/auth/logout", "POST /api/auth/forgot",
   "POST /api/auth/reset", "POST /api/auth/verify", "POST /api/telegram/webhook", "POST /api/automation/pair", "POST /api/plans/webhook/stripe",
   "GET /api/shared/:token", "GET /api/shared/:token/content", "GET /api/shared/:token/text", "GET /api/shared/:token/preview/:what",
+  // Bloco 34: saúde e prontidão para o orquestrador e o monitor externo (sem dados de usuário).
+  "GET /api/health", "GET /api/ready",
 ]);
 
 type Who = { cookie: string; email: string };
@@ -40,7 +42,7 @@ const config = (extra: Record<string, string> = {}) =>
     ABUSE_REQUESTS_PER_MINUTE: "1000000", ABUSE_WRITES_PER_MINUTE: "1000000", ABUSE_DENIALS_PER_WINDOW: "1000000", ...extra,
   });
 const boot = async (extra: Record<string, string> = {}) => {
-  const a = await buildApp(config(extra), { ai: new FakeProvider().on("agents.chat.seo-agent", () => ({ reply: `resposta ${MARK}` })), db: { kind: "pglite", dataDir: join(dataDir, "pg") }, background: false, mailer: mail });
+  const a = await buildApp(config(extra), { ai: new FakeProvider().on("agents.chat.seo-agent", () => ({ reply: `resposta ${MARK}` })), db: process.env.QA_DATABASE_URL ? { kind: "postgres", url: process.env.QA_DATABASE_URL } : { kind: "pglite", dataDir: join(dataDir, "pg") }, background: false, mailer: mail });
   await a.ready();
   return a;
 };

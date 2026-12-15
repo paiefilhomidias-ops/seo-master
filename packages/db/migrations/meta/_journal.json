@@ -428,6 +428,20 @@
       "when": 1797290927252,
       "tag": "0060_rls_set_based",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797377327252,
+      "tag": "0061_app_user_membership",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797463727252,
+      "tag": "0062_credit_idempotency_race",
+      "breakpoints": true
     }
   ]
 }

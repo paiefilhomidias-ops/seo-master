@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import {
-  AudioLines, AudioWaveform, BarChart3, Bot, Brain, Clapperboard, Folder, FolderKanban, Image, LayoutDashboard, LayoutGrid, Lightbulb, Megaphone, MessageSquare, Monitor, Network, Radar, Receipt, ScrollText, Send, ShieldCheck, Sigma, Store, Users, Wallet, Wand2, Workflow,
+  AudioLines, AudioWaveform, BarChart3, Bot, Brain, Clapperboard, Folder, FolderKanban, Image, LayoutDashboard, LayoutGrid, Lightbulb, ListChecks, Megaphone, MessageSquare, Monitor, Network, Radar, Receipt, ScrollText, Send, ShieldCheck, Sigma, Store, Users, Wallet, Wand2, Workflow,
 } from "@seo-master/ui/icons";
 
 /**
@@ -36,6 +36,7 @@ export type PlatformModule = {
 };
 
 export const modules: PlatformModule[] = [
+  { slug: "comecar", href: "/comecar", label: "Primeiros passos", description: "Checklist de início: canal, projeto, agentes, conversa e integrações, conforme os dados reais da sua conta.", icon: ListChecks, group: "inicio", ready: true, keywords: "comecar onboarding primeiros passos guia inicio" },
   { slug: "painel", href: "/painel", label: "Dashboard", description: "Visão geral: projetos recentes, prazos, conversas, atividades em andamento e créditos.", icon: LayoutDashboard, group: "inicio", ready: true, keywords: "inicio painel visao geral" },
   { slug: "projetos", href: "/projetos", label: "Projects & AI Workspace", description: "Projetos com conversas, agentes, equipes, arquivos, tarefas, histórico e configurações.", icon: FolderKanban, group: "inicio", ready: true, keywords: "projetos conversas chats" },
   { slug: "workspace", href: "/workspace", label: "SEO Master Workspace", description: "Tarefas (lista, Kanban, calendário, linha do tempo), agenda, calendário editorial e notificações.", icon: LayoutGrid, group: "inicio", ready: true, keywords: "tarefas kanban agenda calendario editorial" },

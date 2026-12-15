@@ -237,6 +237,13 @@ const as = (user, path, init = {}) => fetch(API + path, { ...init, headers: { ..
     const before = await p.getByTestId('recovery-run').count();
     await p.getByTestId('run-recovery').click();
     await p.waitForFunction((n) => document.querySelectorAll('[data-testid="recovery-run"]').length > n, before);
+    const pre = await (await as('demo-a', '/api/admin/recovery')).json();
+    if (!pre.backups.supported) {
+      // Postgres externo (produção): as cópias são do provedor do banco; o painel diz isso e não oferece o botão.
+      await p.getByText(/as cópias são feitas pelo provedor do banco/).waitFor();
+      if (await p.getByTestId('create-backup').count()) throw new Error('botão de cópia exibido sem suporte no banco em uso');
+      return;
+    }
     await p.getByTestId('create-backup').click();
     await p.getByTestId('backup-row').first().waitFor();
     const rec = await (await as('demo-a', '/api/admin/recovery')).json();

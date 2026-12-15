@@ -1,0 +1,69 @@
+# SEO Master — implantação de referência em um servidor (VM) com Docker.
+#   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.production up -d --build
+#
+# Topologia: Caddy (HTTPS automático, Let's Encrypt) → web (Next.js :3000) → API (Fastify :4000, só na rede interna).
+# Banco: Postgres GERENCIADO via DATABASE_URL (recomendado). Arquivos e mídias: volume persistente /data.
+# Limitação atual: o armazenamento de arquivos é em disco local, então a API roda em UMA instância
+# (escalar horizontalmente exige armazenamento de objetos compartilhado — ver docs/IMPLANTACAO.md).
+# Nada aqui publica a plataforma: o domínio só responde depois que o DNS apontar para o servidor.
+
+services:
+  api:
+    build: { context: .., dockerfile: Dockerfile }
+    image: seo-master:${SEO_MASTER_VERSION:-local}
+    env_file: .env.production
+    environment:
+      PORT: "4000"
+      HOST: "0.0.0.0"
+      DATA_DIR: /data
+    volumes:
+      - seo_data:/data
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    networks: [internal]
+
+  web:
+    image: seo-master:${SEO_MASTER_VERSION:-local}
+    command: ["pnpm", "--filter", "@seo-master/web", "exec", "next", "start", "-p", "3000", "-H", "0.0.0.0"]
+    environment:
+      NODE_ENV: production
+      # API_ORIGIN vale no BUILD da imagem (ARG do Dockerfile, padrão http://api:4000); aqui fica só como referência.
+      API_ORIGIN: http://api:4000
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/entrar"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks: [internal]
+
+  caddy:
+    image: caddy:2.10
+    ports: ["80:80", "443:443"]
+    environment:
+      SEO_MASTER_DOMAIN: ${SEO_MASTER_DOMAIN:?defina SEO_MASTER_DOMAIN (ex.: app.seudominio.com)}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+    restart: unless-stopped
+    networks: [internal]
+
+volumes:
+  seo_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:
