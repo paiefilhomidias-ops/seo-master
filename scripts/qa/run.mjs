@@ -294,6 +294,7 @@ writeFileSync(join(outDir, "report.json"), JSON.stringify(report, null, 2));
 writeFileSync(join(outDir, "report.md"), markdown(report, prev));
 appendFileSync(join(QA, "history.jsonl"), `${JSON.stringify({ at: report.generatedAt, commit: sha, dirty, result: report.result, blocking: report.blocking, totals: report.totals, coverage: report.coverage?.lines?.pct ?? null, stages: Object.fromEntries(stages.map((s) => [s.id, s.status])), report: relative(ROOT, outDir) })}\n`);
 rmSync(work, { recursive: true, force: true });
+for (const f of failures) console.log(`\n✗ [${f.severity}] ${f.stage} · ${f.module} · ${f.title}${f.waiver ? ` (aprovada por ${f.waiver.approvedBy})` : ""}\n${String(f.detail ?? "").slice(0, 1500)}`);
 console.log(`\nResultado: ${report.result} — relatório em ${relative(ROOT, outDir)}/report.md`);
 process.exit(blocking.length ? 1 : 0);
 
