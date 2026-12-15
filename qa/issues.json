@@ -92,6 +92,16 @@
       "regression": "E2E automation"
     },
     {
+      "id": "QA-010",
+      "severity": "Médio",
+      "module": "workspace (NewTaskDialog)",
+      "status": "corrigido",
+      "title": "Diálogo \"Nova tarefa\" reaberto renderizava os valores da tarefa anterior; em máquina lenta a primeira digitação os gravava (tarefa criada com prioridade Alta, projeto e canal indevidos)",
+      "found": "Pipeline no GitHub Actions (execuções 49587743487 e 49592323024): E2E workspace-hub falhou no filtro por prioridade; localmente passava (condição de corrida dependente de velocidade)",
+      "fix": "O formulário é reiniciado durante a renderização em que o diálogo abre (não mais num useEffect posterior) e as atualizações de campo passaram a ser funcionais, sem closure com estado antigo.",
+      "regression": "E2E workspace-hub (nova verificação: diálogo reaberto começa com prioridade Média, sem projeto, canal ou título)"
+    },
+    {
       "id": "R-001",
       "severity": "Alto",
       "module": "integrações",

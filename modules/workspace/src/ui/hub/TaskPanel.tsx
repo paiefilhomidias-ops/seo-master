@@ -47,11 +47,16 @@ export function NewTaskDialog({ open, onClose, defaults, onCreated }: { open: bo
   const refs = useRefs();
   const statuses = useStatuses();
   const [f, setF] = useState<TaskWrite>({ priority: "medium", kind: "general", ...defaults });
-  useEffect(() => {
+  // Bloco 33 (QA-010): o formulário é reiniciado durante a renderização em que o diálogo abre,
+  // não num efeito posterior — antes, a primeira renderização mostrava os valores da tarefa
+  // anterior e, em máquinas lentas, a primeira digitação os gravava (ex.: prioridade "Alta").
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) setF({ priority: "medium", kind: "general", ...defaults });
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
   const create = useHubMutation(() => hubApi.create({ ...f, title: f.title?.trim() }));
-  const set = (p: TaskWrite) => setF({ ...f, ...p });
+  const set = (p: TaskWrite) => setF((cur) => ({ ...cur, ...p }));
   if (!open) return null;
   return (
     <Dialog open={open} onClose={onClose} title="Nova tarefa" className="sm:max-w-2xl"

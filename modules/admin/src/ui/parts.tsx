@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { IntegrationState } from "@seo-master/contracts";
 import { Badge, Button, Dialog, InlineAlert, Textarea, cn, errorMessage } from "@seo-master/ui";
 
@@ -74,9 +74,13 @@ export function ConfirmAction({
   onConfirm: (reason: string) => void; loading?: boolean; error?: unknown; reasonRequired?: boolean; tone?: "danger" | "primary";
 }) {
   const [reason, setReason] = useState("");
-  useEffect(() => {
+  // Bloco 33 (QA-010): reinicia o motivo na renderização em que o diálogo abre, para que o motivo
+  // de uma ação anterior nunca seja enviado (e auditado) numa ação nova.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) setReason("");
-  }, [open]);
+  }
   const ok = !reasonRequired || reason.trim().length >= 3;
   return (
     <Dialog

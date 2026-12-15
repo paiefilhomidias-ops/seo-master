@@ -563,9 +563,12 @@ function SaveTemplateDialog({ open, onClose, projectId, defaultName, onSaved }: 
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
+  // Bloco 33 (QA-010): reinicia o nome na renderização em que o diálogo abre, sem um quadro com o valor anterior.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) setName(`Fluxo — ${defaultName}`.slice(0, 80));
-  }, [open, defaultName]);
+  }
   return (
     <Dialog
       open={open}

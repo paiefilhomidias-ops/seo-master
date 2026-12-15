@@ -1,0 +1,965 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-15T17:31:19.408Z",
+  "commit": "21bf71a",
+  "dirty": true,
+  "branch": "claude/kind-ritchie-pljtam",
+  "node": "v22.23.5",
+  "simulatedAI": "Testes de agentes usam o provedor de IA de teste (FakeProvider/E2E): respostas simuladas, marcadas com provedor/modelo \"fake\". Execuções reais só com credenciais configuradas (ver estágio de integrações).",
+  "stages": [
+    {
+      "id": "format",
+      "name": "Formatação",
+      "severity": "Baixo",
+      "durationMs": 149,
+      "status": "aprovado",
+      "summary": "0 ocorrência(s)",
+      "failures": []
+    },
+    {
+      "id": "static",
+      "name": "Análise estática",
+      "severity": "Alto",
+      "durationMs": 242,
+      "status": "aprovado",
+      "summary": "807 arquivos, 0 ocorrência(s)",
+      "failures": []
+    },
+    {
+      "id": "types",
+      "name": "Verificação de tipos",
+      "severity": "Crítico",
+      "durationMs": 174640,
+      "status": "aprovado",
+      "summary": "0 erro(s) de tipo",
+      "log": "\n   • turbo 2.11.13\n   • Packages in scope: @seo-master/agent-core, @seo-master/agents, @seo-master/ai, @seo-master/api, @seo-master/billing, @seo-master/config, @seo-master/contracts, @seo-master/db, @seo-master/desktop, @seo-master/events, @seo-master/extension, @seo-master/files, @seo-master/module-admin, @seo-master/module-agents, @seo-master/module-analytics, @seo-master/module-automation, @seo-master/module-canvas, @seo-master/module-channels, @seo-master/module-files, @seo-master/module-ideas, @seo-master/module-knowledge, @seo-master/module-marketing, @seo-master/module-plans, @seo-master/module-security, @seo-master/module-shorts, @seo-master/module-sigma, @seo-master/module-spyseo, @seo-master/module-teams, @seo-master/module-telegram, @seo-master/module-visual, @seo-master/module-voice, @seo-master/module-workspace, @seo-master/ui, @seo-master/web\n   • Running typecheck in 34 packages\n   • Remote caching disabled\n\n\n Tasks:    33 successful, 33 total\nCached:    0 cached, 33 total\n  Time:    2m54.315s \n\n WARNING  Circular package dependency detected: @seo-master/module-agents, @seo-master/agent-core\n",
+      "failures": []
+    },
+    {
+      "id": "unit",
+      "name": "Testes unitários",
+      "severity": "Crítico",
+      "durationMs": 1,
+      "status": "aprovado",
+      "summary": "12 arquivos · 64 aprovados · 0 falhas · 0 pendentes",
+      "counts": {
+        "files": 12,
+        "passed": 64,
+        "failed": 0,
+        "pending": 0
+      },
+      "files": [
+        {
+          "pkg": "apps/desktop",
+          "file": "apps/desktop/test/executor.test.ts",
+          "kind": "unit",
+          "security": false,
+          "passed": 4,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/agents",
+          "file": "packages/agents/test/executor.test.ts",
+          "kind": "unit",
+          "security": false,
+          "passed": 3,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/ai",
+          "file": "packages/ai/test/anthropic.test.ts",
+          "kind": "unit",
+          "security": false,
+          "passed": 12,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/ai",
+          "file": "packages/ai/test/partial-json.test.ts",
+          "kind": "unit",
+          "security": false,
+          "passed": 4,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/ai",
+          "file": "packages/ai/test/providers.test.ts",
+          "kind": "unit",
+          "security": false,
+          "passed": 13,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/ai",
+          "file": "packages/ai/test/tts.test.ts",
+          "kind": "unit",
+          "security": false,
+          "passed": 3,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/files",
+          "file": "packages/files/test/intake.test.ts",
+          "kind": "unit",
+          "security": false,
+          "passed": 6,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/ui",
+          "file": "packages/ui/test/components.test.tsx",
+          "kind": "unit",
+          "security": false,
+          "passed": 8,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/ui",
+          "file": "packages/ui/test/markdown.test.tsx",
+          "kind": "unit",
+          "security": false,
+          "passed": 3,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/ui",
+          "file": "packages/ui/test/tokens.test.ts",
+          "kind": "unit",
+          "security": false,
+          "passed": 3,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/agents",
+          "file": "modules/agents/test/svg.test.ts",
+          "kind": "unit",
+          "security": false,
+          "passed": 2,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/files",
+          "file": "modules/files/test/ui-helpers.test.ts",
+          "kind": "unit",
+          "security": false,
+          "passed": 3,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        }
+      ],
+      "failures": []
+    },
+    {
+      "id": "integration",
+      "name": "Testes de integração",
+      "severity": "Crítico",
+      "durationMs": 0,
+      "status": "aprovado",
+      "summary": "35 arquivos · 249 aprovados · 0 falhas · 0 pendentes",
+      "counts": {
+        "files": 35,
+        "passed": 249,
+        "failed": 0,
+        "pending": 0
+      },
+      "files": [
+        {
+          "pkg": "apps/api",
+          "file": "apps/api/test/api.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 15,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "apps/api",
+          "file": "apps/api/test/files.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 2,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "apps/api",
+          "file": "apps/api/test/navigation.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 4,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "apps/api",
+          "file": "apps/api/test/qa-sweep.test.ts",
+          "kind": "integration",
+          "security": true,
+          "passed": 5,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "apps/api",
+          "file": "apps/api/test/security.test.ts",
+          "kind": "integration",
+          "security": true,
+          "passed": 10,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/agent-core",
+          "file": "packages/agent-core/test/agents-each.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 22,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/agent-core",
+          "file": "packages/agent-core/test/core.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 6,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/agent-core",
+          "file": "packages/agent-core/test/providers.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 3,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/billing",
+          "file": "packages/billing/test/credits.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 8,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/db",
+          "file": "packages/db/test/rls.test.ts",
+          "kind": "integration",
+          "security": true,
+          "passed": 5,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/files",
+          "file": "packages/files/test/core.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 3,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/admin",
+          "file": "modules/admin/test/admin.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 12,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/agents",
+          "file": "modules/agents/test/marketplace.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 4,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/agents",
+          "file": "modules/agents/test/studio.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 7,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/analytics",
+          "file": "modules/analytics/test/analytics.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 8,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/automation",
+          "file": "modules/automation/test/automation.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 9,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/canvas",
+          "file": "modules/canvas/test/canvas.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 3,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/channels",
+          "file": "modules/channels/test/channels.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 3,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/ideas",
+          "file": "modules/ideas/test/idea-flow.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 4,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/knowledge",
+          "file": "modules/knowledge/test/knowledge.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 4,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/marketing",
+          "file": "modules/marketing/test/marketing.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 10,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/plans",
+          "file": "modules/plans/test/plans.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 6,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/security",
+          "file": "modules/security/test/security.test.ts",
+          "kind": "integration",
+          "security": true,
+          "passed": 18,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/shorts",
+          "file": "modules/shorts/test/media.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 6,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/shorts",
+          "file": "modules/shorts/test/shorts.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 4,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/sigma",
+          "file": "modules/sigma/test/sigma.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 11,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/spyseo",
+          "file": "modules/spyseo/test/spyseo.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 7,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/teams",
+          "file": "modules/teams/test/teams.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 3,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/telegram",
+          "file": "modules/telegram/test/telegram.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 10,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/visual",
+          "file": "modules/visual/test/visual.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 5,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/voice",
+          "file": "modules/voice/test/review.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 6,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/voice",
+          "file": "modules/voice/test/voice.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 7,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/voice",
+          "file": "modules/voice/test/voicescript.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 9,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/workspace",
+          "file": "modules/workspace/test/hub.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 8,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/workspace",
+          "file": "modules/workspace/test/workspace.test.ts",
+          "kind": "integration",
+          "security": false,
+          "passed": 2,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        }
+      ],
+      "failures": []
+    },
+    {
+      "id": "ui",
+      "name": "Testes de interface (E2E)",
+      "severity": "Crítico",
+      "durationMs": 95384,
+      "status": "aprovado",
+      "summary": "3 suítes · 36 etapas · 0 falha(s) · não executadas: analytics, automation, channels, core, desktop-electron, files, idea-studio, knowledge, marketing, marketplace, navigation, plans, security, shorts, sigma, spyseo, studio, teams, telegram, visual, voice, voiceover, voicereview, voicescript, workspace",
+      "suites": [
+        {
+          "suite": "workspace-hub",
+          "status": "aprovado",
+          "steps": 12,
+          "failedSteps": [],
+          "detail": null
+        },
+        {
+          "suite": "admin",
+          "status": "aprovado",
+          "steps": 13,
+          "failedSteps": [],
+          "detail": null
+        },
+        {
+          "suite": "canvas",
+          "status": "aprovado",
+          "steps": 11,
+          "failedSteps": [],
+          "detail": null
+        }
+      ],
+      "notRun": [
+        "analytics",
+        "automation",
+        "channels",
+        "core",
+        "desktop-electron",
+        "files",
+        "idea-studio",
+        "knowledge",
+        "marketing",
+        "marketplace",
+        "navigation",
+        "plans",
+        "security",
+        "shorts",
+        "sigma",
+        "spyseo",
+        "studio",
+        "teams",
+        "telegram",
+        "visual",
+        "voice",
+        "voiceover",
+        "voicereview",
+        "voicescript",
+        "workspace"
+      ],
+      "failures": []
+    },
+    {
+      "id": "security",
+      "name": "Segurança",
+      "severity": "Crítico",
+      "durationMs": 530,
+      "status": "aprovado",
+      "summary": "4 arquivos · 38 aprovados · 0 falhas · 0 pendentes · auditoria: info 0, low 0, moderate 0, high 0, critical 0",
+      "counts": {
+        "files": 4,
+        "passed": 38,
+        "failed": 0,
+        "pending": 0
+      },
+      "files": [
+        {
+          "pkg": "apps/api",
+          "file": "apps/api/test/qa-sweep.test.ts",
+          "kind": "integration",
+          "security": true,
+          "passed": 5,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "apps/api",
+          "file": "apps/api/test/security.test.ts",
+          "kind": "integration",
+          "security": true,
+          "passed": 10,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "packages/db",
+          "file": "packages/db/test/rls.test.ts",
+          "kind": "integration",
+          "security": true,
+          "passed": 5,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        },
+        {
+          "pkg": "modules/security",
+          "file": "modules/security/test/security.test.ts",
+          "kind": "integration",
+          "security": true,
+          "passed": 18,
+          "failed": 0,
+          "pending": 0,
+          "error": null
+        }
+      ],
+      "audit": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0
+      },
+      "failures": []
+    },
+    {
+      "id": "build",
+      "name": "Build de produção",
+      "severity": "Crítico",
+      "durationMs": 7227,
+      "status": "aprovado",
+      "summary": "todos os pacotes"
+    },
+    {
+      "id": "integrations",
+      "name": "Integrações externas",
+      "severity": "Alto",
+      "durationMs": 6966,
+      "status": "aprovado",
+      "summary": "aprovadas: storage · pendentes: anthropic, gemini, elevenlabs, manus, youtube_data, youtube_analytics, telegram, stripe, notebooklm",
+      "integrations": [
+        {
+          "id": "anthropic",
+          "state": "not_configured",
+          "result": "pendente",
+          "detail": "Falta configurar: ANTHROPIC_API_KEY.",
+          "error": null,
+          "latencyMs": null
+        },
+        {
+          "id": "gemini",
+          "state": "not_configured",
+          "result": "pendente",
+          "detail": "Falta configurar: GEMINI_API_KEY.",
+          "error": null,
+          "latencyMs": null
+        },
+        {
+          "id": "elevenlabs",
+          "state": "not_configured",
+          "result": "pendente",
+          "detail": "Falta configurar: ELEVENLABS_API_KEY.",
+          "error": null,
+          "latencyMs": null
+        },
+        {
+          "id": "manus",
+          "state": "not_configured",
+          "result": "pendente",
+          "detail": "Falta configurar: MANUS_API_KEY.",
+          "error": null,
+          "latencyMs": null
+        },
+        {
+          "id": "youtube_data",
+          "state": "not_configured",
+          "result": "pendente",
+          "detail": "Falta configurar: YOUTUBE_API_KEY.",
+          "error": null,
+          "latencyMs": null
+        },
+        {
+          "id": "youtube_analytics",
+          "state": "not_configured",
+          "result": "pendente",
+          "detail": "Falta configurar: GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_OAUTH_REDIRECT_URI, TOKEN_ENCRYPTION_KEY.",
+          "error": null,
+          "latencyMs": null
+        },
+        {
+          "id": "telegram",
+          "state": "not_configured",
+          "result": "pendente",
+          "detail": "Falta configurar: TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_URL, TELEGRAM_WEBHOOK_SECRET.",
+          "error": null,
+          "latencyMs": null
+        },
+        {
+          "id": "stripe",
+          "state": "not_configured",
+          "result": "pendente",
+          "detail": "Falta configurar: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, APP_PUBLIC_URL.",
+          "error": null,
+          "latencyMs": null
+        },
+        {
+          "id": "storage",
+          "state": "ok",
+          "result": "aprovado",
+          "detail": "Disco local gravável; 24.334 MB livres.",
+          "error": null,
+          "latencyMs": 13
+        },
+        {
+          "id": "notebooklm",
+          "state": "not_integrated",
+          "result": "pendente",
+          "detail": "Pendente: a única API oficial (NotebookLM Enterprise, Google Cloud, v1alpha) só gerencia cadernos e fontes — não há endpoint de consulta. Nada é chamado nem simulado; a base nativa é o SEO Knowledge Studio.",
+          "error": null,
+          "latencyMs": null
+        }
+      ],
+      "failures": []
+    },
+    {
+      "id": "perf",
+      "name": "Desempenho",
+      "severity": "Médio",
+      "durationMs": 0,
+      "status": "não executado",
+      "summary": "use --perf",
+      "pendingReason": "não solicitado nesta execução"
+    }
+  ],
+  "totals": {
+    "passed": 313,
+    "failed": 0,
+    "pending": 0,
+    "files": 47,
+    "e2eSuites": 3,
+    "e2eSteps": 36
+  },
+  "coverage": {
+    "lines": {
+      "covered": 15801,
+      "total": 31265,
+      "pct": 50.5
+    },
+    "statements": {
+      "covered": 19452,
+      "total": 41747,
+      "pct": 46.6
+    },
+    "functions": {
+      "covered": 5430,
+      "total": 15349,
+      "pct": 35.4
+    },
+    "branches": {
+      "covered": 12122,
+      "total": 33896,
+      "pct": 35.8
+    }
+  },
+  "failures": [],
+  "blocking": 0,
+  "knownIssues": [
+    {
+      "id": "QA-001",
+      "severity": "Baixo",
+      "module": "modules/voice",
+      "status": "corrigido",
+      "title": "Narração/transcrição/vozes de projeto alheio respondiam 503 (ElevenLabs ausente) antes de verificar o dono",
+      "found": "Varredura IDOR (apps/api/test/qa-sweep.test.ts)",
+      "fix": "Dono verificado primeiro: projeto alheio é 404 mesmo sem a ElevenLabs configurada. Nenhum dado vazava.",
+      "regression": "qa-sweep.test.ts; modules/voice/test"
+    },
+    {
+      "id": "QA-002",
+      "severity": "Baixo",
+      "module": "modules/shorts",
+      "status": "corrigido",
+      "title": "DELETE de estilo de legenda inexistente ou de outro workspace respondia 204",
+      "found": "Varredura IDOR",
+      "fix": "Agora 404 quando nada foi apagado. O filtro por workspace já impedia a exclusão alheia.",
+      "regression": "qa-sweep.test.ts; modules/shorts/test"
+    },
+    {
+      "id": "QA-003",
+      "severity": "Baixo",
+      "module": "apps/api",
+      "status": "corrigido",
+      "title": "Limite de recusas do monitor anti-abuso era fixo (40), impedindo varreduras em homologação",
+      "found": "Varredura de rotas",
+      "fix": "ABUSE_DENIALS_PER_WINDOW configurável (padrão 40 inalterado em produção).",
+      "regression": "apps/api/test/security.test.ts"
+    },
+    {
+      "id": "QA-004",
+      "severity": "Baixo",
+      "module": "modules/*",
+      "status": "corrigido",
+      "title": "10 arquivos com linhas em branco no fim (git diff --check)",
+      "found": "Estágio de formatação",
+      "fix": "Linhas removidas.",
+      "regression": "estágio format"
+    },
+    {
+      "id": "QA-005",
+      "severity": "Médio",
+      "module": "modules/marketing",
+      "status": "corrigido",
+      "title": "Cache de administradores guardava 'não é dono' enquanto o e-mail do dono aguardava verificação (Bloco 32)",
+      "found": "Teste de proprietário",
+      "fix": "null não é guardado para e-mail de dono não verificado.",
+      "regression": "qa-sweep.test.ts (fluxo do proprietário)"
+    },
+    {
+      "id": "QA-006",
+      "severity": "Alto",
+      "module": "modules/security",
+      "status": "corrigido",
+      "title": "nodemailer 7.0.13 com 4 vulnerabilidades altas e 15 moderadas (validação de certificado TLS, backtracking/complexidade quadrática, opção raw)",
+      "found": "Estágio de segurança (pnpm audit --prod)",
+      "fix": "nodemailer 10.6.0. pnpm audit --prod: nenhuma vulnerabilidade. Envio SMTP verificado contra um servidor SMTP local; STARTTLS obrigatório mantido.",
+      "regression": "modules/security/test; estágio security"
+    },
+    {
+      "id": "QA-007",
+      "severity": "Médio",
+      "module": "turbo.json",
+      "status": "corrigido",
+      "title": "pnpm build (turbo run build) falhava sempre: ciclo agent-core ↔ module-agents (devDependency de teste) com dependsOn ^build",
+      "found": "Estágio de build de produção",
+      "fix": "Removido ^build: nenhum pacote interno tem etapa de build (o web compila o código-fonte). O turbo ainda avisa sobre o ciclo de devDependency, sem efeito no build.",
+      "regression": "estágio build"
+    },
+    {
+      "id": "QA-008",
+      "severity": "Médio",
+      "module": "modules/workspace",
+      "status": "corrigido",
+      "title": "Erro de hidratação do React (#418) no Novo Chat (/): o seletor de projetos hidratava com a lista já no cache (barra lateral), mas o HTML do servidor não tinha opções",
+      "found": "Estágio de interface: suítes voicereview e automation (erro no console da página inicial)",
+      "fix": "As opções do seletor só aparecem após a montagem no cliente (ConversationView.tsx). Diferença confirmada com o next dev e eliminada.",
+      "regression": "E2E voicereview, automation, workspace e navigation"
+    },
+    {
+      "id": "QA-009",
+      "severity": "Baixo",
+      "module": "e2e/automation.cjs",
+      "status": "corrigido",
+      "title": "Teste E2E instável: procurava um diálogo de confirmação que a interface não tem e disputava com a abertura do diálogo de aprovação",
+      "found": "Reexecução da suíte automation",
+      "fix": "Removida a verificação condicional obsoleta; o que é verificado (aprovação, revogação e token inválido) não mudou. Duas execuções seguidas aprovadas.",
+      "regression": "E2E automation"
+    },
+    {
+      "id": "QA-010",
+      "severity": "Médio",
+      "module": "workspace (NewTaskDialog)",
+      "status": "corrigido",
+      "title": "Diálogo \"Nova tarefa\" reaberto renderizava os valores da tarefa anterior; em máquina lenta a primeira digitação os gravava (tarefa criada com prioridade Alta, projeto e canal indevidos)",
+      "found": "Pipeline no GitHub Actions (execuções 49587743487 e 49592323024): E2E workspace-hub falhou no filtro por prioridade; localmente passava (condição de corrida dependente de velocidade)",
+      "fix": "O formulário é reiniciado durante a renderização em que o diálogo abre (não mais num useEffect posterior) e as atualizações de campo passaram a ser funcionais, sem closure com estado antigo.",
+      "regression": "E2E workspace-hub (nova verificação: diálogo reaberto começa com prioridade Média, sem projeto, canal ou título)"
+    },
+    {
+      "id": "R-001",
+      "severity": "Alto",
+      "module": "integrações",
+      "status": "pendente",
+      "title": "Nenhuma integração externa (Claude, Gemini, ElevenLabs, Manus, YouTube Data/Analytics, Telegram, Stripe) foi verificada com credencial real neste ambiente",
+      "mitigation": "Configurar as chaves em homologação e rodar pnpm --filter @seo-master/api qa:integrations (estágio 'integrations'). Até lá, constam como pendentes."
+    },
+    {
+      "id": "R-002",
+      "severity": "Alto",
+      "module": "agentes",
+      "status": "pendente",
+      "title": "Qualidade das respostas dos agentes não testada contra modelos reais: os testes usam o provedor de teste (respostas simuladas, modelo 'fake')",
+      "mitigation": "Avaliação com Claude real em homologação após R-001; os testes atuais garantem instruções, modelo, permissões, registro, cobrança e falhas."
+    },
+    {
+      "id": "R-003",
+      "severity": "Alto",
+      "module": "infraestrutura",
+      "status": "aberto",
+      "title": "PGlite embarcado bloqueia o event loop sob carga; nenhuma capacidade de usuários simultâneos foi medida em infraestrutura de produção",
+      "mitigation": "Usar Postgres (DATABASE_URL) em produção e repetir o benchmark (docs/PERFORMANCE.md) no ambiente real antes de afirmar capacidade."
+    },
+    {
+      "id": "R-004",
+      "severity": "Médio",
+      "module": "apps/desktop",
+      "status": "pendente",
+      "title": "Suíte E2E do app Electron (desktop-electron) exige o binário do Electron e xvfb; fica fora do pipeline padrão",
+      "mitigation": "Rodar manualmente: xvfb-run -a node e2e/desktop-electron.cjs <saida>."
+    },
+    {
+      "id": "R-005",
+      "severity": "Médio",
+      "module": "e-mail",
+      "status": "pendente",
+      "title": "Envio real de e-mail (SMTP) não verificado: os testes usam o CapturingMailer",
+      "mitigation": "Configurar SMTP_* em homologação e validar cadastro/recuperação com uma caixa real."
+    },
+    {
+      "id": "R-006",
+      "severity": "Baixo",
+      "module": "ferramentas",
+      "status": "aceito",
+      "title": "Sem ESLint/Prettier: análise estática = TypeScript estrito + regras do QA (testes focados/pulados, debugger, credenciais, conflitos) + git diff --check",
+      "mitigation": "Adicionar um linter exigiria reformatar o repositório inteiro; avaliar em bloco próprio."
+    },
+    {
+      "id": "R-007",
+      "severity": "Baixo",
+      "module": "integrações",
+      "status": "aceito",
+      "title": "NotebookLM sem API oficial de consulta: permanece não integrado (nada simulado)",
+      "mitigation": "Base nativa: SEO Knowledge Studio."
+    }
+  ],
+  "result": "aprovado"
+}

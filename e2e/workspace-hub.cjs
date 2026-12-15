@@ -79,6 +79,11 @@ const B = 'http://localhost:3100';
   await step('tarefa recorrente semanal com lembrete; previsões na agenda', async () => {
     await p.getByRole('button', { name: 'Nova tarefa' }).click();
     const d = p.getByTestId('new-task');
+    // Regressão QA-010: o diálogo reaberto não pode herdar os valores da tarefa anterior (prioridade Alta, projeto, canal).
+    for (const [label, want] of [['Prioridade', 'medium'], ['Projeto', ''], ['Canal', ''], ['Título', '']]) {
+      const got = await d.getByLabel(label, { exact: true }).inputValue();
+      if (got !== want) throw new Error(`Nova tarefa reaberta com ${label}="${got}" (esperado "${want}")`);
+    }
     await d.getByLabel('Título').fill('Analisar métricas da semana');
     await d.getByLabel('Tipo').selectOption('analysis');
     await d.getByLabel('Prazo').fill(day(1));
