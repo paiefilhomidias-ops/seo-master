@@ -66,7 +66,7 @@ beforeAll(async () => {
   recovery = new Recovery({ db: h.db, dataDir: dir, audit, incidents, settings, expireHolds: () => credits.expireHolds(), dump: h.dump, bootAt: new Date() });
   manusProbes = 0;
   const integrations = new IntegrationMonitor(h.db, {
-    anthropic: { configured: true, secret: "sk-ant-api03-SECRETSECRETSECRET-abcd", probe: async () => { throw new Error("HTTP 401 (credencial recusada) key=sk-ant-api03-SECRETSECRETSECRET-abcd"); } },
+    anthropic: { configured: true, secret: "sk-ant-api03-SECRETSECRETSECRET-abcd", probe: async () => { throw new Error("HTTP 401 (credencial recusada) key=sk-ant-api03-SECRETSECRETSECRET-abcd"); } }, // qa-allow: chave fictícia para testar a ocultação
     gemini: { configured: false },
     manus: { configured: true, secret: "manus-key-0000-wxyz", probe: async () => { manusProbes++; return { detail: "Chave aceita pela API Manus v2 (task.list)." }; } },
     storage: { configured: true, probe: async () => ({ detail: "ok" }) },
@@ -116,7 +116,7 @@ describe("Admin Panel", () => {
   });
 
   test("auditoria: somente inclusão, encadeada por hash, sem segredos", async () => {
-    await audit.append({ actorUserId: OWNER, action: "test.secret", summary: "chave sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUV usada", before: { apiKey: "sk-live-123", nested: { token: "abc", ok: 1 } }, after: { password: "x" } });
+    await audit.append({ actorUserId: OWNER, action: "test.secret", summary: "chave sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUV usada", before: { apiKey: "sk-live-123", nested: { token: "abc", ok: 1 } }, after: { password: "x" } }); // qa-allow: chave fictícia para testar a ocultação
     const [row] = await asSystem(h.db, (tx) => tx.select().from(adminAudit).where(eq(adminAudit.action, "test.secret")));
     expect(JSON.stringify(row)).not.toMatch(/sk-ant-api03-ABCDEF|sk-live-123|"abc"|"x"/);
     expect((row!.before as { nested: { ok: number } }).nested.ok).toBe(1);

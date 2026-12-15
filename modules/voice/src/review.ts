@@ -780,4 +780,3 @@ export class VoiceReviewService {
 function kindOf(c: ReviewIssue["category"]) {
   return ({ ritmo: "ritmo", pausas: "pausa", pronuncia: "pronúncia", articulacao: "clareza", fluidez: "fluidez", estilo: "naturalidade", entonacao: "ênfase", variacao: "ênfase", consistencia: "naturalidade", naturalidade: "naturalidade", cortes: "clareza", tecnica: "clareza" } as const)[c];
 }
-

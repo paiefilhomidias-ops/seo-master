@@ -1178,4 +1178,3 @@ export function pickFile(m: TgMessage): { ref: TgFileRef; name: string; mime: st
   if (m.video_note) return { ref: m.video_note, name: `video-${m.video_note.file_unique_id}.mp4`, mime: "video/mp4" };
   return null;
 }
-

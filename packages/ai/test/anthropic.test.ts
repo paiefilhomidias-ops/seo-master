@@ -108,3 +108,32 @@ describe("AnthropicProvider — streaming da saída estruturada", () => {
     expect(parts[parts.length - 1]).toBe("Olá! Esta é uma resposta transmitida em partes.");
   });
 });
+
+describe("AnthropicProvider — autenticação, limites, erros e indisponibilidade (Bloco 33)", () => {
+  const req = { purpose: "t", system: "s", messages: [{ role: "user" as const, content: "x" }], schema: z.object({ a: z.number() }) };
+  const status = (s: number, type: string) => (async () => new Response(JSON.stringify({ type: "error", error: { type, message: "m" } }), { status: s, headers: { "content-type": "application/json" } })) as unknown as typeof fetch;
+
+  it("sem chave: indisponível e nenhuma chamada é feita", async () => {
+    let calls = 0;
+    const ai = new AnthropicProvider({ apiKey: undefined as never, fetch: (async () => (calls++, new Response("{}"))) as unknown as typeof fetch });
+    expect(ai.available).toBe(false);
+    await expect(ai.generateStructured(req)).rejects.toBeTruthy();
+    expect(calls).toBe(0);
+  });
+
+  it.each([
+    [401, "authentication_error", "unavailable", false],
+    [429, "rate_limit_error", "rate_limited", true],
+    [529, "overloaded_error", "provider_error", true],
+    [500, "api_error", "provider_error", true],
+    [400, "invalid_request_error", "provider_error", false],
+  ])("HTTP %i (%s) vira %s, repetível=%s — sem resposta inventada", async (s, type, code, retryable) => {
+    const ai = new AnthropicProvider({ apiKey: "k", fetch: status(s, type), maxRetries: 0 });
+    await expect(ai.generateStructured(req)).rejects.toMatchObject({ code, retryable });
+  });
+
+  it("rede indisponível vira falha técnica repetível", async () => {
+    const ai = new AnthropicProvider({ apiKey: "k", fetch: (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch, maxRetries: 0 });
+    await expect(ai.generateStructured(req)).rejects.toMatchObject({ code: "provider_error", retryable: true });
+  });
+});

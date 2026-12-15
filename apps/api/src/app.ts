@@ -63,6 +63,9 @@ declare module "fastify" {
     automation: AutomationService;
     plans: PlansService;
     admin: AdminService;
+    /** Bloco 33: todas as rotas registradas (método + URL), para as varreduras de segurança e QA. */
+    routeTable: ReadonlyArray<{ method: string; url: string }>;
+    integrationMonitor: IntegrationMonitor;
   }
 }
 
@@ -76,6 +79,13 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     // IP real do cliente atrás do Next (rewrite) ou de um proxy reverso confiável.
     trustProxy: config.TRUST_PROXY === "false" ? false : config.TRUST_PROXY === "loopback" ? ["127.0.0.1", "::1"] : config.TRUST_PROXY.split(",").map((v) => v.trim()),
   });
+
+  // Registro somente leitura das rotas (usado pelas varreduras de segurança/QA; não muda o roteamento).
+  const routeTable: { method: string; url: string }[] = [];
+  app.addHook("onRoute", (r) => {
+    for (const m of [r.method].flat()) if (m !== "HEAD") routeTable.push({ method: String(m), url: r.url });
+  });
+  app.decorate("routeTable", routeTable);
 
   const dbConfig: DbConfig =
     overrides.db ?? (config.DATABASE_URL ? { kind: "postgres", url: config.DATABASE_URL } : { kind: "pglite", dataDir: join(config.DATA_DIR, "pg"), restoreFrom: config.DB_RESTORE_FILE || undefined });
@@ -340,6 +350,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
     { status: (id) => { const st = agentCoreService.core.health?.status(id); return st ? { state: st.state, consecutiveFailures: st.consecutiveFailures, lastError: st.lastError, retryAt: st.retryAt } : { state: "closed", consecutiveFailures: 0, lastError: null, retryAt: null }; } },
     { disabled: disabledIntegrations, isModelAvailable: (m) => (ai.isModelAvailable ? ai.isModelAvailable(m) : ai.available) },
   );
+  app.decorate("integrationMonitor", integrations);
   const embedded = dbConfig.kind === "pglite" && Boolean(dbConfig.dataDir);
   if (embedded) mkdirSync(config.DATA_DIR, { recursive: true });
   const recovery = new Recovery({
@@ -534,7 +545,7 @@ export async function buildApp(config: Config, overrides: AppOverrides = {}) {
 
   // Monitor de abuso: limite por sessão e pausa temporária para varredura de IDs (403/404 em série).
   const abuse = new AbuseMonitor({
-    perMinute: config.ABUSE_REQUESTS_PER_MINUTE, writesPerMinute: config.ABUSE_WRITES_PER_MINUTE, denialThreshold: 40, denialWindowMs: 5 * 60_000, coolDownMs: 5 * 60_000,
+    perMinute: config.ABUSE_REQUESTS_PER_MINUTE, writesPerMinute: config.ABUSE_WRITES_PER_MINUTE, denialThreshold: config.ABUSE_DENIALS_PER_WINDOW, denialWindowMs: 5 * 60_000, coolDownMs: 5 * 60_000,
     onEvent: (e) => {
       void securityLog.record({ kind: e.kind, severity: "warning", userId: e.userId, method: e.method, path: e.path, status: e.status, ipHash: e.ipHash, detail: e.detail }).catch(() => undefined);
       if (e.userId) void accountActivity.record(e.userId, "suspicious_activity", e.detail, { ipHash: e.ipHash }).catch(() => undefined);

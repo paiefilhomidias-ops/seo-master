@@ -256,4 +256,3 @@ export function SigmaDistribution({ open, onClose, projectId }: { open: boolean;
     </Dialog>
   );
 }
-

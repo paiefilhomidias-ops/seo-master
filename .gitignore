@@ -9,3 +9,5 @@ coverage
 *.log
 .data
 dist-test
+.qa-vitest.json
+.qa-coverage

@@ -1,6 +1,6 @@
 # SEO Master — Progresso do projeto
 
-> Atualizado em 14/12/2026 (Bloco 32 — Desempenho e escalabilidade concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
+> Atualizado em 15/12/2026 (Bloco 33 — Testes, qualidade e QA concluído). Documento de referência rápida; detalhes técnicos em `docs/`.
 
 ## Situação geral
 
@@ -38,6 +38,7 @@
 | 30 | Arquivos e armazenamento (gerenciador, validação real, segurança, versões, compartilhamento, espaço) | ✅ Concluído (disco local; S3 e OCR pendentes; antivírus ClamAV opcional por `CLAMAV_HOST`) |
 | 31 | UX e navegação global (barra lateral, cabeçalho, pesquisa global, notificações, Dashboard, preferências) | ✅ Concluído (preferências e avisos salvos no servidor; busca no banco sensível a acentos) |
 | 32 | Desempenho e escalabilidade | ✅ Concluído (medido antes/depois; RLS em conjunto, índices, streaming do chat, Admin › Desempenho; sem afirmação de capacidade em usuários) |
+| 33 | Testes, qualidade e QA | ✅ Concluído (pipeline de 10 estágios com relatório, histórico e bloqueio de falha crítica; varredura de rotas/IDOR/proprietário; agentes um a um com respostas simuladas marcadas; integrações externas pendentes por falta de credenciais) |
 
 **Testes:** 193 testes automatizados + 23 suítes E2E (Admin Panel, Plans & Credits com Stripe simulado, Idea Studio, Sigma, Marketplace, Studio, Canvas, Equipes, Shorts, Agent Core, Projects & AI Workspace, SEO Master Workspace, Channel Architect, Visual Studio com vídeo, Sentence Sync, Voiceover Architect, Knowledge Studio, SpySEO, YouTube Analytics, Telegram AI, Marketing AI, Desktop Automation com app desktop pela linha de comando e extensão no Chromium, app Electron), todos passando após o Bloco 25. No Bloco 26: 193 testes, typecheck de 30 pacotes e as suítes Admin Panel, Marketing AI, Plans & Credits, Telegram, Projects & AI Workspace, Agent Core, SpySEO e Idea Studio passando.
 
@@ -68,6 +69,17 @@ No Bloco 31: 258 testes automatizados em 29 pacotes (API 4 novos de navegação:
 ---
 
 ## O que já foi feito
+### Bloco 33 — Testes, qualidade e QA (`scripts/qa/run.mjs`, `qa/`, `.github/workflows/quality.yml`) — `docs/QA.md`
+- **Pipeline em ordem** (formatação → análise estática → tipos → unitários → integração → interface E2E → segurança → build de produção → integrações externas → desempenho opcional); falha Crítica sem aprovação em `qa/waivers.json` encerra com erro e bloqueia a publicação (check obrigatório no GitHub).
+- **Relatórios** em `qa/reports/<data>-<commit>/report.{json,md}` (executados, aprovados, falhas, pendentes, severidade, módulo, cobertura v8, integrações, comparação com a execução anterior) e histórico em `qa/history.jsonl`; `node scripts/qa/run.mjs compare A B`.
+- **Varredura da API** (`apps/api/test/qa-sweep.test.ts`): todas as 700+ rotas sem sessão → 401; usuário comum com cabeçalhos/cookies forjados → 403 no Admin/Marketing; IDOR com recursos reais de 16 áreas (nenhum vazamento, nenhuma escrita aceita, nenhum 5xx); proprietário reconhecido só pelo servidor, ilimitado internamente, com custo externo registrado, e usuário comum sujeito a créditos (402).
+- **Agentes um a um** (`packages/agent-core/test/agents-each.test.ts`): todos os agentes de sistema e do Marketplace — instruções, modelo, ferramentas autorizadas, registro, cobrança, repetição e falha; execuções simuladas marcadas com modelo/provedor `fake`.
+- **Integrações externas** (`pnpm --filter @seo-master/api qa:integrations`): verificação oficial real; sem credencial = pendente (neste ambiente só o armazenamento local está aprovado).
+- **Correções**: dono verificado antes do provedor de voz (QA-001), DELETE de estilo de legenda inexistente → 404 (QA-002), `ABUSE_DENIALS_PER_WINDOW` (QA-003), formatação (QA-004), nodemailer 7 → 10.6.0 sem vulnerabilidades (QA-006), `turbo run build` que falhava por ciclo de devDependency (QA-007). Registro completo em `qa/issues.json`.
+
+**Arquivos criados (Bloco 33):** `scripts/qa/run.mjs`, `qa/{issues,waivers}.json`, `qa/reports/`, `qa/history.jsonl`, `.github/workflows/quality.yml`, `apps/api/src/qa-integrations.ts`, `apps/api/test/qa-sweep.test.ts`, `packages/agent-core/test/agents-each.test.ts`, `docs/QA.md`.
+**Arquivos modificados:** `apps/api/src/{app,config}.ts`, `apps/api/{package.json,.env.example}`, `modules/voice/src/{service,voiceover}.ts`, `modules/shorts/src/service.ts`, `modules/security/package.json`, `modules/admin/test/admin.test.ts`, `packages/ai/test/anthropic.test.ts`, `turbo.json`, `package.json`, `.gitignore`, 10 arquivos com linha em branco final.
+
 ### Bloco 32 — Desempenho e escalabilidade (`apps/api/src/{perf,performance}.ts`, `packages/db/src/monitor.ts`, Admin › Desempenho) — `docs/PERFORMANCE.md`
 - **Medição reproduzível** (`apps/api/test/perf/bench.ts`): 200 projetos, 3.000 tarefas, chat com 5.000 mensagens, 16 requisições simultâneas; resultados em `docs/perf/baseline-{before,after}.json`. Ex.: dashboard p50 3,8 s → 0,85 s; chat longo 1,49 s → 0,17 s; painel do workspace 2,1 s → 0,34 s; não lidas 449 → 76 ms.
 - **RLS em conjunto** (`0060`): políticas avaliam a lista de workspaces do usuário uma vez por consulta, com a mesma regra de acesso.
@@ -734,6 +746,13 @@ agendamento pela YouTube Data API (o mesmo OAuth, com escopo de envio), e o bot 
 - [ ] Pausar/cancelar por agente (hoje: pausa do projeto e cancelamento por tarefa).
 - [ ] Desfazer/refazer na edição do fluxo; edição de nomes de etapas existentes.
 - [ ] Avaliar a experiência com IA real (sem chave neste ambiente).
+
+### Pendências do Bloco 33
+- [ ] Rodar `qa:integrations` com as credenciais reais em homologação (Claude, Gemini, ElevenLabs, Manus, YouTube Data/Analytics, Telegram, Stripe).
+- [ ] Avaliar a qualidade das respostas dos agentes com modelos reais (os testes atuais usam respostas simuladas).
+- [ ] Tornar o check "Qualidade / qa" obrigatório na proteção da branch principal do GitHub.
+- [ ] E2E do app Electron e envio SMTP real fora do pipeline automático.
+- [ ] Linter dedicado (ESLint) em bloco próprio.
 
 ### Pendências do Bloco 32
 - [ ] Postgres em produção (PGlite bloqueia o event loop sob carga).

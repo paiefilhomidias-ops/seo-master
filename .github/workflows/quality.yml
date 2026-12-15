@@ -1,0 +1,72 @@
+# Pipeline de qualidade (Bloco 33). Ordem: formatação → análise estática → tipos → unitários →
+# integração → interface (E2E) → segurança → build de produção → integrações externas.
+# Falha crítica (sem aprovação registrada em qa/waivers.json) encerra com erro e deve bloquear
+# a publicação: torne este check obrigatório na proteção da branch principal.
+name: Qualidade
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      e2e:
+        description: "Suítes E2E (all, nenhuma ou lista separada por vírgulas)"
+        default: all
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Dependências do sistema (ffmpeg, poppler, LibreOffice, fontes)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils libreoffice-writer libreoffice-calc libreoffice-impress fonts-inter
+
+      - name: Dependências do projeto
+        run: pnpm install --frozen-lockfile
+
+      - name: Playwright (navegador das suítes de interface)
+        run: |
+          npm install -g playwright@1.63.0
+          npx -y playwright@1.63.0 install --with-deps chromium
+          echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
+
+      - name: Pipeline de QA
+        run: |
+          E2E="${{ github.event.inputs.e2e }}"
+          if [ -z "$E2E" ]; then E2E=all; fi
+          if [ "$E2E" = "nenhuma" ]; then node scripts/qa/run.mjs; else node scripts/qa/run.mjs --e2e="$E2E"; fi
+
+      - name: Relatório no resumo da execução
+        if: always()
+        run: |
+          f=$(ls -d qa/reports/*/ 2>/dev/null | tail -1)
+          if [ -n "$f" ]; then cat "$f/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Guardar relatório
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-report
+          path: qa/reports/
+          retention-days: 90

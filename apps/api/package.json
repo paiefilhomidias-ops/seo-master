@@ -9,7 +9,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "admin:grant": "tsx src/admin-grant.ts",
-    "account": "tsx src/account-admin.ts"
+    "account": "tsx src/account-admin.ts",
+    "qa:integrations": "tsx src/qa-integrations.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",

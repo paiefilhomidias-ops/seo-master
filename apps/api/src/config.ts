@@ -74,6 +74,8 @@ const Env = z.object({
   /** Limite antiabuso por sessão (requisições por minuto e escritas por minuto). */
   ABUSE_REQUESTS_PER_MINUTE: z.coerce.number().int().positive().default(600),
   ABUSE_WRITES_PER_MINUTE: z.coerce.number().int().positive().default(150),
+  /** Respostas 403/404 seguidas (janela de 5 min) que pausam a conta por suspeita de varredura de IDs. */
+  ABUSE_DENIALS_PER_WINDOW: z.coerce.number().int().min(5).max(1_000_000).default(40),
   /** Antivírus opcional (ClamAV/clamd, protocolo INSTREAM). Sem ele, a verificação estrutural do SEO Master continua ativa. */
   CLAMAV_HOST: z.string().optional(),
   CLAMAV_PORT: z.coerce.number().int().default(3310),

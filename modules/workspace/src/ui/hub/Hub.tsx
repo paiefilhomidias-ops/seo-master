@@ -254,4 +254,3 @@ export function WorkspaceHub({ params, onNavigate }: { params: HubParams; onNavi
     </div>
   );
 }
-

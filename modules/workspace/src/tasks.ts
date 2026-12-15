@@ -667,4 +667,3 @@ export class WorkTaskService extends WorkspaceBase {
 }
 
 const fmt = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : Array.isArray(v) ? `${v.length} item(ns)` : typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-").reverse().join("/") : String(v).slice(0, 60));
-

@@ -442,4 +442,3 @@ function SettingsTab({ p, onNavigate }: { p: ProjectDetailDTO; onNavigate: (h: s
     </div>
   );
 }
-

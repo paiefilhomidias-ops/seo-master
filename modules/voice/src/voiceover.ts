@@ -121,6 +121,8 @@ export class VoiceoverService extends VoiceService {
   /* ---------------- Narração inteira (uma geração) ---------------- */
 
   async generateFull(a: Actor, pid: string, input: { force?: boolean }) {
+    // Dono primeiro: projeto alheio é 404, mesmo sem a ElevenLabs configurada (Bloco 33).
+    await this.tx(a, (tx) => this.loadProject(tx, a, pid));
     if (!this.d.tts.available) throw new VoiceError("unavailable", "ElevenLabs não configurada (ELEVENLABS_API_KEY ausente).");
     const models = await this.models();
     const jobId = await this.tx(a, async (tx) => {
@@ -258,6 +260,8 @@ export class VoiceoverService extends VoiceService {
 
   /** Mesma frase curta em até 3 vozes, para comparar (custo real, contado no limite da narração). */
   async compareVoices(a: Actor, pid: string, input: { voiceIds: string[]; text: string; modelId?: string; params?: VoiceConfig["params"] }) {
+    // Dono primeiro: projeto alheio é 404, mesmo sem a ElevenLabs configurada (Bloco 33).
+    await this.tx(a, (tx) => this.loadProject(tx, a, pid));
     if (!this.d.tts.available) throw new VoiceError("unavailable", "ElevenLabs não configurada (ELEVENLABS_API_KEY ausente).");
     const voices = await this.voices();
     const p = await this.tx(a, (tx) => this.loadProject(tx, a, pid));

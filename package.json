@@ -10,6 +10,7 @@
     "test": "turbo run test"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "5.1.2",
     "turbo": "2.11.13",
     "typescript": "5.9.3"
   }

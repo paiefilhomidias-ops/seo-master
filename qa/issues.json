@@ -1,0 +1,131 @@
+{
+  "_comment": "Registro de problemas encontrados pelo QA e riscos conhecidos. severity: Crítico | Alto | Médio | Baixo. status: corrigido | aberto | pendente | aceito.",
+  "issues": [
+    {
+      "id": "QA-001",
+      "severity": "Baixo",
+      "module": "modules/voice",
+      "status": "corrigido",
+      "title": "Narração/transcrição/vozes de projeto alheio respondiam 503 (ElevenLabs ausente) antes de verificar o dono",
+      "found": "Varredura IDOR (apps/api/test/qa-sweep.test.ts)",
+      "fix": "Dono verificado primeiro: projeto alheio é 404 mesmo sem a ElevenLabs configurada. Nenhum dado vazava.",
+      "regression": "qa-sweep.test.ts; modules/voice/test"
+    },
+    {
+      "id": "QA-002",
+      "severity": "Baixo",
+      "module": "modules/shorts",
+      "status": "corrigido",
+      "title": "DELETE de estilo de legenda inexistente ou de outro workspace respondia 204",
+      "found": "Varredura IDOR",
+      "fix": "Agora 404 quando nada foi apagado. O filtro por workspace já impedia a exclusão alheia.",
+      "regression": "qa-sweep.test.ts; modules/shorts/test"
+    },
+    {
+      "id": "QA-003",
+      "severity": "Baixo",
+      "module": "apps/api",
+      "status": "corrigido",
+      "title": "Limite de recusas do monitor anti-abuso era fixo (40), impedindo varreduras em homologação",
+      "found": "Varredura de rotas",
+      "fix": "ABUSE_DENIALS_PER_WINDOW configurável (padrão 40 inalterado em produção).",
+      "regression": "apps/api/test/security.test.ts"
+    },
+    {
+      "id": "QA-004",
+      "severity": "Baixo",
+      "module": "modules/*",
+      "status": "corrigido",
+      "title": "10 arquivos com linhas em branco no fim (git diff --check)",
+      "found": "Estágio de formatação",
+      "fix": "Linhas removidas.",
+      "regression": "estágio format"
+    },
+    {
+      "id": "QA-005",
+      "severity": "Médio",
+      "module": "modules/marketing",
+      "status": "corrigido",
+      "title": "Cache de administradores guardava 'não é dono' enquanto o e-mail do dono aguardava verificação (Bloco 32)",
+      "found": "Teste de proprietário",
+      "fix": "null não é guardado para e-mail de dono não verificado.",
+      "regression": "qa-sweep.test.ts (fluxo do proprietário)"
+    },
+    {
+      "id": "QA-006",
+      "severity": "Alto",
+      "module": "modules/security",
+      "status": "corrigido",
+      "title": "nodemailer 7.0.13 com 4 vulnerabilidades altas e 15 moderadas (validação de certificado TLS, backtracking/complexidade quadrática, opção raw)",
+      "found": "Estágio de segurança (pnpm audit --prod)",
+      "fix": "nodemailer 10.6.0. pnpm audit --prod: nenhuma vulnerabilidade. Envio SMTP verificado contra um servidor SMTP local; STARTTLS obrigatório mantido.",
+      "regression": "modules/security/test; estágio security"
+    },
+    {
+      "id": "QA-007",
+      "severity": "Médio",
+      "module": "turbo.json",
+      "status": "corrigido",
+      "title": "pnpm build (turbo run build) falhava sempre: ciclo agent-core ↔ module-agents (devDependency de teste) com dependsOn ^build",
+      "found": "Estágio de build de produção",
+      "fix": "Removido ^build: nenhum pacote interno tem etapa de build (o web compila o código-fonte). O turbo ainda avisa sobre o ciclo de devDependency, sem efeito no build.",
+      "regression": "estágio build"
+    },
+    {
+      "id": "R-001",
+      "severity": "Alto",
+      "module": "integrações",
+      "status": "pendente",
+      "title": "Nenhuma integração externa (Claude, Gemini, ElevenLabs, Manus, YouTube Data/Analytics, Telegram, Stripe) foi verificada com credencial real neste ambiente",
+      "mitigation": "Configurar as chaves em homologação e rodar pnpm --filter @seo-master/api qa:integrations (estágio 'integrations'). Até lá, constam como pendentes."
+    },
+    {
+      "id": "R-002",
+      "severity": "Alto",
+      "module": "agentes",
+      "status": "pendente",
+      "title": "Qualidade das respostas dos agentes não testada contra modelos reais: os testes usam o provedor de teste (respostas simuladas, modelo 'fake')",
+      "mitigation": "Avaliação com Claude real em homologação após R-001; os testes atuais garantem instruções, modelo, permissões, registro, cobrança e falhas."
+    },
+    {
+      "id": "R-003",
+      "severity": "Alto",
+      "module": "infraestrutura",
+      "status": "aberto",
+      "title": "PGlite embarcado bloqueia o event loop sob carga; nenhuma capacidade de usuários simultâneos foi medida em infraestrutura de produção",
+      "mitigation": "Usar Postgres (DATABASE_URL) em produção e repetir o benchmark (docs/PERFORMANCE.md) no ambiente real antes de afirmar capacidade."
+    },
+    {
+      "id": "R-004",
+      "severity": "Médio",
+      "module": "apps/desktop",
+      "status": "pendente",
+      "title": "Suíte E2E do app Electron (desktop-electron) exige o binário do Electron e xvfb; fica fora do pipeline padrão",
+      "mitigation": "Rodar manualmente: xvfb-run -a node e2e/desktop-electron.cjs <saida>."
+    },
+    {
+      "id": "R-005",
+      "severity": "Médio",
+      "module": "e-mail",
+      "status": "pendente",
+      "title": "Envio real de e-mail (SMTP) não verificado: os testes usam o CapturingMailer",
+      "mitigation": "Configurar SMTP_* em homologação e validar cadastro/recuperação com uma caixa real."
+    },
+    {
+      "id": "R-006",
+      "severity": "Baixo",
+      "module": "ferramentas",
+      "status": "aceito",
+      "title": "Sem ESLint/Prettier: análise estática = TypeScript estrito + regras do QA (testes focados/pulados, debugger, credenciais, conflitos) + git diff --check",
+      "mitigation": "Adicionar um linter exigiria reformatar o repositório inteiro; avaliar em bloco próprio."
+    },
+    {
+      "id": "R-007",
+      "severity": "Baixo",
+      "module": "integrações",
+      "status": "aceito",
+      "title": "NotebookLM sem API oficial de consulta: permanece não integrado (nada simulado)",
+      "mitigation": "Base nativa: SEO Knowledge Studio."
+    }
+  ]
+}

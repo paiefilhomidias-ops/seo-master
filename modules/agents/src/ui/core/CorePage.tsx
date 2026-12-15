@@ -659,4 +659,3 @@ function TaskCard({ t }: { t: CoreTaskDTO }) {
     </li>
   );
 }
-

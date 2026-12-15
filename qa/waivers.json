@@ -1,0 +1,4 @@
+{
+  "_comment": "Aprovações explícitas de falhas. Só valem com stage, approvedBy (responsável autorizado), reason e, de preferência, expires (AAAA-MM-DD). 'match' restringe a aprovação a falhas cujo título/detalhe contenha o texto. Nunca aprove para esconder um erro: registre o motivo técnico.",
+  "waivers": []
+}

@@ -466,6 +466,8 @@ export class VoiceService {
    * escolhidas (Regenerar Frase) — vira candidata e só substitui após aprovação.
    */
   async generate(a: Actor, pid: string, input: { segmentIds?: string[]; force?: boolean }) {
+    // Dono primeiro: projeto alheio é 404, mesmo sem a ElevenLabs configurada (Bloco 33).
+    await this.tx(a, (tx) => this.loadProject(tx, a, pid));
     if (!this.d.tts.available) throw new VoiceError("unavailable", "ElevenLabs não configurada (ELEVENLABS_API_KEY ausente).");
     const models = await this.models();
     const ids = await this.tx(a, async (tx) => {
@@ -601,6 +603,8 @@ export class VoiceService {
 
   /** Confere a pronúncia: transcreve o áudio aprovado (ElevenLabs Speech-to-Text) e compara com o texto. */
   async transcribe(a: Actor, pid: string, input: { segmentIds?: string[]; full?: boolean }) {
+    // Dono primeiro: projeto alheio é 404, mesmo sem a ElevenLabs configurada (Bloco 33).
+    await this.tx(a, (tx) => this.loadProject(tx, a, pid));
     if (!this.d.tts.available) throw new VoiceError("unavailable", "ElevenLabs não configurada (ELEVENLABS_API_KEY ausente).");
     const jobId = await this.tx(a, async (tx) => {
       const p = await this.loadProject(tx, a, pid);

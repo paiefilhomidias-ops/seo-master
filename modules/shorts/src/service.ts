@@ -522,7 +522,9 @@ export class ShortsService {
     return { id: r!.id, name: r!.name, style: CaptionStyle.parse(r!.style), createdAt: iso(r!.createdAt) };
   }
   async deleteCaptionStyle(actor: Actor, styleId: string) {
-    await this.tx(actor, (tx) => tx.delete(captionStyles).where(and(eq(captionStyles.id, styleId), eq(captionStyles.workspaceId, actor.workspaceId))));
+    const gone = await this.tx(actor, (tx) => tx.delete(captionStyles).where(and(eq(captionStyles.id, styleId), eq(captionStyles.workspaceId, actor.workspaceId))).returning({ id: captionStyles.id }));
+    // Estilo inexistente ou de outro workspace: 404 (antes respondia 204 sem apagar nada).
+    if (!gone.length) throw new ShortsError("not_found", "Estilo de legenda não encontrado.");
   }
 
   /* ---------------- Mídia ---------------- */
