@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, Field, InlineAlert, Input } from "@seo-master/ui";
 import { SENSITIVE_ACTIONS, type ApprovalDTO } from "@seo-master/contracts";
+import { signedOutDestination } from "./api";
 
 type Pending = { approval: ApprovalDTO; resolve: (approved: boolean) => void };
 const isApi = (url: string) => url.startsWith("/api/") || (typeof window !== "undefined" && url.startsWith(`${window.location.origin}/api/`));
@@ -32,8 +33,7 @@ export function ApprovalGate({ loginPath = "/entrar" }: { loginPath?: string }) 
       const retry = input instanceof Request ? input.clone() : null;
       const res = await orig(input, init);
       if (res.status === 401 && !PUBLIC.test(url) && !window.location.pathname.startsWith(loginPath)) {
-        const next = window.location.pathname + window.location.search;
-        window.location.assign(`${loginPath}?next=${encodeURIComponent(next)}`);
+        window.location.assign(signedOutDestination(window.location.pathname, window.location.search, loginPath));
         return res;
       }
       if (res.status !== 428) return res;

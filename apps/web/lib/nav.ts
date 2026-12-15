@@ -1,6 +1,7 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@seo-master/ui";
+import { signedOutDestination } from "@seo-master/module-security/ui";
 import type { GlobalSearchDTO, OnboardingDTO, HomeDashboardDTO, RunningActivitiesDTO, SessionDTO, UserPreferencesDTO, UserPreferencesPatch } from "@seo-master/contracts";
 
 /** Sessão (uma consulta para toda a interface). Sem sessão: vai para o login e volta depois. */
@@ -11,8 +12,7 @@ export function useSession() {
       const res = await fetch("/api/session");
       if (res.status === 401) {
         // Visitante na raiz: apresentação pública; nas demais rotas, login com retorno.
-        if (window.location.pathname === "/" && !window.location.search) window.location.assign("/bem-vindo");
-        else window.location.assign(`/entrar?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+        window.location.assign(signedOutDestination(window.location.pathname, window.location.search));
         throw new Error("Faça login.");
       }
       if (!res.ok) throw new Error("Sessão indisponível");

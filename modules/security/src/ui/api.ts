@@ -36,3 +36,13 @@ export function safeNext(v: string | null | undefined) {
   if (/^\/(entrar|cadastro|recuperar-senha|redefinir-senha)/.test(v)) return "/";
   return v;
 }
+
+/**
+ * Para onde vai quem está sem sessão (Bloco 34): na raiz, a apresentação pública; nas demais
+ * rotas, o login com retorno. Única regra para todos os pontos que tratam 401 (sessão e
+ * interceptador de aprovações) — antes, o primeiro 401 a chegar decidia o destino.
+ */
+export function signedOutDestination(pathname: string, search: string, loginPath = "/entrar") {
+  if (pathname === "/" && !search) return "/bem-vindo";
+  return `${loginPath}?next=${encodeURIComponent(pathname + search)}`;
+}
