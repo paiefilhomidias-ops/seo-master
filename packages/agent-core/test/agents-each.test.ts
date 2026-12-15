@@ -6,7 +6,9 @@ import { CreditService } from "@seo-master/billing";
 import { agentRuns, asSystem, createDb, usageEvents, users, withUser, workspaceMembers, workspaces, type DbHandle, type Tx } from "@seo-master/db";
 import { MarketplaceService } from "@seo-master/module-agents";
 import { z } from "zod";
-import { AgentCoreService, hasTool, pickModels, type AgentResolverPort, type CoreActor, type CoreTool } from "../src";
+import { AgentCoreService, hasTool, pickModels, type AgentRef, type AgentResolverPort, type CoreActor, type CoreTool } from "../src";
+
+type SystemSlug = Extract<AgentRef, { kind: "system" }>["slug"];
 
 /*
  * Bloco 33 — cada agente testado individualmente pelo Agent Core.
@@ -63,7 +65,8 @@ describe("Bloco 33 — agentes de sistema, um a um (respostas simuladas)", () =>
     for (const a of SYSTEM_AGENTS) expect(a.instructions.trim().length, a.slug).toBeGreaterThan(10);
   });
 
-  for (const agent of SYSTEM_AGENTS) {
+  for (const sys of SYSTEM_AGENTS) {
+    const agent = { ...sys, slug: sys.slug as SystemSlug };
     it(`${agent.slug}: instruções, modelo, registro, cobrança e falha`, async () => {
       const A = await makeActor(agent.slug);
       const ai = new FakeProvider({ inputTokens: 2_000, outputTokens: 500 });
@@ -95,7 +98,7 @@ describe("Bloco 33 — agentes de sistema, um a um (respostas simuladas)", () =>
 
       // Falha definitiva: registrada como falha, sem resultado inventado.
       ai.on(`${purpose}.fail`, () => {
-        throw new AIError("Resposta inválida do provedor.", "invalid_response");
+        throw new AIError("Resposta inválida do provedor.", "invalid_output");
       });
       await expect(core.execute(A, { agent: { kind: "system", slug: agent.slug }, module: agent.module, purpose: `${purpose}.fail`, messages: [{ role: "user", content: "x" }], schema: Reply })).rejects.toBeTruthy();
       const failed = await withUser(h.db, A.userId, (tx) => tx.select().from(agentRuns).where(eq(agentRuns.purpose, `${purpose}.fail`)));
