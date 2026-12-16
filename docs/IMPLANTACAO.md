@@ -33,7 +33,7 @@ Internet ──HTTPS──▶ Caddy (80/443, certificado automático)
 | `scripts/ops/backup.sh` / `restore.sh` | Cópia e restauração (banco + arquivos), ver `docs/OPERACAO.md`. |
 | `scripts/ops/preflight.mjs` | Confere o arquivo de variáveis antes de subir (sem imprimir valores). |
 | `scripts/ops/smoke.mjs` | Teste rápido depois de subir (saúde, Postgres, páginas, cabeçalhos, webhooks, HTTPS). |
-| `deploy/docker-compose.homolog.yml`, `deploy/Caddyfile.homologacao`, `deploy/.env.homologacao.example` | Homologação fechada (senha + noindex), ver `docs/HOMOLOGACAO.md`. |
+| `deploy/docker-compose.homolog.yml`, `deploy/Caddyfile.homologacao`, `deploy/.env.homologacao.example`, `deploy/postgres-init/` | Homologação fechada (senha + noindex) com Postgres 16 próprio no servidor e serviço de backup, ver `docs/HOMOLOGACAO.md`. |
 
 > **Não validado neste ambiente:** a construção da imagem Docker (`docker build`) — o ambiente
 > de desenvolvimento não tem o serviço do Docker. O que foi validado: as migrações, a API e a

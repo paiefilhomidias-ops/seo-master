@@ -77,8 +77,19 @@ const origin = pub?.origin;
 if (origin && env.SEO_MASTER_DOMAIN && env.SEO_MASTER_DOMAIN !== pub.host) err("SEO_MASTER_DOMAIN", "diferente do domínio de APP_PUBLIC_URL.");
 if (origin && env.WEB_ORIGINS && !env.WEB_ORIGINS.split(",").map((s) => s.trim()).includes(origin)) warn("WEB_ORIGINS", "não inclui a origem de APP_PUBLIC_URL (a API a aceita mesmo assim; confira se é intencional).");
 
-const db = url(env.DATABASE_URL ?? "");
-if (!db) err("DATABASE_URL", "obrigatório (Postgres).");
+// Banco no próprio servidor (homologação): o compose monta DATABASE_URL a partir de APP_DB_PASSWORD.
+const localDb = "APP_DB_PASSWORD" in env || "POSTGRES_SUPERUSER_PASSWORD" in env;
+if (localDb) {
+  for (const k of ["APP_DB_PASSWORD", "POSTGRES_SUPERUSER_PASSWORD"]) {
+    if (!has(k)) err(k, "obrigatório com o Postgres no servidor (openssl rand -hex 32).");
+    else if (!/^[0-9a-f]{32,}$/i.test(env[k])) err(k, "use 32+ caracteres hexadecimais (openssl rand -hex 32): outros caracteres quebram a URL do banco.");
+  }
+  if (has("APP_DB_PASSWORD") && env.APP_DB_PASSWORD === env.POSTGRES_SUPERUSER_PASSWORD) err("POSTGRES_SUPERUSER_PASSWORD", "precisa ser diferente de APP_DB_PASSWORD.");
+  if (has("DATABASE_URL")) warn("DATABASE_URL", "ignorada: com o Postgres no servidor o compose monta a URL a partir de APP_DB_PASSWORD. Remova para evitar confusão.");
+}
+const db = localDb ? null : url(env.DATABASE_URL ?? "");
+if (localDb) ok.push("banco: Postgres no próprio servidor (serviço postgres)");
+else if (!db) err("DATABASE_URL", "obrigatório (Postgres).");
 else if (!/^postgres(ql)?:$/.test(db.protocol)) err("DATABASE_URL", "precisa começar com postgres:// ou postgresql://.");
 else {
   if (!/sslmode=(require|verify-ca|verify-full)/.test(db.search) && !["localhost", "127.0.0.1"].includes(db.hostname)) warn("DATABASE_URL", "sem sslmode=require: a conexão com o banco gerenciado pode trafegar sem TLS.");
@@ -161,7 +172,7 @@ if (!has("SUPPORT_EMAIL")) (stage === "producao" ? err : warn)("SUPPORT_EMAIL", 
 if (!has("CLAMAV_HOST")) warn("CLAMAV_HOST", "sem antivírus: os envios passam só pela verificação estrutural.");
 
 // ---------- Resultado ----------
-ok.push(`${Object.keys(env).length} variáveis lidas de ${file} (etapa: ${stage})`);
+ok.unshift(`${Object.keys(env).length} variáveis lidas de ${file} (etapa: ${stage})`);
 console.log(ok.join("\n"));
 console.log("\nIntegrações:");
 for (const s of status) console.log(`  ${s}`);

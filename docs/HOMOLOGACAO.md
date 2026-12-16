@@ -25,11 +25,46 @@ desta etapa.
 
 ## 1. Pré-requisitos
 
-- Um servidor (VM) com Docker e Docker Compose, portas 80 e 443 abertas, 2 vCPU e 4 GB de RAM
-  ou mais (o LibreOffice e o ffmpeg rodam dentro da API).
+- Um servidor Ubuntu 24.04 com 2 vCPU, 4 GB de RAM e 20 GB livres ou mais (o LibreOffice, o
+  ffmpeg e o Postgres rodam no próprio servidor), portas 80 e 443 abertas.
 - Um subdomínio só para a homologação (ex.: `homolog.seudominio.com`) apontando para o servidor.
-- Um **Postgres próprio da homologação** (nunca o da produção). Usuário dono do banco com
-  `CREATEROLE` (ver `docs/IMPLANTACAO.md`, passo 1).
+- **Banco:** o overlay da homologação já sobe um **Postgres 16 no próprio servidor** (serviço
+  `postgres`, só na rede interna, sem porta exposta). Na primeira inicialização, o script
+  `deploy/postgres-init/01-dono-da-aplicacao.sh` cria o dono do banco `seomaster` **sem
+  superusuário** (com `CREATEROLE`), como num Postgres gerenciado. Verificado com esse dono: as
+  63 migrações, cadastro, login, rota protegida com RLS, cópia de segurança e restauração.
+
+### 1.1 Preparar o Ubuntu 24.04
+
+Docker pelo repositório oficial (instruções da documentação do Docker para Ubuntu):
+
+```bash
+sudo apt update
+sudo apt install -y ca-certificates curl git
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+sudo tee /etc/apt/sources.list.d/docker.sources <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+sudo apt update
+sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+```
+
+Firewall (se usar o `ufw`, libere o SSH **antes** de ativar, para não perder o acesso):
+
+```bash
+sudo ufw allow OpenSSH && sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw enable
+```
+
+Os scripts `preflight.mjs` e `smoke.mjs` precisam de Node 20+. Para não instalar o Node no
+servidor, os comandos abaixo os rodam pela imagem oficial `node:22-alpine`.
 
 ## 2. Contas e chaves em modo de teste
 
@@ -48,12 +83,17 @@ do proprietário.
 
 ## 3. Passo a passo
 
+0. **Código.** Se o repositório for privado, crie no GitHub uma *deploy key* somente leitura
+   (Settings → Deploy keys) com uma chave SSH gerada no servidor e clone por SSH. Depois:
+   `cd seo-master`. Os comandos abaixo rodam a partir dessa pasta.
 1. **Variáveis.** No servidor:
    ```bash
    cp deploy/.env.homologacao.example deploy/.env.homologacao
    ```
-   Preencha tudo. Segredos: `openssl rand -base64 32` (`TOKEN_ENCRYPTION_KEY`) e
-   `openssl rand -hex 32` (`TELEGRAM_WEBHOOK_SECRET`).
+   Preencha tudo. Segredos: `openssl rand -hex 32` para `APP_DB_PASSWORD`,
+   `POSTGRES_SUPERUSER_PASSWORD` (diferentes entre si) e `TELEGRAM_WEBHOOK_SECRET`;
+   `openssl rand -base64 32` para `TOKEN_ENCRYPTION_KEY`. Não defina `DATABASE_URL`: o compose a
+   monta a partir de `APP_DB_PASSWORD`. Proteja o arquivo: `chmod 600 deploy/.env.homologacao`.
 2. **Senha de acesso da homologação** (vale para toda a equipe que vai testar):
    ```bash
    docker run --rm caddy:2.10 caddy hash-password --plaintext 'SENHA-ESCOLHIDA'
@@ -61,7 +101,7 @@ do proprietário.
    Coloque o resultado em `HOMOLOG_PASSWORD_HASH` **entre aspas simples** (o hash contém `$`).
 3. **Conferir o arquivo** (não conecta em nada e não imprime valores):
    ```bash
-   node scripts/ops/preflight.mjs deploy/.env.homologacao --stage=homologacao
+   docker run --rm -v "$PWD":/w -w /w node:22-alpine node scripts/ops/preflight.mjs deploy/.env.homologacao --stage=homologacao
    ```
    Corrija até aparecer "arquivo consistente". Avisos não bloqueiam, mas leia cada um.
 4. **Subir** (primeira construção da imagem acontece aqui):
@@ -71,7 +111,8 @@ do proprietário.
    O `-p seo-master-homolog` separa contêineres e volumes de uma eventual produção no mesmo servidor.
 5. **Teste rápido:**
    ```bash
-   SMOKE_USER=<usuário> SMOKE_PASSWORD='<senha>' node scripts/ops/smoke.mjs https://homolog.seudominio.com --stage=homologacao
+   read -rsp "Senha da homologação: " SMOKE_PASSWORD; echo
+   docker run --rm -e SMOKE_USER=<usuário> -e SMOKE_PASSWORD="$SMOKE_PASSWORD" -v "$PWD":/w -w /w node:22-alpine node scripts/ops/smoke.mjs https://homolog.seudominio.com --stage=homologacao
    ```
    Precisa terminar com todas as verificações aprovadas (saúde, Postgres, senha exigida, noindex,
    páginas públicas, 401 da API sem sessão, cabeçalhos de segurança, webhooks alcançáveis e
@@ -81,14 +122,18 @@ do proprietário.
    `PLATFORM_ADMIN_EMAILS`, reiniciar a API).
 7. **Integrações com chave real:** *Admin → Integrações → Verificar* em cada uma e, para o registro:
    ```bash
-   docker compose -p seo-master-homolog -f deploy/docker-compose.prod.yml -f deploy/docker-compose.homolog.yml exec api pnpm --filter @seo-master/api qa:integrations
+   docker compose -p seo-master-homolog -f deploy/docker-compose.prod.yml -f deploy/docker-compose.homolog.yml --env-file deploy/.env.homologacao exec api pnpm --filter @seo-master/api qa:integrations
    ```
    As verificações usam os testes oficiais de cada provedor, sem gerar conteúdo. Uma integração
    só conta como homologada depois do fluxo real correspondente na seção 4.
 8. **Telegram:** a API registra o webhook sozinha ao iniciar (`setWebhook` com `TELEGRAM_WEBHOOK_URL`
    e o `secret_token`). Confira em *Telegram → Estado do bot* e mande `/start` ao bot de teste.
-9. **Backup e restauração no servidor:** rode `scripts/ops/backup.sh`, restaure numa base de
-   teste com `scripts/ops/restore.sh` e confira `/api/ready` (procedimento em `docs/OPERACAO.md`).
+9. **Backup e restauração no servidor:** a cópia (banco + arquivos) vai para `BACKUP_HOST_DIR`:
+   ```bash
+   docker compose -p seo-master-homolog -f deploy/docker-compose.prod.yml -f deploy/docker-compose.homolog.yml --env-file deploy/.env.homologacao run --rm backup
+   ```
+   Agende no `cron` do servidor (ex.: diariamente) e copie a pasta para fora do servidor. Teste a
+   restauração numa base nova com `scripts/ops/restore.sh` (procedimento em `docs/OPERACAO.md`).
 
 ## 4. Validação por pessoas (registro)
 
@@ -127,8 +172,10 @@ Cumpridos os critérios, a decisão sobre as etapas 4 (aprovação) e 5 (publica
 ## 6. Encerrar ou recriar a homologação
 
 ```bash
-docker compose -p seo-master-homolog -f deploy/docker-compose.prod.yml -f deploy/docker-compose.homolog.yml down
+docker compose -p seo-master-homolog -f deploy/docker-compose.prod.yml -f deploy/docker-compose.homolog.yml --env-file deploy/.env.homologacao down
 ```
 
-Acrescente `-v` só se quiser apagar também os arquivos enviados e os certificados (o banco é
-externo e não é afetado). Revogue as chaves de teste nos provedores quando a homologação acabar.
+**Cuidado com `-v`:** ele apaga os volumes — **o banco da homologação**, os arquivos enviados e
+os certificados. Faça uma cópia antes se quiser guardar algo.
+
+Revogue as chaves de teste nos provedores quando a homologação acabar.

@@ -1,13 +1,42 @@
 # Homologação = a MESMA imagem e o mesmo compose da produção, com estas diferenças:
 #   - Caddy com senha (HTTP Basic) e noindex (deploy/Caddyfile.homologacao);
 #   - variáveis de deploy/.env.homologacao (DEPLOY_STAGE=homologacao: faixa de ambiente de teste
-#     na interface e recusa de chaves do Stripe em modo live).
+#     na interface e recusa de chaves do Stripe em modo live);
+#   - Postgres 16 no próprio servidor (rede interna, sem porta exposta), com dono da aplicação
+#     sem superusuário, como num banco gerenciado.
 # Use um nome de projeto próprio para não misturar volumes com a produção no mesmo servidor:
 #   docker compose -p seo-master-homolog -f deploy/docker-compose.prod.yml -f deploy/docker-compose.homolog.yml \
 #     --env-file deploy/.env.homologacao up -d --build
+# Cópia de segurança (banco + arquivos) para BACKUP_HOST_DIR:
+#   docker compose -p seo-master-homolog -f deploy/docker-compose.prod.yml -f deploy/docker-compose.homolog.yml \
+#     --env-file deploy/.env.homologacao run --rm backup
 services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: "${POSTGRES_SUPERUSER_PASSWORD:?defina POSTGRES_SUPERUSER_PASSWORD}"
+      APP_DB_PASSWORD: "${APP_DB_PASSWORD:?defina APP_DB_PASSWORD}"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    restart: unless-stopped
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seomaster -d seomaster_homolog"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [internal]
+
   api:
     env_file: !override .env.homologacao
+    environment:
+      # Montado aqui a partir de APP_DB_PASSWORD (hexadecimal: não precisa de escape na URL).
+      DATABASE_URL: "postgres://seomaster:${APP_DB_PASSWORD}@postgres:5432/seomaster_homolog"
+    depends_on:
+      postgres: { condition: service_healthy }
+
   caddy:
     environment:
       HOMOLOG_USER: "${HOMOLOG_USER:?defina HOMOLOG_USER}"
@@ -16,3 +45,24 @@ services:
       - ./Caddyfile.homologacao:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+
+  # Só roda com "run --rm backup" (perfil ops): não sobe junto com o resto.
+  backup:
+    image: postgres:16
+    profiles: [ops]
+    entrypoint: ["bash", "/ops/backup.sh"]
+    environment:
+      DATABASE_URL: "postgres://seomaster:${APP_DB_PASSWORD}@postgres:5432/seomaster_homolog"
+      DATA_DIR: /data
+      BACKUP_DIR: /backups
+      KEEP: "${BACKUP_KEEP:-14}"
+    volumes:
+      - seo_data:/data:ro
+      - ../scripts/ops:/ops:ro
+      - "${BACKUP_HOST_DIR:-/var/backups/seo-master-homolog}:/backups"
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [internal]
+
+volumes:
+  pg_data:
